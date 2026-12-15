@@ -184,11 +184,15 @@ function initSchema(db: DatabaseSync) {
 
 export function getDb(): DatabaseSync {
   if (!globalForDb.__rixosDb) {
-    const dataDir = path.join(process.cwd(), "data");
-    if (!fs.existsSync(dataDir)) {
-      fs.mkdirSync(dataDir, { recursive: true });
-    }
-    const dbPath = path.join(dataDir, "rixos.db");
+    const dbPath = process.env.VERCEL
+      ? "/tmp/rixos.db"
+      : (() => {
+          const dataDir = path.join(process.cwd(), "data");
+          if (!fs.existsSync(dataDir)) {
+            fs.mkdirSync(dataDir, { recursive: true });
+          }
+          return path.join(dataDir, "rixos.db");
+        })();
     const db = new DatabaseSync(dbPath);
     initSchema(db);
     globalForDb.__rixosDb = db;
