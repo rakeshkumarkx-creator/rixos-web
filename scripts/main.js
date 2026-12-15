@@ -85,57 +85,25 @@
     footerMount.innerHTML = `
       <footer class="site-footer">
         <div class="container">
-          <div class="footer-grid">
-            <div class="footer-col">
-              <a href="index.html" class="brand-mark" style="margin-bottom: 0.85rem;">
+          <div class="footer-grid" style="display: block !important;">
+            <div class="footer-col" style="text-align: center;">
+              <a href="index.html" class="brand-mark" style="margin-bottom: 0.85rem; justify-content: center;">
                 <img src="assets/rixos-logo.jpg" alt="RIXOS Logo" class="brand-logo-img" />
                 <span class="brand-text-wrap">
                   <span class="brand-title">RIXOS</span>
                   <span class="brand-sub">Global Digital Ecosystem</span>
                 </span>
               </a>
-              <p style="margin: 0; max-width: 320px;">
+              <p style="margin: 0 auto; max-width: 420px;">
                 One Connected World. Multiple Digital Experiences. Automated BNB Smart Chain
                 (BEP-20) USDT settlement &amp; Web3 ecosystem showcase.
               </p>
             </div>
-
-            <div class="footer-col">
-              <h4>Navigation</h4>
-              <ul class="footer-links">
-                <li><a href="index.html">Home</a></li>
-                <li><a href="ecosystem.html">Ecosystem</a></li>
-                <li><a href="business-plan.html">Business Plan</a></li>
-                <li><a href="about.html">About Us</a></li>
-                <li><a href="contact.html">Contact</a></li>
-              </ul>
-            </div>
-
-            <div class="footer-col">
-              <h4>Ecosystem</h4>
-              <ul class="footer-links">
-                <li><a href="ecosystem.html#ai">AI Technology</a></li>
-                <li><a href="ecosystem.html#blockchain">Blockchain &amp; Crypto</a></li>
-                <li><a href="ecosystem.html#nft">NFT &amp; Metaverse</a></li>
-                <li><a href="ecosystem.html#casino">Gaming &amp; Casino</a></li>
-                <li><a href="business-plan.html#policy">BEP-20 Policy</a></li>
-              </ul>
-            </div>
-
-            <div class="footer-col">
-              <h4>Company &amp; Legal</h4>
-              <ul class="footer-links">
-                <li><a href="about.html">Dubai, UAE (25.2048&deg; N, 55.2708&deg; E)</a></li>
-                <li><a href="contact.html">Official Support Portal</a></li>
-                <li><a href="business-plan.html#policy">Terms &amp; Withdrawal Policy</a></li>
-                <li><a href="contact.html#social">Social Channels (Pending)</a></li>
-              </ul>
-            </div>
           </div>
 
           <div class="footer-bottom">
-            <span>&copy; 2026 RIXOS GLOBAL DIGITAL ECOSYSTEM</span>
-            <span>Phase 1 Public Website &bull; USDT (BEP-20)</span>
+            <span>&copy; 2026 RIXOS GLOBAL DIGITAL ECOSYSTEM. All rights reserved.</span>
+            <span>Developed by <strong style="color: #38bdf8;">Codevanta Technology</strong></span>
           </div>
         </div>
       </footer>

@@ -65,7 +65,7 @@ export default function ContactPage() {
                 <strong>Support Email:</strong> support@rixos.live
               </p>
               <p style={{ color: "var(--text-muted)", marginBottom: "0.5rem" }}>
-                <strong>Development &amp; Technical Desk:</strong> Codevanta (+91 9113798955)
+                <strong>Development &amp; Technical Desk:</strong> Codevanta Technology (+91 9113798955)
               </p>
               <p style={{ color: "var(--text-muted)", margin: 0 }}>
                 <strong>Settlement Network:</strong> BNB Smart Chain (BEP-20 USDT Only)
