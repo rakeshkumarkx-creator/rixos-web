@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Panel — RIXOS GLOBAL DIGITAL ECOSYSTEM</title>
+  <meta name="description" content="RIXOS Admin Dashboard — Glass Morphism Panel" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles/main.css" />
+  <style>
+    .admin-page {
+      min-height: 100vh;
+      padding: clamp(2rem, 4vw, 3rem) 0 clamp(3rem, 6vw, 4rem);
+      background:
+        radial-gradient(circle at 15% 18%, rgba(220, 38, 38, 0.12) 0%, transparent 40%),
+        radial-gradient(circle at 85% 42%, rgba(37, 99, 235, 0.1) 0%, transparent 42%);
+      background-attachment: fixed;
+    }
+
+    .admin-header {
+      max-width: 1240px;
+      margin: 0 auto clamp(2.5rem, 5vw, 4rem);
+      padding: 0 clamp(1rem, 4vw, 2.5rem);
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.75rem;
+    }
+
+    .admin-title {
+      font-size: clamp(1.75rem, 3vw, 2.25rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+      margin: 0;
+      background: linear-gradient(90deg, #ffffff 0%, #ff243d 40%, #a855f7 70%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .admin-subtitle {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      margin: 0;
+    }
+
+    .admin-stats {
+      max-width: 1240px;
+      margin: 0 auto clamp(2.5rem, 5vw, 4rem);
+      padding: 0 clamp(1rem, 4vw, 2.5rem);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .stat-card {
+      position: relative;
+      padding: 1.75rem 1.5rem;
+      border-radius: 20px;
+      background: linear-gradient(145deg, rgba(22, 16, 44, 0.62), rgba(10, 8, 20, 0.48));
+      backdrop-filter: blur(20px) saturate(140%);
+      -webkit-backdrop-filter: blur(20px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      transition: all 0.25s ease;
+    }
+
+    .stat-card:hover {
+      border-color: rgba(255, 36, 61, 0.5);
+      transform: translateY(-4px);
+    }
+
+    .stat-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    .stat-value {
+      font-size: clamp(1.5rem, 2.5vw, 2rem);
+      font-weight: 900;
+      color: #ffffff;
+      margin: 0.15rem 0 0;
+    }
+
+    .stat-delta {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #ff243d;
+      margin-top: 0.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+
+    .admin-controls {
+      max-width: 1240px;
+      margin: 0 auto clamp(3rem, 6vw, 5rem);
+      padding: 0 clamp(1rem, 4vw, 2.5rem);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .control-card {
+      position: relative;
+      padding: 2rem 1.5rem;
+      border-radius: 20px;
+      background: linear-gradient(145deg, rgba(22, 16, 44, 0.62), rgba(10, 8, 20, 0.48));
+      backdrop-filter: blur(20px) saturate(140%);
+      -webkit-backdrop-filter: blur(20px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      transition: all 0.25s ease;
+    }
+
+    .control-card:hover {
+      border-color: rgba(255, 36, 61, 0.5);
+      transform: translateY(-4px);
+    }
+
+    .control-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, rgba(255, 36, 61, 0.18), rgba(168, 85, 247, 0.24));
+      border: 1px solid rgba(255, 36, 61, 0.4);
+      color: #ff243d;
+      font-size: 1.25rem;
+      margin-bottom: 0.25rem;
+    }
+
+    .control-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin: 0 0 0.5rem;
+    }
+
+    .control-desc {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      margin: 0;
+      line-height: 1.5;
+    }
+
+    .control-btn {
+      margin-top: auto;
+      padding: 0.85rem 1.25rem;
+      font-size: 0.9rem;
+      font-weight: 700;
+      border-radius: 10px;
+      border: none;
+      background: linear-gradient(135deg, rgba(255, 36, 61, 0.22), rgba(168, 85, 247, 0.26));
+      color: #ffffff;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      text-align: left;
+    }
+
+    .control-btn:hover {
+      background: linear-gradient(135deg, rgba(255, 36, 61, 0.35), rgba(168, 85, 247, 0.35));
+      transform: translateX(4px);
+    }
+
+    .logout-row {
+      max-width: 1240px;
+      margin: clamp(2rem, 4vw, 3rem) auto 0;
+      padding: 0 clamp(1rem, 4vw, 2.5rem);
+      text-align: right;
+    }
+
+    .logout-btn {
+      padding: 0.85rem 1.5rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 36, 61, 0.35);
+      background: rgba(255, 36, 61, 0.1);
+      color: #ff243d;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+
+    .logout-btn:hover {
+      background: rgba(255, 36, 61, 0.2);
+      border-color: rgba(255, 36, 61, 0.55);
+    }
+
+    @media (max-width: 640px) {
+      .admin-header { align-items: center; text-align: center; }
+      .admin-stats { gap: 1rem; }
+      .stat-card { padding: 1.5rem 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="admin-page">
+    <div class="admin-header">
+      <h1 class="admin-title">Admin Panel</h1>
+      <p class="admin-subtitle">RIXOS admin dashboard — users, packages &amp; payouts.</p>
+    </div>
+
+    <div class="admin-stats">
+      <div class="stat-card">
+        <p class="stat-label">Total Members</p>
+        <p class="stat-value">0</p>
+        <p class="stat-delta">Active today</p>
+      </div>
+      <div class="stat-card">
+        <p class="stat-label">Total Deposits</p>
+        <p class="stat-value">0 USDT</p>
+        <p class="stat-delta">BEP-20 Settled</p>
+      </div>
+      <div class="stat-card">
+        <p class="stat-label">Pending Withdrawals</p>
+        <p class="stat-value">0</p>
+        <p class="stat-delta">10% service fee</p>
+      </div>
+      <div class="stat-card">
+        <p class="stat-label">Active Packages</p>
+        <p class="stat-value">0</p>
+        <p class="stat-delta">Starter → Diamond</p>
+      </div>
+    </div>
+
+    <div class="admin-controls">
+      <div class="control-card">
+        <span class="control-icon">👥</span>
+        <h3 class="control-title">Manage Members</h3>
+        <p class="control-desc">View all registered members, KYC status, and account levels.</p>
+        <button class="control-btn">Manage Members →</button>
+      </div>
+      <div class="control-card">
+        <span class="control-icon">📦</span>
+        <h3 class="control-title">Packages</h3>
+        <p class="control-desc">Configure Starter, Bronze, Silver, Platinum, Diamond packages.</p>
+        <button class="control-btn">Manage Packages →</button>
+      </div>
+      <div class="control-card">
+        <span class="control-icon">💸</span>
+        <h3 class="control-title">Payouts</h3>
+        <p class="control-desc">Approve or reject withdrawal requests on BNB Smart Chain.</p>
+        <button class="control-btn">Manage Payouts →</button>
+      </div>
+      <div class="control-card">
+        <span class="control-icon">📈</span>
+        <h3 class="control-title">ROI Settings</h3>
+        <p class="control-desc">Set daily ROI rates, caps, and generation bonus tiers.</p>
+        <button class="control-btn">Configure ROI →</button>
+      </div>
+    </div>
+
+    <div class="logout-row">
+      <button class="logout-btn">🚪 Logout</button>
+    </div>
+  </div>
+
+  <script src="scripts/main.js"></script>
+</body>
+</html>

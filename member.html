@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Member Panel — RIXOS GLOBAL DIGITAL ECOSYSTEM</title>
+  <meta name="description" content="RIXOS Member Dashboard — Glass Morphism Panel" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles/main.css" />
+  <style>
+    .member-page {
+      min-height: 100vh;
+      padding: clamp(2rem, 4vw, 3rem) 0 clamp(3rem, 6vw, 4rem);
+      background:
+        radial-gradient(circle at 15% 18%, rgba(124, 58, 237, 0.12) 0%, transparent 40%),
+        radial-gradient(circle at 85% 42%, rgba(37, 99, 235, 0.1) 0%, transparent 42%);
+      background-attachment: fixed;
+    }
+
+    .member-header {
+      max-width: 1240px;
+      margin: 0 auto clamp(2.5rem, 5vw, 4rem);
+      padding: 0 clamp(1rem, 4vw, 2.5rem);
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.75rem;
+    }
+
+    .member-title {
+      font-size: clamp(1.75rem, 3vw, 2.25rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+      margin: 0;
+      background: linear-gradient(90deg, #ffffff 0%, #38bdf8 40%, #a855f7 70%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .member-subtitle {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      margin: 0;
+    }
+
+    .member-stats {
+      max-width: 1240px;
+      margin: 0 auto clamp(2.5rem, 5vw, 4rem);
+      padding: 0 clamp(1rem, 4vw, 2.5rem);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .stat-card {
+      position: relative;
+      padding: 1.75rem 1.5rem;
+      border-radius: 20px;
+      background: linear-gradient(145deg, rgba(22, 16, 44, 0.62), rgba(10, 8, 20, 0.48));
+      backdrop-filter: blur(20px) saturate(140%);
+      -webkit-backdrop-filter: blur(20px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      transition: all 0.25s ease;
+    }
+
+    .stat-card:hover {
+      border-color: rgba(56, 189, 248, 0.5);
+      transform: translateY(-4px);
+    }
+
+    .stat-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    .stat-value {
+      font-size: clamp(1.5rem, 2.5vw, 2rem);
+      font-weight: 900;
+      color: #ffffff;
+      margin: 0.15rem 0 0;
+    }
+
+    .stat-delta {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #38bdf8;
+      margin-top: 0.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+
+    .member-actions {
+      max-width: 1240px;
+      margin: 0 auto clamp(3rem, 6vw, 5rem);
+      padding: 0 clamp(1rem, 4vw, 2.5rem);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .action-card {
+      position: relative;
+      padding: 2rem 1.5rem;
+      border-radius: 20px;
+      background: linear-gradient(145deg, rgba(22, 16, 44, 0.62), rgba(10, 8, 20, 0.48));
+      backdrop-filter: blur(20px) saturate(140%);
+      -webkit-backdrop-filter: blur(20px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      transition: all 0.25s ease;
+    }
+
+    .action-card:hover {
+      border-color: rgba(124, 58, 237, 0.45);
+      transform: translateY(-4px);
+    }
+
+    .action-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(168, 85, 247, 0.24));
+      border: 1px solid rgba(168, 85, 247, 0.4);
+      color: #f1f5f9;
+      font-size: 1.25rem;
+      margin-bottom: 0.25rem;
+    }
+
+    .action-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin: 0 0 0.5rem;
+    }
+
+    .action-desc {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      margin: 0;
+      line-height: 1.5;
+    }
+
+    .action-btn {
+      margin-top: auto;
+      padding: 0.85rem 1.25rem;
+      font-size: 0.9rem;
+      font-weight: 700;
+      border-radius: 10px;
+      border: none;
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.22), rgba(124, 58, 237, 0.26));
+      color: #ffffff;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      text-align: left;
+    }
+
+    .action-btn:hover {
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.35), rgba(124, 58, 237, 0.35));
+      transform: translateX(4px);
+    }
+
+    .logout-row {
+      max-width: 1240px;
+      margin: clamp(2rem, 4vw, 3rem) auto 0;
+      padding: 0 clamp(1rem, 4vw, 2.5rem);
+      text-align: right;
+    }
+
+    .logout-btn {
+      padding: 0.85rem 1.5rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 36, 61, 0.35);
+      background: rgba(255, 36, 61, 0.1);
+      color: #ff243d;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+
+    .logout-btn:hover {
+      background: rgba(255, 36, 61, 0.2);
+      border-color: rgba(255, 36, 61, 0.55);
+    }
+
+    @media (max-width: 640px) {
+      .member-header { align-items: center; text-align: center; }
+      .member-stats { gap: 1rem; }
+      .stat-card { padding: 1.5rem 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="member-page">
+    <div class="member-header">
+      <h1 class="member-title">Member Panel</h1>
+      <p class="member-subtitle">Your RIXOS dashboard — wallet, referrals &amp; rewards.</p>
+    </div>
+
+    <div class="member-stats">
+      <div class="stat-card">
+        <p class="stat-label">Wallet Balance</p>
+        <p class="stat-value">$0.00</p>
+        <p class="stat-delta">↗ Pending activation</p>
+      </div>
+      <div class="stat-card">
+        <p class="stat-label">USDT Deposited</p>
+        <p class="stat-value">0 USDT</p>
+        <p class="stat-delta">BEP-20 Network</p>
+      </div>
+      <div class="stat-card">
+        <p class="stat-label">Direct Referrals</p>
+        <p class="stat-value">0</p>
+        <p class="stat-delta">5% Direct Income</p>
+      </div>
+      <div class="stat-card">
+        <p class="stat-label">Generation Level</p>
+        <p class="stat-value">Level 1</p>
+        <p class="stat-delta">21 Levels Total</p>
+      </div>
+    </div>
+
+    <div class="member-actions">
+      <div class="action-card">
+        <span class="action-icon">💰</span>
+        <h3 class="action-title">Deposit USDT</h3>
+        <p class="action-desc">Deposit USDT (BEP-20) to activate your membership. Min 100 USDT.</p>
+        <button class="action-btn">Make Deposit →</button>
+      </div>
+      <div class="action-card">
+        <span class="action-icon">📊</span>
+        <h3 class="action-title">Earnings</h3>
+        <p class="action-desc">View daily ROI, referral income, and generation bonuses.</p>
+        <button class="action-btn">View Earnings →</button>
+      </div>
+      <div class="action-card">
+        <span class="action-icon">👥</span>
+        <h3 class="action-title">My Network</h3>
+        <p class="action-desc">Track your 21-level generation network and team growth.</p>
+        <button class="action-btn">View Network →</button>
+      </div>
+      <div class="action-card">
+        <span class="action-icon">🏆</span>
+        <h3 class="action-title">Rewards</h3>
+        <p class="action-desc">Claim 24h Excellence Award and leadership rank rewards.</p>
+        <button class="action-btn">Claim Rewards →</button>
+      </div>
+    </div>
+
+    <div class="logout-row">
+      <button class="logout-btn">🚪 Logout</button>
+    </div>
+  </div>
+
+  <script src="scripts/main.js"></script>
+</body>
+</html>

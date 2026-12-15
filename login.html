@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — RIXOS GLOBAL DIGITAL ECOSYSTEM</title>
+  <meta name="description" content="RIXOS Member & Admin Login — Glass Morphism Panel" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles/main.css" />
+  <style>
+    .login-page {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at 15% 18%, rgba(124, 58, 237, 0.16) 0%, transparent 40%),
+        radial-gradient(circle at 85% 42%, rgba(37, 99, 235, 0.14) 0%, transparent 42%),
+        radial-gradient(circle at 50% 82%, rgba(220, 38, 38, 0.1) 0%, transparent 45%);
+      background-attachment: fixed;
+      padding: 2rem clamp(1rem, 4vw, 2.5rem);
+    }
+
+    .glass-login-panel {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      padding: 2.5rem 2rem;
+      border-radius: 24px;
+      background: linear-gradient(145deg, rgba(22, 16, 44, 0.72), rgba(10, 8, 20, 0.58));
+      backdrop-filter: blur(28px) saturate(150%);
+      -webkit-backdrop-filter: blur(28px) saturate(150%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow:
+        0 25px 60px rgba(0, 0, 0, 0.6),
+        inset 0 1px 0 rgba(255, 255, 255, 0.2),
+        inset 0 0 30px rgba(124, 58, 237, 0.06);
+      animation: panelFadeIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes panelFadeIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .login-header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+
+    .login-title {
+      font-size: 2.25rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+      margin: 0 0 0.5rem;
+      background: linear-gradient(90deg, #ffffff 0%, #38bdf8 40%, #a855f7 70%, #ff243d 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: shimmerGradient 6s linear infinite;
+    }
+
+    .login-subtitle {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      margin: 0;
+    }
+
+    .login-form {
+      display: flex;
+      flex-direction: column;
+      gap: 1.1rem;
+    }
+
+    .input-group {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      background: rgba(5, 4, 10, 0.82);
+      border: 1px solid rgba(168, 85, 247, 0.28);
+      border-radius: 14px;
+      padding: 0.95rem 1rem;
+      transition: all 0.25s ease;
+    }
+
+    .input-group:focus-within {
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.12);
+      background: rgba(5, 4, 10, 0.9);
+    }
+
+    .input-icon {
+      width: 20px;
+      height: 20px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .input-group input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 500;
+      padding: 0;
+      caret-color: #38bdf8;
+    }
+
+    .input-group input::placeholder {
+      color: rgba(161, 161, 181, 0.45);
+    }
+
+    .remember-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      margin-top: -0.25rem;
+    }
+
+    .remember-me {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      cursor: pointer;
+    }
+
+    .remember-me input {
+      width: 16px;
+      height: 16px;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+
+    .forgot-link {
+      color: #38bdf8;
+      text-decoration: underline;
+      text-decoration-color: rgba(56, 189, 248, 0.35);
+      text-underline-offset: 2px;
+      transition: color 0.2s;
+    }
+
+    .forgot-link:hover {
+      color: #60a5fa;
+      text-decoration-color: rgba(56, 189, 248, 0.65);
+    }
+
+    .login-btn {
+      margin-top: 0.5rem;
+      padding: 1rem 1.5rem;
+      font-size: 1rem;
+      font-weight: 700;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #ff243d 0%, #991b1b 100%);
+      border: none;
+      color: #ffffff;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      box-shadow: 0 10px 28px rgba(220, 38, 38, 0.35);
+      letter-spacing: 0.02em;
+    }
+
+    .login-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 36px rgba(220, 38, 38, 0.45);
+      filter: brightness(1.05);
+    }
+
+    .login-btn:active {
+      transform: translateY(0);
+    }
+
+    .login-footer {
+      margin-top: 1.75rem;
+      text-align: center;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    .signup-link {
+      color: #38bdf8;
+      font-weight: 600;
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+
+    .signup-link:hover {
+      color: #60a5fa;
+      text-decoration: underline;
+    }
+
+    .member-link, .admin-link {
+      display: block;
+      text-align: center;
+      margin-top: 1.1rem;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      padding: 0.75rem;
+      border-radius: 12px;
+      border: 1px solid rgba(168, 85, 247, 0.22);
+      text-decoration: none;
+      transition: all 0.25s ease;
+    }
+
+    .member-link:hover {
+      color: #ffffff;
+      border-color: rgba(37, 99, 235, 0.45);
+      background: rgba(37, 99, 235, 0.08);
+    }
+
+    .admin-link:hover {
+      color: #ffffff;
+      border-color: rgba(255, 36, 61, 0.45);
+      background: rgba(255, 36, 61, 0.08);
+    }
+
+    @media (max-width: 480px) {
+      .login-page { padding: 1.5rem clamp(0.75rem, 4vw, 1.5rem); }
+      .glass-login-panel { padding: 2rem 1.5rem; border-radius: 20px; }
+      .login-title { font-size: 1.9rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="login-page">
+    <div class="glass-login-panel">
+      <div class="login-header">
+        <h1 class="login-title">Login</h1>
+        <p class="login-subtitle">Welcome back to RIXOS</p>
+      </div>
+
+      <form class="login-form" onsubmit="event.preventDefault(); alert('Login module connects in Phase 2.');">
+        <div class="input-group">
+          <span class="input-icon" aria-hidden="true">👤</span>
+          <input type="text" placeholder="User Name" required />
+        </div>
+        <div class="input-group">
+          <span class="input-icon" aria-hidden="true">🔒</span>
+          <input type="password" placeholder="Password" required />
+        </div>
+
+        <div class="remember-row">
+          <label class="remember-me">
+            <input type="checkbox" /> Remember me
+          </label>
+          <a href="#" class="forgot-link">Forgot password?</a>
+        </div>
+
+        <button type="submit" class="login-btn">Login</button>
+      </form>
+
+      <div class="login-footer">
+        Don't have an account? <a href="contact.html#auth-placeholder" class="signup-link">Signup</a>
+      </div>
+
+      <a href="member.html" class="member-link">👤 Member Panel →</a>
+      <a href="admin.html" class="admin-link">🛡️ Admin Panel →</a>
+    </div>
+  </div>
+
+  <script src="scripts/main.js"></script>
+</body>
+</html>

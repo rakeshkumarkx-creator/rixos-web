@@ -43,8 +43,8 @@
           </nav>
 
           <div class="header-actions">
-            <a href="contact.html#auth-placeholder" class="btn btn-outline">Login</a>
-            <a href="contact.html#auth-placeholder" class="btn btn-crimson">Register</a>
+            <a href="login.html" class="btn btn-outline">Login</a>
+            <a href="contact.html" class="btn btn-crimson">Register</a>
           </div>
 
           <button
@@ -61,8 +61,8 @@
         <nav class="mobile-drawer" id="mobile-drawer" aria-label="Mobile Navigation">
           ${linksHtml}
           <div class="mobile-drawer-actions">
-            <a href="contact.html#auth-placeholder" class="btn btn-outline" style="flex:1;">Login</a>
-            <a href="contact.html#auth-placeholder" class="btn btn-crimson" style="flex:1;">Register</a>
+            <a href="login.html" class="btn btn-outline" style="flex:1;">Login</a>
+            <a href="contact.html" class="btn btn-crimson" style="flex:1;">Register</a>
           </div>
         </nav>
       </header>

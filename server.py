@@ -11,6 +11,9 @@ ROUTES = {
     "/business-plan": "business-plan.html",
     "/about": "about.html",
     "/contact": "contact.html",
+    "/login": "login.html",
+    "/member": "member.html",
+    "/admin": "admin.html",
 }
 
 
