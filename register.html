@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Register — RIXOS GLOBAL DIGITAL ECOSYSTEM</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles/main.css" />
+  <style>
+    .auth-stage {
+      position: relative;
+      min-height: calc(100vh - 70px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1rem;
+      overflow: hidden;
+    }
+    .auth-glass-card {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      max-width: 420px;
+      padding: clamp(1.75rem, 4vw, 2.5rem);
+      border-radius: 24px;
+      background: linear-gradient(155deg, rgba(25, 19, 48, 0.56), rgba(10, 8, 22, 0.44));
+      backdrop-filter: blur(28px) saturate(155%);
+      -webkit-backdrop-filter: blur(28px) saturate(155%);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+    :root[data-theme="light"] .auth-glass-card {
+      background: rgba(255, 255, 255, 0.78);
+      border-color: rgba(124, 58, 237, 0.25);
+    }
+    .auth-title { margin: 0 0 0.25rem; font-size: 2rem; font-weight: 800; }
+    .auth-sub { margin: 0 0 1.5rem; font-size: 0.92rem; color: var(--text-muted); }
+    .auth-input-wrap { position: relative; margin-bottom: 0.9rem; }
+    .auth-input-wrap input {
+      width: 100%;
+      padding: 0.85rem 1rem;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.94rem;
+      outline: none;
+    }
+    :root[data-theme="light"] .auth-input-wrap input {
+      background: rgba(255, 255, 255, 0.9);
+      border-color: rgba(15, 23, 42, 0.2);
+      color: #0f172a;
+    }
+    .auth-submit {
+      width: 100%;
+      padding: 0.85rem;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--crimson-bright), #991b1b);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.96rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .auth-foot { margin: 1.2rem 0 0; text-align: center; font-size: 0.85rem; color: var(--text-muted); }
+    .auth-foot a { color: var(--blue-glow); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div id="site-header-mount"></div>
+
+  <main class="auth-stage video-bg-wrapper">
+    <video class="video-bg-media" style="opacity:0.75;" data-smart-video autoplay muted loop playsinline preload="metadata" poster="assets/posters/pin11.jpg">
+      <source src="assets/videos/pinterest/pin11.mp4" type="video/mp4" />
+    </video>
+    <div class="video-bg-overlay" aria-hidden="true"></div>
+
+    <form class="auth-glass-card" onsubmit="event.preventDefault(); document.getElementById('reg-note').textContent='Registration UI preview ready — Backend Phase 2 connecting next.';">
+      <h1 class="auth-title">Signup</h1>
+      <p class="auth-sub">Create your RIXOS account</p>
+
+      <div class="auth-input-wrap">
+        <input type="text" placeholder="Sponsor / Referral Code (Optional)" />
+      </div>
+      <div class="auth-input-wrap">
+        <input type="text" placeholder="User Name" required />
+      </div>
+      <div class="auth-input-wrap">
+        <input type="email" placeholder="Email Address" required />
+      </div>
+      <div class="auth-input-wrap">
+        <input type="password" placeholder="Password" required />
+      </div>
+
+      <button type="submit" class="auth-submit">Create Account</button>
+      <p id="reg-note" style="margin:0.75rem 0 0;font-size:0.82rem;color:#38bdf8;text-align:center;"></p>
+
+      <p class="auth-foot">
+        Already have an account? <a href="login.html">Login</a>
+      </p>
+    </form>
+  </main>
+
+  <script src="scripts/main.js"></script>
+</body>
+</html>

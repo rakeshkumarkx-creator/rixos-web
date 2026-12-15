@@ -134,15 +134,11 @@
     <!-- 2. FEATURED ECOSYSTEM (Clean Mobile-First Glassmorphism Pillars) -->
     <section class="section-block">
       <div class="container">
-        <header class="section-header reveal">
+        <header class="section-header reveal" style="margin-bottom: 1.5rem;">
           <span class="section-kicker">Featured Ecosystem</span>
           <h2 class="section-title">
-            Six Core Pillars of the <span class="gradient-text">RIXOS Universe</span>
+            Six Core Pillars of <span class="gradient-text">RIXOS</span>
           </h2>
-          <p class="section-desc">
-            A unified Web3 platform connecting AI innovation, blockchain architecture, digital
-            assets, NFTs, metaverse worlds, and third-party casino entertainment.
-          </p>
         </header>
 
         <div class="bento-eco-grid">
@@ -237,6 +233,39 @@
       </div>
     </section>
 
+    <!-- 2B. LIVE MARKET TERMINAL (TradingView Embed in Glass Container) -->
+    <section class="section-block">
+      <div class="container">
+        <header class="section-header reveal" style="margin-bottom: 1.25rem;">
+          <span class="section-kicker">Live Crypto Market</span>
+          <h2 class="section-title">Real-Time <span class="gradient-text">TradingView</span></h2>
+        </header>
+
+        <div class="tradingview-glass-wrap reveal">
+          <div class="tradingview-widget-container" style="height: 400px; width: 100%;">
+            <div id="tradingview_rixos" style="height: 400px; width: 100%;"></div>
+            <script src="https://s3.tradingview.com/tv.js"></script>
+            <script>
+              if (typeof TradingView !== "undefined") {
+                new TradingView.widget({
+                  autosize: true,
+                  symbol: "BINANCE:BTCUSDT",
+                  interval: "60",
+                  timezone: "Etc/UTC",
+                  theme: (localStorage.getItem("rixos-theme") === "light") ? "light" : "dark",
+                  style: "1",
+                  locale: "en",
+                  enable_publishing: false,
+                  allow_symbol_change: true,
+                  container_id: "tradingview_rixos"
+                });
+              }
+            </script>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- 3. BUSINESS INTRODUCTION (Concise — Full Plan on /business-plan) -->
     <section class="section-block">
       <div class="container">
@@ -278,14 +307,11 @@
     <!-- 4. LEADERSHIP PREVIEW -->
     <section class="section-block">
       <div class="container">
-        <header class="section-header reveal">
-          <span class="section-kicker">Leadership Preview</span>
+        <header class="section-header reveal" style="margin-bottom: 1.5rem;">
+          <span class="section-kicker">Leadership</span>
           <h2 class="section-title">
             Executive <span class="gradient-text">Leadership</span>
           </h2>
-          <p class="section-desc">
-            Approved leadership driving RIXOS Global Digital Ecosystem from Dubai, UAE.
-          </p>
         </header>
 
         <div class="leadership-preview-grid reveal">

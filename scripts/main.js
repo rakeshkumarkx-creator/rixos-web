@@ -43,8 +43,9 @@
           </nav>
 
           <div class="header-actions">
+            <button type="button" class="theme-toggle-btn" id="theme-toggle-btn" aria-label="Toggle Light/Night Mode" title="Toggle Theme">&#9790;</button>
             <a href="login.html" class="btn btn-outline">Login</a>
-            <a href="contact.html" class="btn btn-crimson">Register</a>
+            <a href="register.html" class="btn btn-crimson">Register</a>
           </div>
 
           <button
@@ -62,7 +63,7 @@
           ${linksHtml}
           <div class="mobile-drawer-actions">
             <a href="login.html" class="btn btn-outline" style="flex:1;">Login</a>
-            <a href="contact.html" class="btn btn-crimson" style="flex:1;">Register</a>
+            <a href="register.html" class="btn btn-crimson" style="flex:1;">Register</a>
           </div>
         </nav>
       </header>
@@ -185,5 +186,28 @@
     heroVideo.loop = true;
     heroVideo.autoplay = true;
     heroVideo.play().catch(() => {});
+  }
+})();
+
+// 5. Adaptive Night / Light Mode Toggle
+(function () {
+  const root = document.documentElement;
+  const saved = localStorage.getItem("rixos-theme") || "dark";
+  root.setAttribute("data-theme", saved);
+
+  const btn = document.getElementById("theme-toggle-btn");
+  const syncIcon = () => {
+    if (!btn) return;
+    btn.innerHTML = root.getAttribute("data-theme") === "light" ? "&#9728;" : "&#9790;";
+  };
+  syncIcon();
+
+  if (btn) {
+    btn.addEventListener("click", () => {
+      const next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
+      root.setAttribute("data-theme", next);
+      localStorage.setItem("rixos-theme", next);
+      syncIcon();
+    });
   }
 })();

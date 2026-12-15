@@ -1534,3 +1534,70 @@ body {
     justify-content: center !important;
   }
 }
+
+/* ==========================================================================
+   ADAPTIVE LIGHT / NIGHT MODE TOKENS & TRADINGVIEW GLASS CONTAINER
+   ========================================================================== */
+:root[data-theme="light"] {
+  --bg-deep: #f4f5fb;
+  --bg-panel: #ffffff;
+  --bg-card: rgba(255, 255, 255, 0.85);
+  --silver: #334155;
+  --silver-bright: #0f172a;
+  --text-main: #0f172a;
+  --text-muted: #475569;
+  --border-glass: rgba(124, 58, 237, 0.22);
+}
+
+:root[data-theme="light"] body {
+  background-color: #f4f5fb;
+  color: #0f172a;
+}
+
+:root[data-theme="light"] .site-header {
+  background: rgba(255, 255, 255, 0.9);
+  border-bottom-color: rgba(124, 58, 237, 0.18);
+}
+
+:root[data-theme="light"] .brand-title,
+:root[data-theme="light"] .pillar-card h3,
+:root[data-theme="light"] .bento-body h3,
+:root[data-theme="light"] .hero-headline {
+  color: #0f172a;
+}
+
+:root[data-theme="light"] .bento-card,
+:root[data-theme="light"] .glass-card,
+:root[data-theme="light"] .business-intro-box,
+:root[data-theme="light"] .leader-preview-card,
+:root[data-theme="light"] .casino-preview-card,
+:root[data-theme="light"] .fintech-stat,
+:root[data-theme="light"] .tradingview-glass-wrap {
+  background: rgba(255, 255, 255, 0.78) !important;
+  border-color: rgba(124, 58, 237, 0.22) !important;
+  color: #0f172a;
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.14);
+  border: 1px solid rgba(168, 85, 247, 0.35);
+  color: var(--text-main);
+  cursor: pointer;
+  font-size: 1rem;
+}
+
+.tradingview-glass-wrap {
+  border-radius: 22px;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  background: linear-gradient(145deg, rgba(22, 16, 44, 0.62), rgba(10, 8, 20, 0.48));
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
