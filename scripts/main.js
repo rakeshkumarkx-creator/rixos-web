@@ -156,45 +156,34 @@
   );
   revealEls.forEach((el) => revealObs.observe(el));
 
-  // 4. Smart Video Playback — single play at a time; pause offscreen cards
-  const heroVideo = document.querySelector("video.video-bg-media");
-  const cardVideos = Array.from(
-    document.querySelectorAll("video[data-smart-video]:not(.video-bg-media)")
-  );
+  // 4. Smart Video Playback — all visible videos play together (group)
+  const smartVideos = document.querySelectorAll("video[data-smart-video]");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const saveData = navigator.connection && navigator.connection.saveData;
-  let activeCard = null;
 
-  const pauseOthers = (except) => {
-    cardVideos.forEach((v) => {
-      if (v !== except) v.pause();
-    });
-  };
-
-  if (!reduceMotion && !saveData && cardVideos.length) {
+  if (!reduceMotion && !saveData && smartVideos.length) {
     const videoObs = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           const vid = entry.target;
           if (entry.isIntersecting) {
-            if (activeCard && activeCard !== vid) activeCard.pause();
-            vid.play().catch(() => {});
-            activeCard = vid;
+            vid.play().catch(() => {});   // play all visible videos together
           } else {
-            vid.pause();
-            if (activeCard === vid) activeCard = null;
+            vid.pause();                    // pause offscreen to save data/battery
           }
         });
       },
-      { threshold: 0.35 }
+      { threshold: 0.1 }
     );
-    cardVideos.forEach((v) => videoObs.observe(v));
+    smartVideos.forEach((v) => videoObs.observe(v));
   }
 
-  // Hero background: muted, loop, autoplay via attribute
+  // Hero background: always muted + loop + autoplay
+  const heroVideo = document.querySelector("video.video-bg-media");
   if (heroVideo) {
     heroVideo.muted = true;
     heroVideo.loop = true;
+    heroVideo.autoplay = true;
     heroVideo.play().catch(() => {});
   }
 })();
