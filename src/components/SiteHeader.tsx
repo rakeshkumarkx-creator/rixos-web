@@ -54,26 +54,26 @@ export default function SiteHeader() {
   ];
 
   return (
-    <header className="site-header" id="site-header">
-      <div className="container header-inner">
-        <Link href="/" className="brand-mark">
+    <header className="site-header">
+      <div className="header-inner">
+        <Link href="/" className="brand-mark" aria-label="RIXOS Home">
           <img
             src="/assets/rixos-logo.jpg"
             alt="RIXOS Crowned Lion Logo"
             className="brand-logo-img"
           />
           <span className="brand-text-wrap">
-            <span className="brand-name">RIXOS</span>
-            <span className="brand-sub">GLOBAL DIGITAL ECOSYSTEM</span>
+            <span className="brand-title">RIXOS</span>
+            <span className="brand-sub">Global Digital Ecosystem</span>
           </span>
         </Link>
 
-        <nav className="desktop-nav" aria-label="Main Navigation">
+        <nav className="nav-links" aria-label="Primary Navigation">
           {navLinks.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className={`nav-link${pathname === item.href ? " active" : ""}`}
+              className={pathname === item.href ? "is-active" : ""}
             >
               {item.label}
             </Link>
@@ -83,10 +83,10 @@ export default function SiteHeader() {
         <div className="header-actions">
           <button
             type="button"
+            className="theme-toggle-btn"
             id="theme-toggle-btn"
-            className="btn-theme-toggle"
-            aria-label="Toggle Light/Dark Mode"
-            title="Switch Light / Dark Mode"
+            aria-label="Toggle Light/Night Mode"
+            title="Toggle Theme"
             onClick={toggleTheme}
           >
             {theme === "light" ? "\u2600" : "\u263E"}
@@ -96,114 +96,110 @@ export default function SiteHeader() {
             <>
               <Link
                 href={user.role === "admin" ? "/admin" : "/member"}
-                className="btn-login"
+                className="btn btn-outline"
               >
                 {user.role === "admin" ? "Admin Panel" : "Member Panel"}
               </Link>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="btn-register"
-                style={{ cursor: "pointer", border: "none" }}
+                className="btn btn-crimson"
               >
                 Logout
               </button>
             </>
           ) : (
             <>
-              <Link href="/login" className="btn-login">
+              <Link href="/login" className="btn btn-outline">
                 Login
               </Link>
-              <Link href="/register" className="btn-register">
+              <Link href="/register" className="btn btn-crimson">
                 Register
               </Link>
             </>
           )}
+        </div>
 
+        <button
+          type="button"
+          className="hamburger-btn"
+          id="mobile-menu-toggle"
+          aria-label="Toggle Menu"
+          aria-expanded={mobileOpen}
+          onClick={() => setMobileOpen((prev) => !prev)}
+        >
+          &#9776;
+        </button>
+      </div>
+
+      <nav
+        className={`mobile-drawer${mobileOpen ? " is-open" : ""}`}
+        id="mobile-drawer"
+        aria-label="Mobile Navigation"
+      >
+        {navLinks.map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            className={pathname === item.href ? "is-active" : ""}
+            onClick={() => setMobileOpen(false)}
+          >
+            {item.label}
+          </Link>
+        ))}
+        <div className="mobile-drawer-actions">
           <button
             type="button"
-            className="mobile-menu-btn"
-            aria-label="Toggle navigation menu"
-            aria-expanded={mobileOpen}
-            onClick={() => setMobileOpen((prev) => !prev)}
+            className="theme-toggle-btn"
+            aria-label="Toggle Theme"
+            onClick={toggleTheme}
           >
-            <svg
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <line x1="3" y1="6" x2="21" y2="6" />
-              <line x1="3" y1="12" x2="21" y2="12" />
-              <line x1="3" y1="18" x2="21" y2="18" />
-            </svg>
+            {theme === "light" ? "\u2600" : "\u263E"}
           </button>
+          {user ? (
+            <>
+              <Link
+                href={user.role === "admin" ? "/admin" : "/member"}
+                className="btn btn-outline"
+                style={{ flex: 1 }}
+                onClick={() => setMobileOpen(false)}
+              >
+                {user.role === "admin" ? "Admin Panel" : "Member Panel"}
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  handleLogout();
+                }}
+                className="btn btn-crimson"
+                style={{ flex: 1 }}
+              >
+                Logout
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                className="btn btn-outline"
+                style={{ flex: 1 }}
+                onClick={() => setMobileOpen(false)}
+              >
+                Login
+              </Link>
+              <Link
+                href="/register"
+                className="btn btn-crimson"
+                style={{ flex: 1 }}
+                onClick={() => setMobileOpen(false)}
+              >
+                Register
+              </Link>
+            </>
+          )}
         </div>
-      </div>
-
-      <div
-        className={`mobile-drawer${mobileOpen ? " open" : ""}`}
-        id="mobile-drawer"
-      >
-        <nav aria-label="Mobile Navigation">
-          {navLinks.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`nav-link${pathname === item.href ? " active" : ""}`}
-              onClick={() => setMobileOpen(false)}
-            >
-              {item.label}
-            </Link>
-          ))}
-          <div style={{ display: "flex", gap: "0.75rem", marginTop: "0.75rem" }}>
-            {user ? (
-              <>
-                <Link
-                  href={user.role === "admin" ? "/admin" : "/member"}
-                  className="btn-login"
-                  style={{ flex: 1, textAlign: "center" }}
-                  onClick={() => setMobileOpen(false)}
-                >
-                  {user.role === "admin" ? "Admin Panel" : "Member Panel"}
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileOpen(false);
-                    handleLogout();
-                  }}
-                  className="btn-register"
-                  style={{ flex: 1, textAlign: "center", border: "none" }}
-                >
-                  Logout
-                </button>
-              </>
-            ) : (
-              <>
-                <Link
-                  href="/login"
-                  className="btn-login"
-                  style={{ flex: 1, textAlign: "center" }}
-                  onClick={() => setMobileOpen(false)}
-                >
-                  Login
-                </Link>
-                <Link
-                  href="/register"
-                  className="btn-register"
-                  style={{ flex: 1, textAlign: "center" }}
-                  onClick={() => setMobileOpen(false)}
-                >
-                  Register
-                </Link>
-              </>
-            )}
-          </div>
-        </nav>
-      </div>
+      </nav>
     </header>
   );
 }
