@@ -1240,30 +1240,6 @@ body {
   }
 }
 
-/* Mobile Horizontal Snap-Scroll Web3 Carousel (Replaces Cramped 2-Col Mobile Grid) */
-@media (max-width: 959px) {
-  .bento-eco-grid {
-    display: flex !important;
-    flex-direction: row !important;
-    overflow-x: auto !important;
-    scroll-snap-type: x mandatory;
-    gap: 0.95rem !important;
-    padding-bottom: 0.5rem;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-  }
-
-  .bento-eco-grid::-webkit-scrollbar {
-    display: none;
-  }
-
-  .bento-eco-grid .bento-card {
-    flex: 0 0 76vw;
-    max-width: 310px;
-    scroll-snap-align: start;
-  }
-}
-
 /* Edge-less Floating Futuristic AI Robot (No Box, No Border) */
 .hero-robot-float {
   position: relative;
@@ -1388,21 +1364,35 @@ body {
 }
 
 @media (max-width: 959px) {
+  /* ── 6 PILLARS GRID — clean 2-column mobile grid ── */
   .bento-eco-grid {
     display: grid !important;
     grid-template-columns: repeat(2, 1fr) !important;
-    overflow-x: visible !important;
     gap: 0.7rem !important;
+    overflow-x: visible !important;
   }
 
   .bento-eco-grid .bento-card {
-    flex: unset !important;
-    max-width: none !important;
     border-radius: 14px !important;
+    min-height: 220px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .bento-media {
+    aspect-ratio: 4 / 3 !important;
+  }
+
+  .bento-media video {
+    height: 100% !important;
   }
 
   .bento-eco-grid .bento-body {
     padding: 0.72rem 0.78rem 0.85rem !important;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
   }
 
   .bento-eco-grid .eco-pill {
@@ -1417,5 +1407,130 @@ body {
   .bento-eco-grid .bento-body p {
     font-size: 0.72rem !important;
     line-height: 1.38 !important;
+    flex: 1;
+  }
+
+  /* ── TradingView mobile height ── */
+  .tradingview-container {
+    height: 320px !important;
+    min-height: 320px !important;
+  }
+
+  /* ── Hero mobile ── */
+  .hero-cinematic {
+    min-height: auto !important;
+    padding: 2.25rem 0 !important;
+  }
+
+  .hero-headline {
+    font-size: 1.85rem !important;
+    line-height: 1.2 !important;
+  }
+
+  .hero-tagline {
+    font-size: 0.95rem !important;
+    margin-bottom: 1.5rem !important;
+  }
+
+  .hero-actions {
+    flex-direction: column !important;
+    gap: 0.75rem !important;
+    align-items: stretch !important;
+  }
+
+  .hero-actions .btn {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+
+  .hero-robot-float {
+    max-width: 320px !important;
+    margin-top: 1.5rem !important;
+  }
+
+  .hero-robot-float img {
+    max-height: 400px !important;
+    transform: none !important;
+  }
+
+  .hero-neon-arc {
+    top: -45% !important;
+    height: 320px !important;
+    width: min(160vw, 600px) !important;
+  }
+
+  .hero-ghost-text {
+    font-size: clamp(3rem, 25vw, 8rem) !important;
+  }
+
+  /* ── Body: no horizontal scroll ── */
+  body {
+    overflow-x: hidden !important;
+  }
+
+  /* ── All images responsive ── */
+  img {
+    max-width: 100% !important;
+    height: auto !important;
+    display: block !important;
+  }
+
+  /* ── Videos responsive ── */
+  video {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
+  /* ── Section padding mobile ── */
+  .section-block {
+    padding: 2.5rem 0 !important;
+  }
+
+  .section-title {
+    font-size: 1.55rem !important;
+  }
+
+  /* ── Cards stack single column on mobile ── */
+  .leadership-preview-grid,
+  .business-intro-box,
+  .casino-preview-card {
+    grid-template-columns: 1fr !important;
+  }
+
+  .leader-preview-card {
+    grid-template-columns: 1fr !important;
+  }
+
+  .eco-media-box {
+    aspect-ratio: 4 / 3 !important;
+  }
+
+  .eco-media-box video {
+    height: 100% !important;
+  }
+
+  /* ── Mobile navigation drawer ── */
+  .mobile-drawer a {
+    font-size: 0.95rem !important;
+    padding: 0.85rem 0.75rem !important;
+  }
+
+  .hamburger-btn {
+    width: 44px !important;
+    height: 44px !important;
+    font-size: 1.5rem !important;
+  }
+
+  /* ── Footer mobile ── */
+  .footer-grid {
+    grid-template-columns: 1fr !important;
+    gap: 1.5rem !important;
+  }
+
+  .footer-bottom {
+    flex-direction: column !important;
+    gap: 0.75rem !important;
+    text-align: center !important;
+    justify-content: center !important;
   }
 }
