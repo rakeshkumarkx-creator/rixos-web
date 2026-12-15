@@ -28,12 +28,27 @@ export default function RevealInit() {
     const smartVideos = Array.from(
       document.querySelectorAll<HTMLVideoElement>("video[data-smart-video]")
     );
-    smartVideos.forEach((vid) => {
-      vid.muted = true;
-      vid.playsInline = true;
-      vid.loop = true;
-      vid.play().catch(() => {});
-    });
+    if (smartVideos.length > 0 && "IntersectionObserver" in window) {
+      const videoObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            const vid = entry.target as HTMLVideoElement;
+            if (entry.isIntersecting) {
+              vid.muted = true;
+              vid.playsInline = true;
+              vid.loop = true;
+              if (vid.preload === "none") vid.preload = "metadata";
+              vid.play().catch(() => {});
+            } else {
+              vid.pause();
+            }
+          });
+        },
+        { threshold: 0.15 }
+      );
+      smartVideos.forEach((vid) => videoObserver.observe(vid));
+      return () => videoObserver.disconnect();
+    }
   }, [pathname]);
 
   return null;

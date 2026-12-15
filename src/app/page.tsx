@@ -27,7 +27,7 @@ export default function HomePage() {
         </div>
 
         <img
-          src="/assets/images/hero-ai-robot.png"
+          src="/assets/hero-ai-robot.png"
           alt="Futuristic AI Robot"
           className="hero-robot-layer"
         />
@@ -103,7 +103,7 @@ export default function HomePage() {
           <div className="video-grid">
             <Link href="/ecosystem#ai" className="video-card reveal">
               <div className="video-card-media">
-                <video data-smart-video autoPlay muted loop playsInline preload="metadata" poster="/assets/posters/pin1.jpg">
+                <video data-smart-video muted loop playsInline preload="none" poster="/assets/posters/pin1.jpg">
                   <source src="/assets/videos/pinterest/pin1.mp4" type="video/mp4" />
                 </video>
               </div>
@@ -116,7 +116,7 @@ export default function HomePage() {
 
             <Link href="/ecosystem#blockchain" className="video-card reveal">
               <div className="video-card-media">
-                <video data-smart-video autoPlay muted loop playsInline preload="metadata" poster="/assets/posters/blockchain-globe.jpg">
+                <video data-smart-video muted loop playsInline preload="none" poster="/assets/posters/blockchain-globe.jpg">
                   <source src="/assets/videos/blockchain-globe.mp4" type="video/mp4" />
                 </video>
               </div>
@@ -129,7 +129,7 @@ export default function HomePage() {
 
             <Link href="/ecosystem#crypto" className="video-card reveal">
               <div className="video-card-media">
-                <video data-smart-video autoPlay muted loop playsInline preload="metadata" poster="/assets/posters/pin3.jpg">
+                <video data-smart-video muted loop playsInline preload="none" poster="/assets/posters/pin3.jpg">
                   <source src="/assets/videos/pinterest/pin3.mp4" type="video/mp4" />
                 </video>
               </div>
@@ -142,7 +142,7 @@ export default function HomePage() {
 
             <Link href="/ecosystem#nft" className="video-card reveal">
               <div className="video-card-media">
-                <video data-smart-video autoPlay muted loop playsInline preload="metadata" poster="/assets/posters/pin8.jpg">
+                <video data-smart-video muted loop playsInline preload="none" poster="/assets/posters/pin8.jpg">
                   <source src="/assets/videos/pinterest/pin8.mp4" type="video/mp4" />
                 </video>
               </div>
@@ -155,7 +155,7 @@ export default function HomePage() {
 
             <Link href="/ecosystem#metaverse" className="video-card reveal">
               <div className="video-card-media">
-                <video data-smart-video autoPlay muted loop playsInline preload="metadata" poster="/assets/posters/pin6.jpg">
+                <video data-smart-video muted loop playsInline preload="none" poster="/assets/posters/pin6.jpg">
                   <source src="/assets/videos/pinterest/pin6.mp4" type="video/mp4" />
                 </video>
               </div>
@@ -168,7 +168,7 @@ export default function HomePage() {
 
             <Link href="/ecosystem#casino" className="video-card reveal">
               <div className="video-card-media">
-                <video data-smart-video autoPlay muted loop playsInline preload="metadata" poster="/assets/posters/pin15.jpg">
+                <video data-smart-video muted loop playsInline preload="none" poster="/assets/posters/pin15.jpg">
                   <source src="/assets/videos/pinterest/pin15.mp4" type="video/mp4" />
                 </video>
               </div>
@@ -256,7 +256,7 @@ export default function HomePage() {
           <div className="leader-preview-grid">
             <article className="leader-preview-card reveal">
               <div className="leader-preview-photo">
-                <img src="/assets/leaders/ceo-sheikh-maktoum.jpg" alt="Sheikh Maktoum bin Hasher Al Maktoum" />
+                <img src="/assets/leaders/sheikh-maktoum.jpg" alt="Sheikh Maktoum bin Hasher Al Maktoum" />
               </div>
               <div className="leader-preview-meta">
                 <span>Founder &amp; CEO</span>
@@ -267,7 +267,7 @@ export default function HomePage() {
 
             <article className="leader-preview-card reveal">
               <div className="leader-preview-photo">
-                <img src="/assets/leaders/cofounder-ibti-hell.jpg" alt="Mrs. Ibti Hell" />
+                <img src="/assets/leaders/mrs-ibti-hell.jpg" alt="Mrs. Ibti Hell" />
               </div>
               <div className="leader-preview-meta">
                 <span>Co-Founder</span>
@@ -278,7 +278,7 @@ export default function HomePage() {
 
             <article className="leader-preview-card reveal">
               <div className="leader-preview-photo">
-                <img src="/assets/leaders/marketing-rii-hab.jpg" alt="Mrs. Rii Hab" />
+                <img src="/assets/rixos-logo.jpg" alt="Mrs. Rii Hab" />
               </div>
               <div className="leader-preview-meta">
                 <span>Marketing Manager</span>
@@ -302,11 +302,10 @@ export default function HomePage() {
           className="video-bg-media"
           style={{ opacity: 0.42 }}
           data-smart-video
-          autoPlay
           muted
           loop
           playsInline
-          preload="metadata"
+          preload="none"
           poster="/assets/posters/pin15.jpg"
         >
           <source src="/assets/videos/pinterest/pin15.mp4" type="video/mp4" />
@@ -333,7 +332,7 @@ export default function HomePage() {
               </div>
             </div>
             <div className="casino-video-frame reveal">
-              <video data-smart-video autoPlay muted loop playsInline preload="metadata" poster="/assets/posters/pin15.jpg">
+              <video data-smart-video muted loop playsInline preload="none" poster="/assets/posters/pin15.jpg">
                 <source src="/assets/videos/pinterest/pin15.mp4" type="video/mp4" />
               </video>
             </div>

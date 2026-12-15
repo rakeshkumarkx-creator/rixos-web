@@ -5,7 +5,7 @@ export default function AboutPage() {
     {
       role: "Founder & CEO",
       name: "Sheikh Maktoum bin Hasher Al Maktoum",
-      img: "/assets/leaders/ceo-sheikh-maktoum.jpg",
+      img: "/assets/leaders/sheikh-maktoum.jpg",
       bio: "Leading RIXOS Global Digital Ecosystem from Dubai with a vision to unify Web3 infrastructure, AI tools, and automated digital asset settlement.",
       exp: "15+ Years in International Finance & Digital Ventures",
       resp: "Global Expansion, Corporate Governance, Strategic Partnerships",
@@ -13,7 +13,7 @@ export default function AboutPage() {
     {
       role: "Co-Founder",
       name: "Mrs. Ibti Hell",
-      img: "/assets/leaders/cofounder-ibti-hell.jpg",
+      img: "/assets/leaders/mrs-ibti-hell.jpg",
       bio: "Architecting operational excellence, partner compliance, and scalable community ecosystems across international markets.",
       exp: "12+ Years in Operations & Fintech Architecture",
       resp: "Operational Execution, Compliance & Community Scaling",
@@ -21,7 +21,7 @@ export default function AboutPage() {
     {
       role: "Marketing Manager",
       name: "Mrs. Rii Hab",
-      img: "/assets/leaders/marketing-rii-hab.jpg",
+      img: "/assets/rixos-logo.jpg",
       bio: "Driving RIXOS global brand positioning, digital campaigns, and strategic partner outreach across key regions.",
       exp: "10+ Years in Global Brand & Growth Marketing",
       resp: "Brand Strategy, Global Outreach & Digital Campaigns",
