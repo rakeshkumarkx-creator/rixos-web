@@ -1222,3 +1222,27 @@ body {
     font-size: 0.74rem !important;
   }
 }
+
+/* Mobile Horizontal Snap-Scroll Web3 Carousel (Replaces Cramped 2-Col Mobile Grid) */
+@media (max-width: 959px) {
+  .bento-eco-grid {
+    display: flex !important;
+    flex-direction: row !important;
+    overflow-x: auto !important;
+    scroll-snap-type: x mandatory;
+    gap: 0.95rem !important;
+    padding-bottom: 0.5rem;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .bento-eco-grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .bento-eco-grid .bento-card {
+    flex: 0 0 76vw;
+    max-width: 310px;
+    scroll-snap-align: start;
+  }
+}
