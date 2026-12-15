@@ -73,6 +73,40 @@
       </div>
     </section>
 
+    <!-- TRADINGVIEW LIVE CHART -->
+    <section class="section-block trading-section" style="border-bottom: none;">
+      <div class="container">
+        <header class="section-header reveal">
+          <span class="section-kicker">Live Market</span>
+          <h2 class="section-title">TradingView <span class="gradient-text">Live Chart</span></h2>
+          <p class="section-desc">
+            Real-time crypto market data powered by TradingView. BTC/USDT default — switch any pair from the toolbar.
+          </p>
+        </header>
+        <div class="tradingview-container reveal">
+          <div id="tradingview-widget" style="width: 100%; height: 100%;"></div>
+          <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+          <script type="text/javascript">
+            new TradingView.widget({
+              "container_id": "tradingview-widget",
+              "autosize": true,
+              "symbol": "BTCUSDT",
+              "interval": "1D",
+              "timezone": "Etc/UTC",
+              "theme": "dark",
+              "style": "1",
+              "locale": "en",
+              "toolbar_bg": "#0b0916",
+              "enable_publishing": false,
+              "hide_side_toolbar": false,
+              "allow_symbol_change": true,
+              "studies": ["MovingAverageSimple@tv-basicstudies"]
+            });
+          </script>
+        </div>
+      </div>
+    </section>
+
     <!-- MARQUEE TICKER -->
     <div class="web3-ticker" aria-label="Ecosystem Ticker">
       <div class="ticker-track">
@@ -109,7 +143,7 @@
           <article class="bento-card reveal">
             <div class="bento-media">
               <img src="assets/posters/pin1.jpg" alt="AI Technology Visual" class="video-poster-layer" />
-              <video data-smart-video muted loop playsinline preload="metadata" poster="assets/posters/pin1.jpg">
+              <video data-smart-video muted loop playsinline preload="none" poster="assets/posters/pin1.jpg">
                 <source src="assets/videos/pinterest/pin1.mp4" type="video/mp4" />
               </video>
             </div>
@@ -123,7 +157,7 @@
           <article class="bento-card reveal">
             <div class="bento-media">
               <img src="assets/posters/blockchain-globe.jpg" alt="Blockchain Network Visual" class="video-poster-layer" />
-              <video data-smart-video muted loop playsinline preload="metadata" poster="assets/posters/blockchain-globe.jpg">
+              <video data-smart-video muted loop playsinline preload="none" poster="assets/posters/blockchain-globe.jpg">
                 <source src="assets/videos/blockchain-globe.mp4" type="video/mp4" />
               </video>
             </div>
@@ -137,7 +171,7 @@
           <article class="bento-card reveal">
             <div class="bento-media">
               <img src="assets/posters/pin3.jpg" alt="Crypto &amp; Digital Assets Visual" class="video-poster-layer" />
-              <video data-smart-video muted loop playsinline preload="metadata" poster="assets/posters/pin3.jpg">
+              <video data-smart-video muted loop playsinline preload="none" poster="assets/posters/pin3.jpg">
                 <source src="assets/videos/pinterest/pin3.mp4" type="video/mp4" />
               </video>
             </div>
@@ -151,7 +185,7 @@
           <article class="bento-card reveal">
             <div class="bento-media">
               <img src="assets/posters/pin8.jpg" alt="NFT Visual" class="video-poster-layer" />
-              <video data-smart-video muted loop playsinline preload="metadata" poster="assets/posters/pin8.jpg">
+              <video data-smart-video muted loop playsinline preload="none" poster="assets/posters/pin8.jpg">
                 <source src="assets/videos/pinterest/pin8.mp4" type="video/mp4" />
               </video>
             </div>
@@ -165,7 +199,7 @@
           <article class="bento-card reveal">
             <div class="bento-media">
               <img src="assets/posters/pin6.jpg" alt="Metaverse Visual" class="video-poster-layer" />
-              <video data-smart-video muted loop playsinline preload="metadata" poster="assets/posters/pin6.jpg">
+              <video data-smart-video muted loop playsinline preload="none" poster="assets/posters/pin6.jpg">
                 <source src="assets/videos/pinterest/pin6.mp4" type="video/mp4" />
               </video>
             </div>
@@ -179,7 +213,7 @@
           <article class="bento-card reveal">
             <div class="bento-media">
               <img src="assets/posters/pin15.jpg" alt="Gaming and Casino Visual" class="video-poster-layer" />
-              <video data-smart-video muted loop playsinline preload="metadata" poster="assets/posters/pin15.jpg">
+              <video data-smart-video muted loop playsinline preload="none" poster="assets/posters/pin15.jpg">
                 <source src="assets/videos/pinterest/pin15.mp4" type="video/mp4" />
               </video>
             </div>
@@ -313,7 +347,7 @@
           </div>
           <div class="eco-media-box" style="border-radius: 16px; border: 1px solid rgba(255,36,61,0.35);">
             <img src="assets/posters/pin15.jpg" alt="RIXOS Casino Roulette" class="video-poster-layer" />
-            <video data-smart-video muted loop playsinline preload="metadata" poster="assets/posters/pin15.jpg">
+            <video data-smart-video muted loop playsinline preload="none" poster="assets/posters/pin15.jpg">
               <source src="assets/videos/pinterest/pin15.mp4" type="video/mp4" />
             </video>
           </div>

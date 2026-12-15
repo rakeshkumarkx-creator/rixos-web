@@ -156,25 +156,45 @@
   );
   revealEls.forEach((el) => revealObs.observe(el));
 
-  // 4. Smart Video Playback (never play all videos simultaneously; pause offscreen)
-  const smartVideos = document.querySelectorAll("video[data-smart-video]");
+  // 4. Smart Video Playback — single play at a time; pause offscreen cards
+  const heroVideo = document.querySelector("video.video-bg-media");
+  const cardVideos = Array.from(
+    document.querySelectorAll("video[data-smart-video]:not(.video-bg-media)")
+  );
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const saveData = navigator.connection && navigator.connection.saveData;
+  let activeCard = null;
 
-  if (!reduceMotion && !saveData && smartVideos.length) {
+  const pauseOthers = (except) => {
+    cardVideos.forEach((v) => {
+      if (v !== except) v.pause();
+    });
+  };
+
+  if (!reduceMotion && !saveData && cardVideos.length) {
     const videoObs = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           const vid = entry.target;
           if (entry.isIntersecting) {
+            if (activeCard && activeCard !== vid) activeCard.pause();
             vid.play().catch(() => {});
+            activeCard = vid;
           } else {
             vid.pause();
+            if (activeCard === vid) activeCard = null;
           }
         });
       },
-      { threshold: 0.2 }
+      { threshold: 0.35 }
     );
-    smartVideos.forEach((v) => videoObs.observe(v));
+    cardVideos.forEach((v) => videoObs.observe(v));
+  }
+
+  // Hero background: muted, loop, autoplay via attribute
+  if (heroVideo) {
+    heroVideo.muted = true;
+    heroVideo.loop = true;
+    heroVideo.play().catch(() => {});
   }
 })();
