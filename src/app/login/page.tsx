@@ -132,7 +132,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="btn-primary"
+          className="btn btn-crimson"
           style={{ width: "100%", justifyContent: "center" }}
         >
           {loading ? "Signing in..." : "Login"}

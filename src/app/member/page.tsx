@@ -160,12 +160,12 @@ export default function MemberPanelPage() {
   if (authError) {
     return (
       <main className="section-block" style={{ minHeight: "75vh", display: "grid", placeItems: "center" }}>
-        <div className="glass-card" style={{ maxWidth: "460px", textAlign: "center" }}>
+        <div className="fin-card" style={{ maxWidth: "460px", textAlign: "center" }}>
           <h2>Member Login Required</h2>
           <p style={{ color: "var(--text-muted)", margin: "0.75rem 0 1.25rem" }}>
             Sign in to access your RIXOS USDT wallet, packages, referral tree, and Casino lobby.
           </p>
-          <Link href="/login" className="btn-primary">
+          <Link href="/login" className="btn btn-crimson">
             Go to Login &rarr;
           </Link>
         </div>
@@ -222,11 +222,11 @@ export default function MemberPanelPage() {
           </div>
 
           {!user.subscription_active ? (
-            <button type="button" onClick={activateSubscription} className="btn-primary">
+            <button type="button" onClick={activateSubscription} className="btn btn-crimson">
               Activate $30 Subscription (50% L1 Bonus)
             </button>
           ) : (
-            <span className="btn-outline" style={{ borderColor: "#22c55e", color: "#4ade80" }}>
+            <span className="btn btn-outline" style={{ borderColor: "#22c55e", color: "#4ade80" }}>
               &#10003; $30 Subscription Active
             </span>
           )}
@@ -234,7 +234,7 @@ export default function MemberPanelPage() {
 
         {notice && (
           <div
-            className="glass-card"
+            className="fin-card"
             style={{
               marginBottom: "1.5rem",
               padding: "0.9rem 1.25rem",
@@ -247,15 +247,15 @@ export default function MemberPanelPage() {
         )}
 
         {/* STAT CARDS */}
-        <div className="package-grid" style={{ marginBottom: "2rem" }}>
-          <div className="glass-card">
+        <div className="plan-grid" style={{ marginBottom: "2rem" }}>
+          <div className="fin-card">
             <span className="section-kicker">BEP-20 Wallet</span>
             <h2 style={{ fontSize: "1.9rem", margin: "0.35rem 0" }}>
               ${user.usdt_balance.toFixed(2)}
             </h2>
             <p style={{ fontSize: "0.82rem", color: "#38bdf8" }}>Available USDT</p>
           </div>
-          <div className="glass-card">
+          <div className="fin-card">
             <span className="section-kicker">Daily ROI Earned</span>
             <h2 style={{ fontSize: "1.9rem", margin: "0.35rem 0" }}>
               ${user.total_roi_earned.toFixed(2)}
@@ -264,7 +264,7 @@ export default function MemberPanelPage() {
               300% Non-Working / 500% Working Cap
             </p>
           </div>
-          <div className="glass-card">
+          <div className="fin-card">
             <span className="section-kicker">Direct &amp; Level Income</span>
             <h2 style={{ fontSize: "1.9rem", margin: "0.35rem 0" }}>
               ${(user.total_direct_earned + user.total_level_earned).toFixed(2)}
@@ -273,7 +273,7 @@ export default function MemberPanelPage() {
               Direct: ${user.total_direct_earned.toFixed(2)} &bull; Level: ${user.total_level_earned.toFixed(2)}
             </p>
           </div>
-          <div className="glass-card">
+          <div className="fin-card">
             <span className="section-kicker">Generation Unlock</span>
             <h2 style={{ fontSize: "1.9rem", margin: "0.35rem 0" }}>
               {unlockedLevels} / 21 Levels
@@ -291,7 +291,7 @@ export default function MemberPanelPage() {
               key={t}
               type="button"
               onClick={() => setTab(t)}
-              className={tab === t ? "btn-primary" : "btn-outline"}
+              className={tab === t ? "btn btn-crimson" : "btn btn-outline"}
             >
               {t === "packages" && "Packages & ROI"}
               {t === "wallet" && "BEP-20 Wallet"}
@@ -303,9 +303,9 @@ export default function MemberPanelPage() {
 
         {tab === "packages" && (
           <div style={{ display: "grid", gap: "2rem" }}>
-            <div className="package-grid">
+            <div className="plan-grid">
               {PACKAGE_TIERS.map((pkg) => (
-                <div key={pkg.name} className="glass-card">
+                <div key={pkg.name} className="fin-card">
                   <span className="section-kicker">{pkg.name}</span>
                   <h3 style={{ fontSize: "1.75rem", margin: "0.3rem 0" }}>${pkg.amount}</h3>
                   <p style={{ color: "#38bdf8", fontWeight: 700, marginBottom: "0.75rem" }}>
@@ -314,7 +314,7 @@ export default function MemberPanelPage() {
                   <button
                     type="button"
                     onClick={() => activatePackage(pkg.name)}
-                    className="btn-primary"
+                    className="btn btn-crimson"
                     style={{ width: "100%", justifyContent: "center" }}
                   >
                     Activate ${pkg.amount}
@@ -323,13 +323,13 @@ export default function MemberPanelPage() {
               ))}
             </div>
 
-            <div className="glass-card">
+            <div className="fin-card">
               <h3 style={{ marginBottom: "1rem" }}>Your Active Packages</h3>
               {packages.length === 0 ? (
                 <p style={{ color: "var(--text-muted)" }}>No active packages yet.</p>
               ) : (
                 <div className="table-wrap">
-                  <table className="rixos-table">
+                  <table className="fin-table">
                     <thead>
                       <tr>
                         <th>Package</th>
@@ -361,7 +361,7 @@ export default function MemberPanelPage() {
 
         {tab === "wallet" && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "1.5rem" }}>
-            <form onSubmit={submitDeposit} className="glass-card" style={{ display: "grid", gap: "0.9rem" }}>
+            <form onSubmit={submitDeposit} className="fin-card" style={{ display: "grid", gap: "0.9rem" }}>
               <h3>Deposit USDT (BEP-20 Only)</h3>
               <p style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
                 Send BEP-20 USDT (min 100 USDT) to:<br />
@@ -387,12 +387,12 @@ export default function MemberPanelPage() {
                 style={inputStyle}
                 required
               />
-              <button type="submit" className="btn-primary" style={{ justifyContent: "center" }}>
+              <button type="submit" className="btn btn-crimson" style={{ justifyContent: "center" }}>
                 Submit Deposit Request
               </button>
             </form>
 
-            <form onSubmit={submitWithdraw} className="glass-card" style={{ display: "grid", gap: "0.9rem" }}>
+            <form onSubmit={submitWithdraw} className="fin-card" style={{ display: "grid", gap: "0.9rem" }}>
               <h3>Withdraw USDT (BEP-20)</h3>
               <p style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
                 Min withdrawal: 10 USDT &bull; 10% service charge applied automatically.
@@ -415,7 +415,7 @@ export default function MemberPanelPage() {
                 style={inputStyle}
                 required
               />
-              <button type="submit" className="btn-secondary" style={{ justifyContent: "center" }}>
+              <button type="submit" className="btn btn-web3" style={{ justifyContent: "center" }}>
                 Request Withdrawal
               </button>
             </form>
@@ -423,7 +423,7 @@ export default function MemberPanelPage() {
         )}
 
         {tab === "casino" && (
-          <div className="glass-card" style={{ maxWidth: "640px" }}>
+          <div className="fin-card" style={{ maxWidth: "640px" }}>
             <span className="section-kicker">Third-Party Casino API (Sandbox)</span>
             <h3 style={{ margin: "0.35rem 0 0.75rem" }}>Play Using Main USDT Balance</h3>
             <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginBottom: "1rem" }}>
@@ -447,7 +447,7 @@ export default function MemberPanelPage() {
                 onChange={(e) => setBetAmount(e.target.value)}
                 style={inputStyle}
               />
-              <button type="button" onClick={playCasino} className="btn-primary" style={{ justifyContent: "center" }}>
+              <button type="button" onClick={playCasino} className="btn btn-crimson" style={{ justifyContent: "center" }}>
                 Place Bet (${betAmount} USDT)
               </button>
             </div>
@@ -456,13 +456,13 @@ export default function MemberPanelPage() {
 
         {tab === "network" && (
           <div style={{ display: "grid", gap: "1.5rem" }}>
-            <div className="glass-card">
+            <div className="fin-card">
               <h3 style={{ marginBottom: "0.75rem" }}>Direct Referrals ({directs.length})</h3>
               {directs.length === 0 ? (
                 <p style={{ color: "var(--text-muted)" }}>No direct referrals yet. Share your invite link!</p>
               ) : (
                 <div className="table-wrap">
-                  <table className="rixos-table">
+                  <table className="fin-table">
                     <thead>
                       <tr>
                         <th>Username</th>
@@ -486,10 +486,10 @@ export default function MemberPanelPage() {
               )}
             </div>
 
-            <div className="glass-card">
+            <div className="fin-card">
               <h3 style={{ marginBottom: "0.75rem" }}>Recent Transactions</h3>
               <div className="table-wrap">
-                <table className="rixos-table">
+                <table className="fin-table">
                   <thead>
                     <tr>
                       <th>Type</th>

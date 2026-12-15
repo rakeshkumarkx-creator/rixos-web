@@ -122,7 +122,7 @@ function RegisterFormInner() {
         <button
           type="button"
           onClick={() => setSide("left")}
-          className={side === "left" ? "btn-primary" : "btn-outline"}
+          className={side === "left" ? "btn btn-crimson" : "btn btn-outline"}
           style={{ flex: 1, justifyContent: "center", padding: "0.6rem" }}
         >
           Left Team
@@ -130,7 +130,7 @@ function RegisterFormInner() {
         <button
           type="button"
           onClick={() => setSide("right")}
-          className={side === "right" ? "btn-primary" : "btn-outline"}
+          className={side === "right" ? "btn btn-crimson" : "btn btn-outline"}
           style={{ flex: 1, justifyContent: "center", padding: "0.6rem" }}
         >
           Right Team
@@ -140,7 +140,7 @@ function RegisterFormInner() {
       <button
         type="submit"
         disabled={loading}
-        className="btn-primary"
+        className="btn btn-crimson"
         style={{ width: "100%", justifyContent: "center" }}
       >
         {loading ? "Creating Account..." : "Create Account"}
