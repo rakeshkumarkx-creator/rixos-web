@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contact — RIXOS GLOBAL DIGITAL ECOSYSTEM</title>
+  <meta name="description" content="Contact RIXOS Global Digital Ecosystem." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles/main.css" />
+  <style>
+    .contact-grid { display: grid; grid-template-columns: 1fr; gap: 1.75rem; }
+    .contact-card { padding: 1.75rem; border-radius: 20px; background: rgba(17,13,32,0.9); border: 1px solid rgba(168,85,247,0.28); }
+    .form-field { display: flex; flex-direction: column; gap: 0.45rem; margin-bottom: 1rem; }
+    .form-field label { font-size: 0.84rem; font-weight: 600; color: var(--silver); }
+    .form-field input, .form-field textarea {
+      padding: 0.8rem 1rem; border-radius: 10px; background: rgba(5,4,10,0.85);
+      border: 1px solid rgba(168,85,247,0.3); color: #fff; font-family: inherit; font-size: 0.92rem;
+    }
+    @media (min-width: 900px) { .contact-grid { grid-template-columns: 1.1fr 0.9fr; } }
+  </style>
+</head>
+<body>
+  <div id="site-header-mount"></div>
+
+  <main>
+    <section class="section-block" style="border-bottom: none;">
+      <div class="container">
+        <header class="section-header reveal is-visible">
+          <span class="section-kicker">Get In Touch</span>
+          <h1 class="section-title">Contact <span class="gradient-text">RIXOS</span></h1>
+          <p class="section-desc">
+            Official communication portal placeholder. Approved contact details and social channels will be connected upon final client confirmation.
+          </p>
+        </header>
+
+        <div class="contact-grid reveal is-visible">
+          <form class="contact-card" onsubmit="event.preventDefault(); document.getElementById('contact-status').textContent='Message UI preview submitted (backend Phase 2+).';">
+            <h2 style="margin: 0 0 1.25rem; font-size: 1.35rem;">Send an Inquiry</h2>
+            <div class="form-field">
+              <label for="c-name">Full Name</label>
+              <input id="c-name" type="text" placeholder="Enter your name" required />
+            </div>
+            <div class="form-field">
+              <label for="c-email">Email Address</label>
+              <input id="c-email" type="email" placeholder="Enter your email" required />
+            </div>
+            <div class="form-field">
+              <label for="c-msg">Message</label>
+              <textarea id="c-msg" rows="4" placeholder="How can we help?" required></textarea>
+            </div>
+            <button type="submit" class="btn btn-crimson">Submit Inquiry</button>
+            <p id="contact-status" style="margin: 0.85rem 0 0; font-size: 0.86rem; color: #38bdf8;"></p>
+          </form>
+
+          <aside class="contact-card" id="social">
+            <span class="eco-pill">Company Information</span>
+            <h2 style="margin: 0.4rem 0 1rem; font-size: 1.35rem;">RIXOS Global Digital Ecosystem</h2>
+            <p style="color: var(--text-muted); font-size: 0.92rem;">
+              <strong>Brand:</strong> RIXOS Global Digital Ecosystem<br />
+              <strong>Headquarters (PDF Page 2):</strong> Dubai, UAE (25.2048&deg; N, 55.2708&deg; E)<br />
+              <strong>Official Email:</strong> <em>[Pending Client Confirmation]</em><br />
+              <strong>Support Phone:</strong> <em>[Pending Client Confirmation]</em><br />
+              <strong>Social Channels:</strong> YouTube / Telegram / Instagram / LinkedIn <em>[Links Pending]</em>
+            </p>
+
+            <div id="auth-placeholder" style="margin-top: 1.5rem; padding: 1rem; border-radius: 12px; background: rgba(255,36,61,0.1); border: 1px solid rgba(255,36,61,0.3);">
+              <strong style="display:block; margin-bottom:0.25rem;">Member Login &amp; Registration</strong>
+              <span style="font-size: 0.86rem; color: var(--silver);">
+                Authentication, Member Panel, and BEP-20 USDT Wallet modules will activate in Phase 2 after public website approval.
+              </span>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer-mount"></div>
+  <script src="scripts/main.js"></script>
+</body>
+</html>
