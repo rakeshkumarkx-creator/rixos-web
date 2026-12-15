@@ -55,27 +55,6 @@ export default function HomePage() {
                 Join RIXOS
               </Link>
             </div>
-
-            <div
-              className="hero-quick-access"
-              style={{
-                marginTop: "1.5rem",
-                display: "flex",
-                gap: "0.85rem",
-                justifyContent: "center",
-                flexWrap: "wrap",
-              }}
-            >
-              <Link href="/login" className="btn btn-outline">
-                Login
-              </Link>
-              <Link href="/member" className="btn btn-outline">
-                Member Panel
-              </Link>
-              <Link href="/admin" className="btn btn-outline">
-                Admin Panel
-              </Link>
-            </div>
           </div>
 
           <div className="hero-robot-float">
