@@ -1,9 +1,27 @@
 -- Staged PostgreSQL Partial Indexes & CHECK Constraints (Blueprint Rev 9, Section 6.1 + Phase 2A Final Corrections)
 -- NOTE: Not executed in Phase 2A. To be appended to the initial Prisma migration upon approval.
 
-CREATE UNIQUE INDEX uq_member_one_active_pkg
-  ON "MemberPackage"("userId")
-  WHERE "status" = 'ACTIVE';
+-- Multiple active packages per member are allowed; combined investment and capping
+-- are tracked at the member level on "User". (Removed uq_member_one_active_pkg.)
+
+ALTER TABLE "User"
+  ADD CONSTRAINT chk_user_combined_cap_non_negative
+  CHECK (
+    "combinedInvestmentUsdt" >= 0
+    AND "roiCapConsumedUsdt" >= 0
+    AND "workingCapConsumedUsdt" >= 0
+  );
+
+ALTER TABLE "IncomeLedger"
+  ADD CONSTRAINT chk_ledger_batch_required_unless_capped
+  CHECK (
+    "doubleEntryBatchId" IS NOT NULL
+    OR ("incomeType" = 'CAPPED_OVERFLOW' AND "entryStatus" = 'CAPPED')
+  );
+
+ALTER TABLE "SpinCycle"
+  ADD CONSTRAINT chk_spin_roi_source
+  CHECK ("roiSource" IN ('SPIN', 'AUTO_ROI'));
 
 CREATE UNIQUE INDEX uq_one_active_pool_cycle
   ON "ChampionPoolCycle"((1))

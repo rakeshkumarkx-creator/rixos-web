@@ -1,0 +1,481 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { BadRequestException } from '@nestjs/common';
+import { CappingService, computeMemberCapState } from './capping.service';
+import { PackagesService } from './packages.service';
+import { assertSafeTestEnvironment } from './pg-test-safety';
+import { runSerializableWithRetry } from './serializable-retry.helper';
+
+describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
+  it('enforces assertSafeTestEnvironment safety guard for PostgreSQL integration tests', () => {
+    assert.throws(
+      () =>
+        assertSafeTestEnvironment({
+          REAL_MONEY_OPERATIONS_ENABLED: 'false',
+        }),
+      /TEST_DATABASE_URL and DATABASE_URL/,
+    );
+    assert.throws(
+      () =>
+        assertSafeTestEnvironment({
+          TEST_DATABASE_URL: 'postgresql://u:p@prod.db.example.com:5432/rixos_test',
+          DATABASE_URL: 'postgresql://u:p@prod.db.example.com:5432/rixos_test',
+          REAL_MONEY_OPERATIONS_ENABLED: 'false',
+        }),
+      /non-local host/,
+    );
+    assert.throws(
+      () =>
+        assertSafeTestEnvironment({
+          TEST_DATABASE_URL: 'postgresql://u:p@localhost:5432/rixos_prod',
+          DATABASE_URL: 'postgresql://u:p@localhost:5432/rixos_prod',
+          REAL_MONEY_OPERATIONS_ENABLED: 'false',
+        }),
+      /non-test database/,
+    );
+    assert.throws(
+      () =>
+        assertSafeTestEnvironment({
+          TEST_DATABASE_URL: 'postgresql://u:p@localhost:5432/rixos_test',
+          DATABASE_URL: 'postgresql://u:p@localhost:5432/rixos_test',
+          REAL_MONEY_OPERATIONS_ENABLED: 'true',
+        }),
+      /REAL_MONEY_OPERATIONS_ENABLED/,
+    );
+    assert.doesNotThrow(() =>
+      assertSafeTestEnvironment({
+        TEST_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/rixos_scratch',
+        DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/rixos_scratch',
+        REAL_MONEY_OPERATIONS_ENABLED: 'false',
+      }),
+    );
+  });
+
+  it('acquires User FOR UPDATE lock BEFORE checking lockKey to prevent duplicate ledger race', async () => {
+    const callOrder: string[] = [];
+    let ledgerRow: { incomeAmount: { toString: () => string }; capAppliedAmount: { toString: () => string } } | null = null;
+    let rowLock: Promise<void> = Promise.resolve();
+
+    const makeTx = (id: string, releaseLock: () => void) => ({
+      $executeRaw: async () => {
+        callOrder.push(`lock:${id}`);
+      },
+      incomeLedger: {
+        findUnique: async ({ where }: { where: { lockKey: string } }) => {
+          callOrder.push(`find:${id}:${where.lockKey}`);
+          if (where.lockKey === 'same-lock-key') {
+            return ledgerRow;
+          }
+          return null;
+        },
+        create: async ({ data }: { data: { incomeAmount: string; capAppliedAmount: string } }) => {
+          ledgerRow = {
+            incomeAmount: { toString: () => data.incomeAmount },
+            capAppliedAmount: { toString: () => data.capAppliedAmount },
+          };
+          return { id: 'led-1' };
+        },
+      },
+      user: {
+        findUnique: async () => ({
+          id: 'u1',
+          isWorking: false,
+          activeDirectCount: 0,
+          combinedInvestmentUsdt: '1000.0000',
+          roiCapConsumedUsdt: ledgerRow ? '10.0000' : '0.0000',
+          workingCapConsumedUsdt: '0.0000',
+        }),
+        update: async () => ({}),
+      },
+      wallet: { upsert: async () => ({}) },
+      memberPackage: { updateMany: async () => ({ count: 0 }) },
+      _release: releaseLock,
+    });
+
+    let txCount = 0;
+    const prismaMock = {
+      $transaction: async (fn: (tx: ReturnType<typeof makeTx>) => Promise<unknown>) => {
+        txCount += 1;
+        const id = `tx${txCount}`;
+        const prev = rowLock;
+        let release!: () => void;
+        rowLock = new Promise((r) => {
+          release = r;
+        });
+        await prev;
+        try {
+          return await fn(makeTx(id, release));
+        } finally {
+          release();
+        }
+      },
+    };
+    const doubleEntryMock = {
+      recordBatch: async () => ({ batch: { id: 'b-same' }, deduplicated: false }),
+    };
+
+    const capping = new CappingService(prismaMock as never, doubleEntryMock as never);
+    const [r1, r2] = await Promise.all([
+      capping.applyIncomeWithCap({
+        userId: 'u1',
+        incomeType: 'PERSONAL_ROI',
+        targetWalletField: 'personalRoiWallet',
+        requestedAmountUsdt: '10.0000',
+        lockKey: 'same-lock-key',
+        actorId: 'u1',
+      }),
+      capping.applyIncomeWithCap({
+        userId: 'u1',
+        incomeType: 'PERSONAL_ROI',
+        targetWalletField: 'personalRoiWallet',
+        requestedAmountUsdt: '10.0000',
+        lockKey: 'same-lock-key',
+        actorId: 'u1',
+      }),
+    ]);
+
+    assert.equal(callOrder[0], 'lock:tx1');
+    assert.equal(callOrder[1], 'find:tx1:same-lock-key');
+    assert.equal(r1.deduplicated, false);
+    assert.equal(r2.deduplicated, true);
+    assert.equal(r2.creditedUsdt, '10.0000');
+  });
+  it('computes Combined Investment 3X Non-Working and 5X Working caps without resetting history', () => {
+    const nonWorking = computeMemberCapState({
+      userId: 'u1',
+      isWorking: false,
+      activeDirectCount: 0,
+      combinedInvestmentUsdt: '1600.0000',
+      roiCapConsumedUsdt: '1200.0000',
+      workingCapConsumedUsdt: '400.0000',
+    });
+
+    assert.equal(nonWorking.summary.capMultiplier, '3.00');
+    assert.equal(nonWorking.summary.maxCapUsdt, '4800.0000');
+    assert.equal(nonWorking.summary.totalConsumedForCapUsdt, '1200.0000');
+    assert.equal(nonWorking.summary.remainingCapUsdt, '3600.0000');
+
+    const working = computeMemberCapState({
+      userId: 'u1',
+      isWorking: true,
+      activeDirectCount: 1,
+      combinedInvestmentUsdt: '1600.0000',
+      roiCapConsumedUsdt: '1200.0000',
+      workingCapConsumedUsdt: '400.0000',
+    });
+
+    assert.equal(working.summary.capMultiplier, '5.00');
+    assert.equal(working.summary.maxCapUsdt, '8000.0000');
+    assert.equal(working.summary.totalConsumedForCapUsdt, '1600.0000');
+    assert.equal(working.summary.remainingCapUsdt, '6400.0000');
+  });
+
+  it('activates multiple packages for one member and increments sponsor activeDirectCount only once (guarded by hasQualifiedSponsor)', async () => {
+    const state = {
+      user: {
+        id: 'member-1',
+        isActive: true,
+        isWorking: false,
+        hasQualifiedSponsor: false,
+        activeDirectCount: 0,
+        sponsorId: 'sponsor-1',
+        combinedInvestmentUsdt: '0.0000',
+        roiCapConsumedUsdt: '0.0000',
+        workingCapConsumedUsdt: '0.0000',
+      },
+      sponsor: {
+        id: 'sponsor-1',
+        activeDirectCount: 0,
+        isWorking: false,
+      },
+      wallet: { userId: 'member-1', mainUsdtBalance: '2000.0000' },
+      plans: new Map([
+        ['plan-100', { id: 'plan-100', name: 'Starter', amountUsdt: { toString: () => '100.00', toFixed: () => '100.00' }, isActive: true }],
+        ['plan-500', { id: 'plan-500', name: 'Bronze', amountUsdt: { toString: () => '500.00', toFixed: () => '500.00' }, isActive: true }],
+      ]),
+      packages: [] as Array<{ id: string; userId: string; status: string; amountUsdt: { toString: () => string } }>,
+    };
+
+    const txMock = {
+      memberPackage: {
+        findUnique: async () => null,
+        create: async ({ data }: { data: { userId: string; status: string; amountUsdt: string } }) => {
+          const pkg = {
+            id: `pkg-${state.packages.length + 1}`,
+            userId: data.userId,
+            status: data.status,
+            amountUsdt: { toString: () => data.amountUsdt },
+          };
+          state.packages.push(pkg);
+          return pkg;
+        },
+      },
+      user: {
+        findUnique: async ({ where }: { where: { id: string } }) =>
+          where.id === 'member-1' ? state.user : state.sponsor,
+        update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+          if (where.id === 'member-1') {
+            state.user.combinedInvestmentUsdt = data.combinedInvestmentUsdt as string;
+            if (data.hasQualifiedSponsor) {
+              state.user.hasQualifiedSponsor = true;
+            }
+            return state.user;
+          }
+          state.sponsor.activeDirectCount += 1;
+          state.sponsor.isWorking = true;
+          return state.sponsor;
+        },
+      },
+      packagePlan: {
+        findUnique: async ({ where }: { where: { id: string } }) =>
+          state.plans.get(where.id) ?? null,
+      },
+      wallet: {
+        findUnique: async () => state.wallet,
+        update: async ({ data }: { data: { mainUsdtBalance: { decrement: string } } }) => {
+          const bal = Number(state.wallet.mainUsdtBalance) - Number(data.mainUsdtBalance.decrement);
+          state.wallet.mainUsdtBalance = bal.toFixed(4);
+          return state.wallet;
+        },
+      },
+      auditLog: {
+        create: async () => ({ id: 'audit-1' }),
+      },
+    };
+
+    const prismaMock = {
+      $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock),
+    };
+    const doubleEntryMock = {
+      recordBatch: async () => ({ batch: { id: 'batch-1' }, deduplicated: false }),
+    };
+
+    const capping = new CappingService(prismaMock as never, doubleEntryMock as never);
+    const service = new PackagesService(
+      prismaMock as never,
+      doubleEntryMock as never,
+      capping,
+    );
+
+    const r1 = await service.activatePackage({
+      userId: 'member-1',
+      planId: 'plan-100',
+      idempotencyKey: 'k1',
+      actorId: 'member-1',
+    });
+    assert.equal(r1.capSummary.combinedInvestmentUsdt, '100.0000');
+    assert.equal(state.sponsor.activeDirectCount, 1);
+    assert.equal(state.user.hasQualifiedSponsor, true);
+
+    // Even if package 1 were CAPPED, package 2 must NOT re-increment sponsor activeDirectCount
+    state.packages[0].status = 'CAPPED';
+    const r2 = await service.activatePackage({
+      userId: 'member-1',
+      planId: 'plan-500',
+      idempotencyKey: 'k2',
+      actorId: 'member-1',
+    });
+    assert.equal(r2.capSummary.combinedInvestmentUsdt, '600.0000');
+    assert.equal(state.sponsor.activeDirectCount, 1);
+  });
+
+  it('performs Total Package Upgrade ($100 -> $500): charges only $400, closes old package, sets ROI base = $500', async () => {
+    const state = {
+      user: {
+        id: 'member-1',
+        isActive: true,
+        isWorking: false,
+        activeDirectCount: 0,
+        combinedInvestmentUsdt: '100.0000',
+        roiCapConsumedUsdt: '0.0000',
+        workingCapConsumedUsdt: '0.0000',
+      },
+      wallet: { userId: 'member-1', mainUsdtBalance: '500.0000' },
+      oldPkg: {
+        id: 'pkg-100',
+        userId: 'member-1',
+        status: 'ACTIVE',
+        amountUsdt: { toString: () => '100.00' },
+        plan: { id: 'plan-100', name: 'Starter' },
+      },
+      newPkg: null as null | Record<string, unknown>,
+      chargedAmount: '',
+    };
+
+    const txMock = {
+      memberPackage: {
+        findUnique: async ({ where }: { where: { id?: string; idempotencyKey?: string } }) =>
+          where.id === 'pkg-100' ? state.oldPkg : null,
+        update: async ({ data }: { data: { status: string } }) => {
+          state.oldPkg.status = data.status;
+          return state.oldPkg;
+        },
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          state.newPkg = { id: 'pkg-500', ...data };
+          return state.newPkg;
+        },
+      },
+      user: {
+        findUnique: async () => state.user,
+        update: async ({ data }: { data: { combinedInvestmentUsdt: string } }) => {
+          state.user.combinedInvestmentUsdt = data.combinedInvestmentUsdt;
+          return state.user;
+        },
+      },
+      packagePlan: {
+        findUnique: async () => ({
+          id: 'plan-500',
+          name: 'Bronze',
+          amountUsdt: { toString: () => '500.00', toFixed: () => '500.00' },
+          isActive: true,
+        }),
+      },
+      wallet: {
+        findUnique: async () => state.wallet,
+        update: async ({ data }: { data: { mainUsdtBalance: { decrement: string } } }) => {
+          state.chargedAmount = data.mainUsdtBalance.decrement;
+          state.wallet.mainUsdtBalance = (
+            Number(state.wallet.mainUsdtBalance) - Number(state.chargedAmount)
+          ).toFixed(4);
+          return state.wallet;
+        },
+      },
+      auditLog: { create: async () => ({ id: 'audit-upg' }) },
+    };
+
+    const prismaMock = {
+      $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock),
+    };
+    const doubleEntryMock = {
+      recordBatch: async () => ({ batch: { id: 'batch-upg' }, deduplicated: false }),
+    };
+
+    const capping = new CappingService(prismaMock as never, doubleEntryMock as never);
+    const service = new PackagesService(prismaMock as never, doubleEntryMock as never, capping);
+
+    const res = await service.upgradePackage({
+      userId: 'member-1',
+      existingPackageId: 'pkg-100',
+      targetPlanId: 'plan-500',
+      idempotencyKey: 'upg-1',
+      actorId: 'member-1',
+    });
+
+    assert.equal(res.additionalPaidUsdt, '400.0000');
+    assert.equal(state.chargedAmount, '400.0000');
+    assert.equal(state.wallet.mainUsdtBalance, '100.0000');
+    assert.equal(state.oldPkg.status, 'UPGRADED');
+    assert.equal(state.newPkg?.amountUsdt, '500.00');
+    assert.equal(state.newPkg?.upgradedFromPackageId, 'pkg-100');
+    assert.equal(res.capSummary.combinedInvestmentUsdt, '500.0000');
+  });
+
+  it('logs CAPPED_OVERFLOW for both partial cap and 100% overflow cases', async () => {
+    const ledgerRows: Array<Record<string, unknown>> = [];
+    const txMock = {
+      incomeLedger: {
+        findUnique: async () => null,
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          ledgerRows.push(data);
+          return { id: `led-${ledgerRows.length}` };
+        },
+      },
+      user: {
+        findUnique: async () => ({
+          id: 'u1',
+          isWorking: false,
+          activeDirectCount: 0,
+          combinedInvestmentUsdt: '100.0000',
+          roiCapConsumedUsdt: '300.0000', // Already 100% capped at 3X
+          workingCapConsumedUsdt: '0.0000',
+        }),
+        update: async () => ({}),
+      },
+      wallet: { upsert: async () => ({}) },
+      memberPackage: { updateMany: async () => ({ count: 1 }) },
+    };
+    const prismaMock = {
+      $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock),
+    };
+    const capping = new CappingService(prismaMock as never, {} as never);
+
+    const res = await capping.applyIncomeWithCap({
+      userId: 'u1',
+      incomeType: 'PERSONAL_ROI',
+      targetWalletField: 'personalRoiWallet',
+      requestedAmountUsdt: '10.0000',
+      lockKey: 'roi:u1:full-cap',
+      actorId: 'system',
+    });
+
+    assert.equal(res.creditedUsdt, '0.0000');
+    assert.equal(res.overflowUsdt, '10.0000');
+    assert.equal(res.cappedOut, true);
+    assert.equal(ledgerRows.length, 1);
+    assert.equal(ledgerRows[0].incomeType, 'CAPPED_OVERFLOW');
+    assert.equal(ledgerRows[0].entryStatus, 'CAPPED');
+    assert.equal(ledgerRows[0].doubleEntryBatchId, null);
+  });
+
+  it('retries boundedly up to 3 times on P2034 / 40001 serialization errors', async () => {
+    let attempts = 0;
+    const prismaMock = {
+      $transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
+        attempts += 1;
+        if (attempts < 3) {
+          const err = new Error('could not serialize access') as Error & { code: string };
+          err.code = 'P2034';
+          throw err;
+        }
+        return fn({});
+      },
+    };
+
+    const result = await runSerializableWithRetry(prismaMock as never, async () => 'ok');
+    assert.equal(result, 'ok');
+    assert.equal(attempts, 3);
+  });
+
+  it('rejects package activation when Wallet.mainUsdtBalance is insufficient', async () => {
+    const txMock = {
+      memberPackage: { findUnique: async () => null },
+      user: {
+        findUnique: async () => ({
+          id: 'member-1',
+          isActive: true,
+          isWorking: false,
+          hasQualifiedSponsor: false,
+          sponsorId: null,
+          combinedInvestmentUsdt: '0.0000',
+        }),
+      },
+      packagePlan: {
+        findUnique: async () => ({
+          id: 'plan-500',
+          name: 'Bronze',
+          amountUsdt: { toString: () => '500.00', toFixed: () => '500.00' },
+          isActive: true,
+        }),
+      },
+      wallet: {
+        findUnique: async () => ({ userId: 'member-1', mainUsdtBalance: '100.0000' }),
+      },
+    };
+    const prismaMock = {
+      $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock),
+    };
+    const capping = new CappingService(prismaMock as never, {} as never);
+    const service = new PackagesService(prismaMock as never, {} as never, capping);
+
+    await assert.rejects(
+      () =>
+        service.activatePackage({
+          userId: 'member-1',
+          planId: 'plan-500',
+          idempotencyKey: 'k-low',
+          actorId: 'member-1',
+        }),
+      BadRequestException,
+    );
+  });
+});

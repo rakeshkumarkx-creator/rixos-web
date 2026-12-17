@@ -19,6 +19,7 @@ enum PackageStatus {
   ACTIVE
   CAPPED
   EXPIRED
+  UPGRADED
 }
 
 enum TxStatus {
@@ -87,9 +88,13 @@ model User {
   sponsor             User?     @relation("SponsorTree", fields: [sponsorId], references: [id])
   directs             User[]    @relation("SponsorTree")
   bep20WalletAddress  String?
-  activeDirectCount   Int       @default(0)
-  isWorking           Boolean   @default(false)
-  differentialRankId  Int       @default(0)
+  activeDirectCount      Int       @default(0)
+  isWorking              Boolean   @default(false)
+  hasQualifiedSponsor    Boolean   @default(false)
+  combinedInvestmentUsdt Decimal   @default(0) @db.Decimal(18, 4)
+  roiCapConsumedUsdt     Decimal   @default(0) @db.Decimal(18, 4)
+  workingCapConsumedUsdt Decimal   @default(0) @db.Decimal(18, 4)
+  differentialRankId     Int       @default(0)
   isActive            Boolean   @default(true)
   isWithdrawalFrozen  Boolean   @default(false)
   adminPermissions    String[]  @default([])
@@ -258,6 +263,9 @@ model MemberPackage {
   activationBatch        DoubleEntryBatch        @relation(fields: [activationBatchId], references: [id])
   idempotencyKey         String                  @unique
   status                 PackageStatus           @default(ACTIVE)
+  upgradedFromPackageId  String?                 @unique
+  upgradedFromPackage    MemberPackage?          @relation("PackageUpgradeChain", fields: [upgradedFromPackageId], references: [id])
+  upgradedToPackage      MemberPackage?          @relation("PackageUpgradeChain")
   activatedAt            DateTime                @default(now())
   cappedAt               DateTime?
   expiredAt              DateTime?
@@ -338,10 +346,10 @@ model IncomeLedger {
   upline                User?             @relation("LedgerUpline", fields: [uplineId], references: [id])
   downlineId            String?
   downline              User?             @relation("LedgerDownline", fields: [downlineId], references: [id])
-  memberPackageId       String
-  memberPackage         MemberPackage     @relation(fields: [memberPackageId], references: [id])
-  doubleEntryBatchId    String
-  doubleEntryBatch      DoubleEntryBatch  @relation(fields: [doubleEntryBatchId], references: [id])
+  memberPackageId       String?
+  memberPackage         MemberPackage?    @relation(fields: [memberPackageId], references: [id])
+  doubleEntryBatchId    String?
+  doubleEntryBatch      DoubleEntryBatch? @relation(fields: [doubleEntryBatchId], references: [id])
   walletTransferId      String?
   walletTransfer        WalletTransfer?   @relation(fields: [walletTransferId], references: [id])
   spinCycleId           String?
@@ -375,21 +383,25 @@ model IncomeLedger {
 
 // ==================== 13. SpinCycle ====================
 model SpinCycle {
-  id             String         @id @default(uuid())
-  userId         String
-  user           User           @relation(fields: [userId], references: [id])
-  packageId      String
-  memberPackage  MemberPackage  @relation(fields: [packageId], references: [id])
-  cycleNumber    Int
-  roiPct         Decimal        @db.Decimal(4, 2)
-  roiAmount      Decimal        @db.Decimal(18, 4)
-  isAutoCron     Boolean        @default(false)
-  idempotencyKey String         @unique
-  spunAt         DateTime       @default(now())
-  nextSpinAt     DateTime
-  incomeEntries  IncomeLedger[]
+  id                       String         @id @default(uuid())
+  userId                   String
+  user                     User           @relation(fields: [userId], references: [id])
+  packageId                String?
+  memberPackage            MemberPackage? @relation(fields: [packageId], references: [id])
+  cycleNumber              Int
+  roiDate                  String
+  roiSource                String         @default("SPIN") // SPIN | AUTO_ROI
+  qualifyingInvestmentUsdt Decimal        @db.Decimal(18, 4)
+  roiPct                   Decimal        @db.Decimal(4, 2)
+  roiAmount                Decimal        @db.Decimal(18, 4)
+  isAutoCron               Boolean        @default(false)
+  idempotencyKey           String         @unique
+  spunAt                   DateTime       @default(now())
+  nextSpinAt               DateTime
+  incomeEntries            IncomeLedger[]
 
-  @@unique([packageId, cycleNumber])
+  @@unique([userId, roiDate])
+  @@index([packageId, cycleNumber])
   @@index([userId, nextSpinAt])
 }
 
