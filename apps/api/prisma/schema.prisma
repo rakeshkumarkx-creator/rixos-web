@@ -1,0 +1,600 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== ENUMS ====================
+
+enum Role {
+  MEMBER
+  SUB_ADMIN
+  SUPER_ADMIN
+}
+
+enum PackageStatus {
+  ACTIVE
+  CAPPED
+  EXPIRED
+}
+
+enum TxStatus {
+  PENDING
+  VERIFIED
+  APPROVED
+  REJECTED
+  COMPLETED
+  FAILED
+  REVERSED
+}
+
+enum IncomeType {
+  PERSONAL_ROI
+  DIRECT_REFERRAL
+  GENERATION_LEVEL
+  EXCELLENCE_AWARD
+  TEAM_BUSINESS_REWARD
+  DIFFERENTIAL_INCOME
+  SAME_RANK_EXTRA_20
+  CHAMPION_POOL_PAYOUT
+  CAPPED_OVERFLOW
+}
+
+enum LedgerEntryStatus {
+  CREDITED
+  BLOCKED
+  REVERSED
+  CAPPED
+}
+
+enum PoolCycleStatus {
+  AWAITING_FIRST_CONTRIBUTION
+  COLLECTING
+  PENDING_ADMIN_APPROVAL
+  RELEASED
+}
+
+enum PoolContributionStatus {
+  ACTIVE
+  REVERSED
+}
+
+enum IncomeWalletType {
+  PERSONAL_ROI
+  DIRECT_LEVEL
+  DIFFERENTIAL
+  SAME_RANK_EXTRA
+  REWARD_POOL
+}
+
+enum BvLegBucket {
+  POWER_LEG
+  OTHER_LEGS
+}
+
+// ==================== 1. User ====================
+model User {
+  id                  String    @id @default(uuid())
+  username            String    @unique
+  email               String    @unique
+  passwordHash        String
+  role                Role      @default(MEMBER)
+  referralCode        String    @unique
+  sponsorId           String?
+  sponsor             User?     @relation("SponsorTree", fields: [sponsorId], references: [id])
+  directs             User[]    @relation("SponsorTree")
+  bep20WalletAddress  String?
+  activeDirectCount   Int       @default(0)
+  isWorking           Boolean   @default(false)
+  differentialRankId  Int       @default(0)
+  isActive            Boolean   @default(true)
+  isWithdrawalFrozen  Boolean   @default(false)
+  adminPermissions    String[]  @default([])
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  sessions            RefreshSession[]
+  wallet              Wallet?
+  walletTransfers     WalletTransfer[]
+  packages            MemberPackage[]
+  deposits            DepositRequest[]         @relation("DepositOwner")
+  reviewedDeposits    DepositRequest[]         @relation("DepositReviewer")
+  withdrawals         WithdrawalRequest[]      @relation("WithdrawalOwner")
+  reviewedWithdrawals WithdrawalRequest[]      @relation("WithdrawalReviewer")
+  incomeEntries       IncomeLedger[]           @relation("LedgerMember")
+  uplineEntries       IncomeLedger[]           @relation("LedgerUpline")
+  downlineEntries     IncomeLedger[]           @relation("LedgerDownline")
+  spinCycles          SpinCycle[]
+  pairMatches         ExcellencePairMatch[]
+  teamBvLedgers       TeamBvLedger[]           @relation("TeamBvOwner")
+  teamBvLegRoots      TeamBvLedger[]           @relation("TeamBvLegRoot")
+  teamBvSources       TeamBvLedger[]           @relation("TeamBvSourceUser")
+  legBusinessLedgers  LegBusinessUsdtLedger[]  @relation("LegBusinessOwner")
+  legBusinessRoots    LegBusinessUsdtLedger[]  @relation("LegBusinessLegRoot")
+  legBusinessSources  LegBusinessUsdtLedger[]  @relation("LegBusinessSourceUser")
+  rewardClaims        TeamRewardClaim[]
+  releasedPoolCycles  ChampionPoolCycle[]      @relation("PoolCycleReleaser")
+  poolPayouts         ChampionPoolPayout[]     @relation("PoolPayoutWinner")
+  releasedPoolPayouts ChampionPoolPayout[]     @relation("PoolPayoutReleaser")
+  casinoSessions      CasinoSession[]
+  casinoTransactions  CasinoTransaction[]      @relation("CasinoWalletOwner")
+  settingChanges      SystemSettingHistory[]   @relation("SettingChanger")
+  auditLogs           AuditLog[]
+
+  @@index([sponsorId])
+  @@index([differentialRankId])
+}
+
+// ==================== 2. RefreshSession ====================
+model RefreshSession {
+  id               String    @id @default(uuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String    @unique
+  userAgent        String?
+  ipAddress        String?
+  revokedAt        DateTime?
+  expiresAt        DateTime
+  createdAt        DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// ==================== 3. Wallet ====================
+model Wallet {
+  id                    String   @id @default(uuid())
+  userId                String   @unique
+  user                  User     @relation(fields: [userId], references: [id])
+  mainUsdtBalance       Decimal  @default(0) @db.Decimal(18, 4)
+  personalRoiWallet     Decimal  @default(0) @db.Decimal(18, 4)
+  directLevelWallet     Decimal  @default(0) @db.Decimal(18, 4)
+  differentialWallet    Decimal  @default(0) @db.Decimal(18, 4)
+  sameRankExtraWallet   Decimal  @default(0) @db.Decimal(18, 4)
+  rewardPoolWallet      Decimal  @default(0) @db.Decimal(18, 4)
+  blockedDifferential   Decimal  @default(0) @db.Decimal(18, 4)
+  totalDeposited        Decimal  @default(0) @db.Decimal(18, 4)
+  totalWithdrawn        Decimal  @default(0) @db.Decimal(18, 4)
+  updatedAt             DateTime @updatedAt
+}
+
+// ==================== 4. WalletTransfer ====================
+model WalletTransfer {
+  id             String           @id @default(uuid())
+  userId         String
+  user           User             @relation(fields: [userId], references: [id])
+  sourceWallet   IncomeWalletType
+  amountUsdt     Decimal          @db.Decimal(18, 4)
+  journalBatchId String           @unique
+  journalBatch   DoubleEntryBatch @relation(fields: [journalBatchId], references: [id])
+  idempotencyKey String           @unique
+  createdAt      DateTime         @default(now())
+  incomeLedgers  IncomeLedger[]
+
+  @@index([userId, createdAt])
+}
+
+// ==================== 5. SystemTreasuryWallet ====================
+model SystemTreasuryWallet {
+  id         String   @id @default(uuid())
+  accountKey String   @unique
+  balance    Decimal  @default(0) @db.Decimal(18, 4)
+  updatedAt  DateTime @updatedAt
+}
+
+// ==================== 6. DoubleEntryBatch ====================
+model DoubleEntryBatch {
+  id             String               @id @default(uuid())
+  batchType      String
+  referenceType  String
+  referenceId    String
+  idempotencyKey String               @unique
+  totalDebit     Decimal              @db.Decimal(18, 4)
+  totalCredit    Decimal              @db.Decimal(18, 4)
+  isBalanced     Boolean              @default(false)
+  createdAt      DateTime             @default(now())
+
+  entries        DoubleEntryJournal[]
+  memberPackage  MemberPackage?
+  walletTransfer WalletTransfer?
+  incomeLedgers  IncomeLedger[]
+  poolPayouts    ChampionPoolPayout[]
+  casinoTx       CasinoTransaction?
+
+  @@index([referenceType, referenceId])
+}
+
+// ==================== 7. DoubleEntryJournal ====================
+model DoubleEntryJournal {
+  id            String           @id @default(uuid())
+  batchId       String
+  batch         DoubleEntryBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  lineNumber    Int
+  debitAccount  String?
+  creditAccount String?
+  amount        Decimal          @db.Decimal(18, 4)
+  createdAt     DateTime         @default(now())
+
+  @@unique([batchId, lineNumber])
+  @@index([debitAccount, createdAt])
+  @@index([creditAccount, createdAt])
+}
+
+// ==================== 8. PackagePlan ====================
+model PackagePlan {
+  id              String                @id @default(uuid())
+  name            String                @unique
+  amountUsdt      Decimal               @db.Decimal(18, 2)
+  bvValue         Decimal?              @db.Decimal(18, 2) // 1 USDT = 1 BV (P-06 confirmed)
+  excellenceAward Decimal               @db.Decimal(18, 2)
+  nonWorkingCapX  Decimal               @default(3.00) @db.Decimal(4, 2)
+  workingCapX     Decimal               @default(5.00) @db.Decimal(4, 2)
+  isActive        Boolean               @default(true)
+  memberPackages  MemberPackage[]
+  pairMatches     ExcellencePairMatch[]
+}
+
+// ==================== 9. MemberPackage ====================
+model MemberPackage {
+  id                     String                  @id @default(uuid())
+  userId                 String
+  user                   User                    @relation(fields: [userId], references: [id])
+  planId                 String
+  plan                   PackagePlan             @relation(fields: [planId], references: [id])
+  amountUsdt             Decimal                 @db.Decimal(18, 2)
+  capMultiplier          Decimal                 @default(3.00) @db.Decimal(4, 2)
+  maxCapUsdt             Decimal                 @db.Decimal(18, 4)
+  roiEarnedUsdt          Decimal                 @default(0) @db.Decimal(18, 4)
+  totalEarnedUsdt        Decimal                 @default(0) @db.Decimal(18, 4)
+  currentSpinCycleNumber Int                     @default(1)
+  nextSpinAt             DateTime
+  activationBatchId      String                  @unique
+  activationBatch        DoubleEntryBatch        @relation(fields: [activationBatchId], references: [id])
+  idempotencyKey         String                  @unique
+  status                 PackageStatus           @default(ACTIVE)
+  activatedAt            DateTime                @default(now())
+  cappedAt               DateTime?
+  expiredAt              DateTime?
+
+  spinCycles             SpinCycle[]
+  incomeLedgers          IncomeLedger[]
+  firstPairMatch         ExcellencePairMatch?    @relation("FirstDirectPkg")
+  secondPairMatch        ExcellencePairMatch?    @relation("SecondDirectPkg")
+  teamBvEntries          TeamBvLedger[]
+  legBusinessEntries     LegBusinessUsdtLedger[]
+
+  @@index([userId, status])
+  @@index([status, nextSpinAt])
+  @@index([planId, activatedAt])
+}
+
+// ==================== 10. DepositRequest ====================
+model DepositRequest {
+  id                String    @id @default(uuid())
+  userId            String
+  user              User      @relation("DepositOwner", fields: [userId], references: [id])
+  amountUsdt        Decimal   @db.Decimal(18, 4)
+  txHash            String    @unique
+  logIndex          Int?
+  blockNumber       BigInt?
+  blockHash         String?
+  fromAddress       String?
+  toAddress         String
+  confirmations     Int       @default(0)
+  idempotencyKey    String    @unique
+  status            TxStatus  @default(PENDING)
+  reviewedByAdminId String?
+  reviewedByAdmin   User?     @relation("DepositReviewer", fields: [reviewedByAdminId], references: [id])
+  createdAt         DateTime  @default(now())
+  verifiedAt        DateTime?
+
+  @@unique([txHash, logIndex])
+  @@index([userId, status])
+}
+
+// ==================== 11. WithdrawalRequest ====================
+model WithdrawalRequest {
+  id                String                    @id @default(uuid())
+  userId            String
+  user              User                      @relation("WithdrawalOwner", fields: [userId], references: [id])
+  grossAmount       Decimal                   @db.Decimal(18, 4)
+  netUserAmount     Decimal                   @db.Decimal(18, 4)
+  companyFee        Decimal                   @db.Decimal(18, 4)
+  poolFee           Decimal                   @db.Decimal(18, 4)
+  toAddress         String
+  txHash            String?
+  idempotencyKey    String                    @unique
+  status            TxStatus                  @default(PENDING)
+  reviewedByAdminId String?
+  reviewedByAdmin   User?                     @relation("WithdrawalReviewer", fields: [reviewedByAdminId], references: [id])
+  createdAt         DateTime                  @default(now())
+  processedAt       DateTime?
+  poolContribution  ChampionPoolContribution?
+
+  @@index([userId, status])
+}
+
+// ==================== 12. IncomeLedger ====================
+model IncomeLedger {
+  id                    String            @id @default(uuid())
+  memberId              String
+  member                User              @relation("LedgerMember", fields: [memberId], references: [id])
+  uplineId              String?
+  upline                User?             @relation("LedgerUpline", fields: [uplineId], references: [id])
+  downlineId            String?
+  downline              User?             @relation("LedgerDownline", fields: [downlineId], references: [id])
+  memberPackageId       String
+  memberPackage         MemberPackage     @relation(fields: [memberPackageId], references: [id])
+  doubleEntryBatchId    String
+  doubleEntryBatch      DoubleEntryBatch  @relation(fields: [doubleEntryBatchId], references: [id])
+  walletTransferId      String?
+  walletTransfer        WalletTransfer?   @relation(fields: [walletTransferId], references: [id])
+  spinCycleId           String?
+  spinCycle             SpinCycle?        @relation(fields: [spinCycleId], references: [id])
+  levelNumber           Int?
+  rankName              String            @default("Unranked")
+  roiPercentage         Decimal           @default(0) @db.Decimal(6, 2)
+  eligibleRoiBase       Decimal           @default(0) @db.Decimal(18, 4)
+  capMultiplierSnapshot Decimal           @db.Decimal(4, 2)
+  capAppliedAmount      Decimal           @default(0) @db.Decimal(18, 4)
+  incomeType            IncomeType
+  incomeAmount          Decimal           @db.Decimal(18, 4)
+  entryStatus           LedgerEntryStatus @default(CREDITED)
+  qualificationStatus   String            @default("Qualified")
+  lockKey               String            @unique
+  transactionDate       DateTime          @default(now())
+
+  @@index([memberId, incomeType, transactionDate])
+  @@index([memberPackageId, transactionDate])
+  @@index([doubleEntryBatchId])
+  @@index([downlineId, transactionDate])
+  @@index([spinCycleId])
+}
+
+// ==================== 13. SpinCycle ====================
+model SpinCycle {
+  id             String         @id @default(uuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id])
+  packageId      String
+  memberPackage  MemberPackage  @relation(fields: [packageId], references: [id])
+  cycleNumber    Int
+  roiPct         Decimal        @db.Decimal(4, 2)
+  roiAmount      Decimal        @db.Decimal(18, 4)
+  isAutoCron     Boolean        @default(false)
+  idempotencyKey String         @unique
+  spunAt         DateTime       @default(now())
+  nextSpinAt     DateTime
+  incomeEntries  IncomeLedger[]
+
+  @@unique([packageId, cycleNumber])
+  @@index([userId, nextSpinAt])
+}
+
+// ==================== 14. ExcellencePairMatch ====================
+model ExcellencePairMatch {
+  id                String        @id @default(uuid())
+  sponsorId         String
+  sponsor           User          @relation(fields: [sponsorId], references: [id])
+  packagePlanId     String
+  packagePlan       PackagePlan   @relation(fields: [packagePlanId], references: [id])
+  firstDirectPkgId  String        @unique
+  firstDirectPkg    MemberPackage @relation("FirstDirectPkg", fields: [firstDirectPkgId], references: [id])
+  secondDirectPkgId String        @unique
+  secondDirectPkg   MemberPackage @relation("SecondDirectPkg", fields: [secondDirectPkgId], references: [id])
+  rewardAmount      Decimal       @db.Decimal(18, 2)
+  matchedAt         DateTime      @default(now())
+
+  @@index([sponsorId, matchedAt])
+}
+
+// ==================== 15. TeamBvLedger ====================
+model TeamBvLedger {
+  id               String                   @id @default(uuid())
+  userId           String
+  user             User                     @relation("TeamBvOwner", fields: [userId], references: [id])
+  legRootDirectId  String
+  legRootDirect    User                     @relation("TeamBvLegRoot", fields: [legRootDirectId], references: [id])
+  sourceUserId     String
+  sourceUser       User                     @relation("TeamBvSourceUser", fields: [sourceUserId], references: [id])
+  sourcePackageId  String
+  sourcePackage    MemberPackage            @relation(fields: [sourcePackageId], references: [id])
+  bvAmount         Decimal                  @db.Decimal(18, 2)
+  remainingFreshBv Decimal                  @db.Decimal(18, 2)
+  idempotencyKey   String                   @unique
+  createdAt        DateTime                 @default(now())
+  allocations      TeamRewardBvAllocation[]
+
+  @@unique([userId, sourcePackageId])
+  @@index([userId, legRootDirectId, createdAt])
+  @@index([userId, createdAt])
+}
+
+// ==================== 16. LegBusinessUsdtLedger ====================
+model LegBusinessUsdtLedger {
+  id                 String        @id @default(uuid())
+  userId             String
+  user               User          @relation("LegBusinessOwner", fields: [userId], references: [id])
+  legRootDirectId    String
+  legRootDirect      User          @relation("LegBusinessLegRoot", fields: [legRootDirectId], references: [id])
+  sourceUserId       String
+  sourceUser         User          @relation("LegBusinessSourceUser", fields: [sourceUserId], references: [id])
+  sourcePackageId    String
+  sourcePackage      MemberPackage @relation(fields: [sourcePackageId], references: [id])
+  businessAmountUsdt Decimal       @db.Decimal(18, 2)
+  idempotencyKey     String        @unique
+  createdAt          DateTime      @default(now())
+
+  @@unique([userId, sourcePackageId])
+  @@index([userId, legRootDirectId, createdAt])
+}
+
+// ==================== 17. TeamRewardClaim ====================
+model TeamRewardClaim {
+  id                  String                   @id @default(uuid())
+  userId              String
+  user                User                     @relation(fields: [userId], references: [id])
+  slabIndex           Int
+  slabBv              Decimal                  @db.Decimal(18, 2)
+  rewardAmount        Decimal                  @db.Decimal(18, 2)
+  claimNumber         Int                      @default(1)
+  qualifyingBvUsed    Decimal                  @db.Decimal(18, 2)
+  requalifyDeadlineAt DateTime
+  requalifyExpiredAt  DateTime?
+  lockKey             String                   @unique
+  claimedAt           DateTime                 @default(now())
+  bvAllocations       TeamRewardBvAllocation[]
+
+  @@index([userId, slabIndex, claimedAt])
+}
+
+// ==================== 18. TeamRewardBvAllocation ====================
+model TeamRewardBvAllocation {
+  id          String          @id @default(uuid())
+  claimId     String
+  claim       TeamRewardClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  bvLedgerId  String
+  bvLedger    TeamBvLedger    @relation(fields: [bvLedgerId], references: [id])
+  legBucket   BvLegBucket
+  allocatedBv Decimal         @db.Decimal(18, 2)
+  createdAt   DateTime        @default(now())
+
+  @@unique([claimId, bvLedgerId])
+  @@index([bvLedgerId])
+}
+
+// ==================== 19. ChampionPoolCycle ====================
+model ChampionPoolCycle {
+  id                String                     @id @default(uuid())
+  cycleNumber       Int                        @unique
+  totalCollected    Decimal                    @default(0) @db.Decimal(18, 4)
+  startedAt         DateTime?
+  endsAt            DateTime?
+  status            PoolCycleStatus            @default(AWAITING_FIRST_CONTRIBUTION)
+  releasedByAdminId String?
+  releasedByAdmin   User?                      @relation("PoolCycleReleaser", fields: [releasedByAdminId], references: [id])
+  releasedAt        DateTime?
+  contributions     ChampionPoolContribution[]
+  payouts           ChampionPoolPayout[]
+}
+
+// ==================== 20. ChampionPoolContribution ====================
+model ChampionPoolContribution {
+  id             String                 @id @default(uuid())
+  cycleId        String
+  cycle          ChampionPoolCycle      @relation(fields: [cycleId], references: [id])
+  withdrawalId   String                 @unique
+  withdrawal     WithdrawalRequest      @relation(fields: [withdrawalId], references: [id])
+  amountUsdt     Decimal                @db.Decimal(18, 4)
+  status         PoolContributionStatus @default(ACTIVE)
+  idempotencyKey String                 @unique
+  createdAt      DateTime               @default(now())
+  reversedAt     DateTime?
+
+  @@index([cycleId, status])
+}
+
+// ==================== 21. ChampionPoolPayout ====================
+model ChampionPoolPayout {
+  id                 String            @id @default(uuid())
+  cycleId            String
+  cycle              ChampionPoolCycle @relation(fields: [cycleId], references: [id])
+  userId             String
+  user               User              @relation("PoolPayoutWinner", fields: [userId], references: [id])
+  rankPosition       Int
+  splitPct           Decimal?          @db.Decimal(5, 2)
+  amountUsdt         Decimal           @db.Decimal(18, 4)
+  releasedByAdminId  String
+  releasedByAdmin    User              @relation("PoolPayoutReleaser", fields: [releasedByAdminId], references: [id])
+  doubleEntryBatchId String
+  doubleEntryBatch   DoubleEntryBatch  @relation(fields: [doubleEntryBatchId], references: [id])
+  transactionRef     String
+  idempotencyKey     String            @unique
+  releasedAt         DateTime          @default(now())
+
+  @@index([cycleId, userId])
+  @@unique([cycleId, rankPosition])
+}
+
+// ==================== 22. CasinoSession ====================
+model CasinoSession {
+  id            String              @id @default(uuid())
+  userId        String
+  user          User                @relation(fields: [userId], references: [id])
+  sessionToken  String              @unique
+  launchUrl     String
+  balanceAtInit Decimal             @db.Decimal(18, 4)
+  createdAt     DateTime            @default(now())
+  transactions  CasinoTransaction[]
+
+  @@index([userId])
+}
+
+// ==================== 23. CasinoTransaction ====================
+model CasinoTransaction {
+  id                     String              @id @default(uuid())
+  sessionId              String
+  session                CasinoSession       @relation(fields: [sessionId], references: [id])
+  walletOwnerId          String
+  walletOwner            User                @relation("CasinoWalletOwner", fields: [walletOwnerId], references: [id])
+  doubleEntryBatchId     String              @unique
+  doubleEntryBatch       DoubleEntryBatch    @relation(fields: [doubleEntryBatchId], references: [id])
+  externalTxId           String              @unique
+  txType                 String              // BET | WIN | REFUND
+  amount                 Decimal             @db.Decimal(18, 4)
+  balanceBefore          Decimal             @db.Decimal(18, 4)
+  balanceAfter           Decimal             @db.Decimal(18, 4)
+  status                 TxStatus            @default(COMPLETED)
+  reversedTxId           String?             @unique
+  reversedTx             CasinoTransaction?  @relation("CasinoTxReversal", fields: [reversedTxId], references: [id])
+  reversingTx            CasinoTransaction?  @relation("CasinoTxReversal")
+  providerSignatureValid Boolean             @default(false)
+  webhookTimestamp       DateTime
+  createdAt              DateTime            @default(now())
+
+  @@index([walletOwnerId, createdAt])
+}
+
+// ==================== 24. SystemSetting ====================
+model SystemSetting {
+  key       String   @id
+  value     String   // Encrypted with AES-256-GCM (v1:iv:tag:cipher) when isSecret = true
+  isSecret  Boolean  @default(false)
+  version   Int      @default(1)
+  updatedAt DateTime @updatedAt
+}
+
+// ==================== 25. SystemSettingHistory ====================
+model SystemSettingHistory {
+  id               String   @id @default(uuid())
+  settingKey       String
+  oldValue         String?
+  newValue         String
+  version          Int
+  effectiveFrom    DateTime @default(now())
+  changedByAdminId String
+  changedByAdmin   User     @relation("SettingChanger", fields: [changedByAdminId], references: [id])
+  reason           String?
+
+  @@index([settingKey, version])
+}
+
+// ==================== 26. AuditLog ====================
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorId     String
+  actor       User     @relation(fields: [actorId], references: [id])
+  action      String
+  targetType  String
+  targetId    String?
+  beforeState Json?
+  afterState  Json?
+  reason      String?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId])
+}
