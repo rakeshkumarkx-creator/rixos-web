@@ -157,7 +157,7 @@ describe(
       assert.equal(r2.deduplicated, false);
 
       const user = await prisma.user.findUniqueOrThrow({ where: { id: memberId } });
-      assert.equal(user.combinedInvestmentUsdt.toString(), '600.0000');
+      assert.equal(user.combinedInvestmentUsdt.toFixed(4), '600.0000');
 
       const sponsor = await prisma.user.findUniqueOrThrow({ where: { id: sponsorId } });
       assert.equal(sponsor.activeDirectCount, 1);
@@ -191,7 +191,7 @@ describe(
 
       // Combined Investment was $600 ($100 + $500), upgraded $100 -> $500 (+$400) => $1000
       const user = await prisma.user.findUniqueOrThrow({ where: { id: memberId } });
-      assert.equal(user.combinedInvestmentUsdt.toString(), '1000.0000');
+      assert.equal(user.combinedInvestmentUsdt.toFixed(4), '1000.0000');
 
       // Sponsor Direct Count still 1
       const sponsor = await prisma.user.findUniqueOrThrow({ where: { id: sponsorId } });
@@ -235,7 +235,7 @@ describe(
       const autoWallet = await prisma.wallet.findUniqueOrThrow({
         where: { userId: autoUserId },
       });
-      assert.equal(autoWallet.personalRoiWallet.toString(), '5.0000');
+      assert.equal(autoWallet.personalRoiWallet.toFixed(4), '5.0000');
     });
 
     it('4. preserves historical consumption on Non-Working -> Working 5X transition and serializes concurrent cap credits', async () => {
