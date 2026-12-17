@@ -22,6 +22,7 @@ import { CasinoIntegrationModule } from './modules/casino-integration/casino-int
 import { AdminModule } from './modules/admin/admin.module';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 import { SystemSettingsModule } from './modules/system-settings/system-settings.module';
+import { DoubleEntryModule } from './modules/double-entry/double-entry.module';
 
 @Module({
   imports: [
@@ -50,6 +51,7 @@ import { SystemSettingsModule } from './modules/system-settings/system-settings.
     AdminModule,
     AuditLogsModule,
     SystemSettingsModule,
+    DoubleEntryModule,
   ],
 })
 export class AppModule {}

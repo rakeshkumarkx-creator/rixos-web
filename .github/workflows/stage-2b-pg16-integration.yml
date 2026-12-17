@@ -1,0 +1,90 @@
+name: Stage 2B PostgreSQL 16 Integration Tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - phase-2a-setup
+    paths:
+      - "apps/api/**"
+      - "packages/**"
+      - ".github/workflows/stage-2b-pg16-integration.yml"
+  pull_request:
+    branches:
+      - phase-2a-setup
+    paths:
+      - "apps/api/**"
+      - "packages/**"
+      - ".github/workflows/stage-2b-pg16-integration.yml"
+
+jobs:
+  pg16-stage2b-integration:
+    name: PostgreSQL 16 Double-Entry Integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: rixos_test
+          POSTGRES_PASSWORD: rixos_scratch_pw
+          POSTGRES_DB: rixos_stage2b_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U rixos_test -d rixos_stage2b_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgresql://rixos_test:rixos_scratch_pw@localhost:5432/rixos_stage2b_test?schema=public
+      TEST_DATABASE_URL: postgresql://rixos_test:rixos_scratch_pw@localhost:5432/rixos_stage2b_test?schema=public
+      PSQL_URL: postgresql://rixos_test:rixos_scratch_pw@localhost:5432/rixos_stage2b_test
+      REAL_MONEY_OPERATIONS_ENABLED: "false"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.0.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared workspace packages
+        run: |
+          pnpm --filter @rixos/shared-types build
+          pnpm --filter @rixos/shared-config build
+
+      - name: Generate Prisma Client (Linux engine)
+        run: pnpm --filter @rixos/api prisma:generate
+
+      - name: Push Prisma schema to isolated PostgreSQL 16 scratch DB
+        run: pnpm --filter @rixos/api exec prisma db push --skip-generate --accept-data-loss
+
+      - name: Apply staged SQL constraints & deferred triggers
+        run: |
+          which psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+          psql "$PSQL_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/sql/01_partial_indexes_and_checks.sql
+
+      - name: Typecheck & build @rixos/api
+        run: |
+          pnpm --filter @rixos/api typecheck
+          pnpm --filter @rixos/api build
+
+      - name: Run isolated unit / mock tests
+        run: pnpm --filter @rixos/api test
+
+      - name: Run real PostgreSQL 16 Stage 2B integration tests
+        run: pnpm --filter @rixos/api test:pg

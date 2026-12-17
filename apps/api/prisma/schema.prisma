@@ -185,6 +185,10 @@ model SystemTreasuryWallet {
 }
 
 // ==================== 6. DoubleEntryBatch ====================
+// DB invariants (staged SQL 01, Section 2 - Prisma cannot express CHECKs/triggers):
+// totalDebit/totalCredit >= 0; isBalanced = (totalDebit = totalCredit); and a
+// DEFERRABLE INITIALLY DEFERRED trigger asserts SUM(journal debits/credits)
+// equals totalDebit/totalCredit at COMMIT. Never trust totals set by app code alone.
 model DoubleEntryBatch {
   id             String               @id @default(uuid())
   batchType      String
@@ -276,7 +280,7 @@ model DepositRequest {
   userId            String
   user              User      @relation("DepositOwner", fields: [userId], references: [id])
   amountUsdt        Decimal   @db.Decimal(18, 4)
-  txHash            String    @unique
+  txHash            String
   logIndex          Int?
   blockNumber       BigInt?
   blockHash         String?
@@ -290,11 +294,13 @@ model DepositRequest {
   createdAt         DateTime  @default(now())
   verifiedAt        DateTime?
 
-  @@unique([txHash, logIndex])
+  @@index([txHash])
   @@index([userId, status])
 }
 
 // ==================== 11. WithdrawalRequest ====================
+// DB invariant (staged SQL 01, Section 2.1):
+// grossAmount > 0, net/fees >= 0, and grossAmount = netUserAmount + companyFee + poolFee.
 model WithdrawalRequest {
   id                String                    @id @default(uuid())
   userId            String
@@ -305,18 +311,25 @@ model WithdrawalRequest {
   poolFee           Decimal                   @db.Decimal(18, 4)
   toAddress         String
   txHash            String?
+  logIndex          Int?
   idempotencyKey    String                    @unique
   status            TxStatus                  @default(PENDING)
   reviewedByAdminId String?
   reviewedByAdmin   User?                     @relation("WithdrawalReviewer", fields: [reviewedByAdminId], references: [id])
   createdAt         DateTime                  @default(now())
   processedAt       DateTime?
+  reversedAt        DateTime?
   poolContribution  ChampionPoolContribution?
 
+  @@index([txHash])
   @@index([userId, status])
 }
 
 // ==================== 12. IncomeLedger ====================
+// DB invariants (staged SQL 01, Section 2.4): snapshot pcts/ranks are
+// all-or-nothing; for DIFFERENTIAL_INCOME they are REQUIRED and
+// appliedDifferentialPct = downlineRoiPct - uplineRoiPct >= 0 (ranks 0..9),
+// with roiPercentage = appliedDifferentialPct. Confirm vs Rev 9 before migration.
 model IncomeLedger {
   id                    String            @id @default(uuid())
   memberId              String
@@ -333,11 +346,18 @@ model IncomeLedger {
   walletTransfer        WalletTransfer?   @relation(fields: [walletTransferId], references: [id])
   spinCycleId           String?
   spinCycle             SpinCycle?        @relation(fields: [spinCycleId], references: [id])
-  levelNumber           Int?
-  rankName              String            @default("Unranked")
-  roiPercentage         Decimal           @default(0) @db.Decimal(6, 2)
-  eligibleRoiBase       Decimal           @default(0) @db.Decimal(18, 4)
-  capMultiplierSnapshot Decimal           @db.Decimal(4, 2)
+  levelNumber            Int?
+  rankName               String            @default("Unranked")
+  roiPercentage          Decimal           @default(0) @db.Decimal(6, 2)
+  eligibleRoiBase        Decimal           @default(0) @db.Decimal(18, 4)
+  downlineRoiPct         Decimal?          @db.Decimal(6, 2)
+  uplineRoiPct           Decimal?          @db.Decimal(6, 2)
+  appliedDifferentialPct Decimal?          @db.Decimal(6, 2)
+  downlineRankId         Int?
+  downlineRankName       String?
+  uplineRankId           Int?
+  uplineRankName         String?
+  capMultiplierSnapshot  Decimal           @db.Decimal(4, 2)
   capAppliedAmount      Decimal           @default(0) @db.Decimal(18, 4)
   incomeType            IncomeType
   incomeAmount          Decimal           @db.Decimal(18, 4)
