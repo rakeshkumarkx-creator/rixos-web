@@ -52,6 +52,16 @@ function getPgCode(error: unknown): string | undefined {
   return err.meta?.code ?? err.code;
 }
 
+function isDeferredTrigger23514Error(error: unknown, expectedMessagePart: string): boolean {
+  if (getPgCode(error) === '23514') {
+    return true;
+  }
+  return (
+    error instanceof Prisma.PrismaClientUnknownRequestError &&
+    error.message.includes(expectedMessagePart)
+  );
+}
+
 describe('DoubleEntryService (Real PostgreSQL 16 Integration Tests)', () => {
   const prisma = new PrismaService();
   const service = new DoubleEntryService(prisma);
@@ -129,7 +139,7 @@ describe('DoubleEntryService (Real PostgreSQL 16 Integration Tests)', () => {
               ('33333333-3333-4333-8333-333333333332', ${batchId}, 2, NULL, 'B', 90.0000)
           `;
         }),
-      (err: unknown) => getPgCode(err) === '23514',
+      (err: unknown) => isDeferredTrigger23514Error(err, 'unbalanced:'),
     );
   });
 
@@ -143,7 +153,8 @@ describe('DoubleEntryService (Real PostgreSQL 16 Integration Tests)', () => {
             VALUES (${emptyBatchId}, 'PG16_RAW', 'PG16_STAGE2B_TEST', 'pg16-empty', 'pg16:empty:1', 10.0000, 10.0000, true)
           `;
         }),
-      (err: unknown) => getPgCode(err) === '23514',
+      (err: unknown) =>
+        isDeferredTrigger23514Error(err, 'must have at least 2 journal entries'),
     );
 
     const singleBatchId = '22222222-2222-4222-8222-222222222223';
@@ -159,7 +170,8 @@ describe('DoubleEntryService (Real PostgreSQL 16 Integration Tests)', () => {
             VALUES ('33333333-3333-4333-8333-333333333333', ${singleBatchId}, 1, 'A', NULL, 10.0000)
           `;
         }),
-      (err: unknown) => getPgCode(err) === '23514',
+      (err: unknown) =>
+        isDeferredTrigger23514Error(err, 'must have at least 2 journal entries'),
     );
   });
 
