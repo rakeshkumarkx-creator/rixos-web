@@ -1,0 +1,348 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { Role, TxStatus } from '@prisma/client';
+import { DoubleEntryService } from '../double-entry/double-entry.service';
+import { SystemSettingsService } from '../system-settings/system-settings.service';
+import { WalletsService } from '../wallets/wallets.service';
+import { BEP20_TRANSFER_TOPIC, BscRpcVerifierService } from './bsc-rpc-verifier.service';
+import { DepositsService } from './deposits.service';
+
+const COMPANY_WALLET = '0x721C3af506e08FBb051CC4301349e1d1b0D77bEE';
+const USDT_CONTRACT = '0x55d398326f99059fF775485246999027B3197955';
+const SENDER_WALLET = '0x1111111111111111111111111111111111111111';
+const OTHER_WALLET = '0x2222222222222222222222222222222222222222';
+const TX_HASH = '0x' + 'a'.repeat(64);
+const USER_ID = 'user-1';
+const OTHER_USER_ID = 'user-2';
+
+function encodeAmountWei(wei: bigint): string {
+  return '0x' + wei.toString(16).padStart(64, '0');
+}
+
+function padAddr(addr: string): string {
+  return '0x' + addr.toLowerCase().replace(/^0x/, '').padStart(64, '0');
+}
+
+describe('DepositsService & BscRpcVerifierService (Stage 2C-1 Security & Unit Tests)', () => {
+  function setup(opts?: {
+    confirmations?: number;
+    weiAmount?: bigint;
+    recipient?: string;
+    contract?: string;
+    sender?: string;
+    boundWallet?: string | null;
+    minDeposit?: string;
+    extraDuplicateLog?: boolean;
+  }) {
+    const deposits: Array<Record<string, unknown>> = [];
+    const wallets = new Map<string, { userId: string; mainUsdtBalance: number; totalDeposited: number }>();
+    const batches: Array<Record<string, unknown>> = [];
+    const audits: Array<Record<string, unknown>> = [];
+    let seq = 1;
+
+    const users = new Map<string, { id: string; bep20WalletAddress: string | null }>([
+      [
+        USER_ID,
+        {
+          id: USER_ID,
+          bep20WalletAddress: opts?.boundWallet === undefined ? SENDER_WALLET : opts.boundWallet,
+        },
+      ],
+      [OTHER_USER_ID, { id: OTHER_USER_ID, bep20WalletAddress: OTHER_WALLET }],
+    ]);
+
+    const settingsMap = new Map<string, string>([
+      ['COMPANY_DEPOSIT_WALLET_ADDRESS', COMPANY_WALLET],
+      ['BSC_RPC_URL', 'https://rpc.ankr.com/bsc/test-key'],
+      ['REQUIRED_BSC_CONFIRMATIONS', '15'],
+      ['MIN_DEPOSIT_USDT', opts?.minDeposit ?? '100'],
+      ['BSC_CHAIN_ID', '56'],
+      ['USDT_CONTRACT_ADDRESS', USDT_CONTRACT],
+    ]);
+
+    const mockPrisma = {
+      systemSetting: {
+        findUnique: async ({ where }: { where: { key: string } }) => {
+          const val = settingsMap.get(where.key);
+          return val !== undefined ? { key: where.key, value: val, isSecret: false, version: 1 } : null;
+        },
+      },
+      user: {
+        findUnique: async ({ where }: { where: { id: string } }) => users.get(where.id) ?? null,
+      },
+      depositRequest: {
+        findUnique: async ({ where }: { where: { id: string } }) =>
+          deposits.find((d) => d.id === where.id) ?? null,
+        update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+          const idx = deposits.findIndex((d) => d.id === where.id);
+          deposits[idx] = { ...deposits[idx], ...data };
+          return deposits[idx];
+        },
+      },
+      $transaction: async <T>(fn: (tx: unknown) => Promise<T>) => {
+        const tx = {
+          depositRequest: {
+            findUnique: async ({ where }: { where: { id: string } }) =>
+              deposits.find((d) => d.id === where.id) ?? null,
+            findUniqueOrThrow: async ({ where }: { where: { id: string } }) => {
+              const found = deposits.find((d) => d.id === where.id);
+              if (!found) throw new Error('Not found');
+              return found;
+            },
+            create: async ({ data }: { data: Record<string, unknown> }) => {
+              const dup = deposits.find(
+                (d) =>
+                  d.txHash === data.txHash &&
+                  (d.logIndex ?? null) === (data.logIndex ?? null),
+              );
+              if (dup) throw { code: 'P2002' };
+              const row = { id: `dep-${seq++}`, ...data, createdAt: new Date() };
+              deposits.push(row);
+              return row;
+            },
+            update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+              const idx = deposits.findIndex((d) => d.id === where.id);
+              const next = { ...deposits[idx], ...data };
+              const dup = deposits.find(
+                (d, i) =>
+                  i !== idx &&
+                  d.txHash === next.txHash &&
+                  (d.logIndex ?? null) === (next.logIndex ?? null),
+              );
+              if (dup) throw { code: 'P2002' };
+              deposits[idx] = next;
+              return next;
+            },
+          },
+          wallet: {
+            upsert: async ({ where }: { where: { userId: string } }) => {
+              if (!wallets.has(where.userId)) {
+                wallets.set(where.userId, { userId: where.userId, mainUsdtBalance: 0, totalDeposited: 0 });
+              }
+              return wallets.get(where.userId)!;
+            },
+            findUniqueOrThrow: async ({ where }: { where: { userId: string } }) => wallets.get(where.userId)!,
+            update: async ({
+              where,
+              data,
+            }: {
+              where: { userId: string };
+              data: { mainUsdtBalance: { increment: string }; totalDeposited: { increment: string } };
+            }) => {
+              const w = wallets.get(where.userId)!;
+              w.mainUsdtBalance += Number(data.mainUsdtBalance.increment);
+              w.totalDeposited += Number(data.totalDeposited.increment);
+              return w;
+            },
+          },
+          doubleEntryBatch: {
+            findUnique: async ({ where }: { where: { idempotencyKey: string } }) =>
+              batches.find((b) => b.idempotencyKey === where.idempotencyKey) ?? null,
+            create: async ({ data }: { data: Record<string, unknown> }) => {
+              const row = { id: `batch-${seq++}`, ...data, entries: [] };
+              batches.push(row);
+              return row;
+            },
+          },
+          auditLog: {
+            create: async ({ data }: { data: Record<string, unknown> }) => {
+              audits.push(data);
+              return data;
+            },
+          },
+        };
+        return fn(tx);
+      },
+    };
+
+    const settingsService = new SystemSettingsService(mockPrisma as never);
+    const doubleEntryService = new DoubleEntryService(mockPrisma as never);
+    const walletsService = new WalletsService(mockPrisma as never, doubleEntryService);
+    const verifier = new BscRpcVerifierService();
+
+    const confirmations = opts?.confirmations ?? 15;
+    const txBlock = 1000n;
+    const latestBlock = txBlock + BigInt(confirmations) - 1n;
+    const blockHash = '0x' + 'b'.repeat(64);
+    const wei = opts?.weiAmount ?? 250n * 10n ** 18n;
+
+    verifier.setRpcCallForTesting((async (_url: string, method: string) => {
+      if (method === 'eth_chainId') return '0x38';
+      if (method === 'eth_blockNumber') return '0x' + latestBlock.toString(16);
+      if (method === 'eth_getBlockByNumber') return { hash: blockHash };
+      if (method === 'eth_getTransactionReceipt') {
+        const log1 = {
+          address: opts?.contract ?? USDT_CONTRACT,
+          topics: [
+            BEP20_TRANSFER_TOPIC,
+            padAddr(opts?.sender ?? SENDER_WALLET),
+            padAddr(opts?.recipient ?? COMPANY_WALLET),
+          ],
+          data: encodeAmountWei(wei),
+          logIndex: '0x2',
+          blockNumber: '0x' + txBlock.toString(16),
+          blockHash,
+        };
+        return {
+          status: '0x1',
+          blockNumber: '0x' + txBlock.toString(16),
+          blockHash,
+          logs: opts?.extraDuplicateLog ? [log1, { ...log1, logIndex: '0x3' }] : [log1],
+        };
+      }
+      throw new Error(`Unexpected RPC method: ${method}`);
+    }) as never);
+
+    const depositsService = new DepositsService(
+      mockPrisma as never,
+      settingsService,
+      walletsService,
+      verifier,
+    );
+
+    return { depositsService, deposits, wallets, batches, audits };
+  }
+
+  it('verifies a valid BEP-20 USDT deposit with matching bound wallet and credits Wallet.mainUsdtBalance', async () => {
+    const { depositsService, wallets, batches } = setup();
+    const submitted = await depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH });
+
+    const result = await depositsService.verifyDeposit(submitted.id as string, {
+      actorId: USER_ID,
+      actorRole: Role.MEMBER,
+    });
+    assert.equal(result.deduplicated, false);
+    assert.equal(result.deposit.status, TxStatus.VERIFIED);
+    assert.equal(wallets.get(USER_ID)?.mainUsdtBalance, 250);
+    assert.equal(batches.length, 1);
+
+    // Duplicate verification is idempotent
+    const second = await depositsService.verifyDeposit(submitted.id as string, {
+      actorId: USER_ID,
+      actorRole: Role.MEMBER,
+    });
+    assert.equal(second.deduplicated, true);
+    assert.equal(batches.length, 1);
+  });
+
+  it('enforces IDOR protection: blocks Member from verifying another Member deposit', async () => {
+    const { depositsService } = setup();
+    const submitted = await depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH });
+
+    await assert.rejects(
+      () =>
+        depositsService.verifyDeposit(submitted.id as string, {
+          actorId: OTHER_USER_ID,
+          actorRole: Role.MEMBER,
+        }),
+      ForbiddenException,
+    );
+  });
+
+  it('queues deposit PENDING for manual review if sender wallet mismatches or member wallet is unbound', async () => {
+    const mismatch = setup({ sender: OTHER_WALLET, boundWallet: SENDER_WALLET });
+    const subMismatch = await mismatch.depositsService.submitDeposit({
+      userId: USER_ID,
+      txHash: TX_HASH,
+    });
+    const resMismatch = await mismatch.depositsService.verifyDeposit(subMismatch.id as string, {
+      actorId: USER_ID,
+      actorRole: Role.MEMBER,
+    });
+    assert.equal((resMismatch as { manualReviewRequired?: boolean }).manualReviewRequired, true);
+    assert.equal(resMismatch.deposit.status, TxStatus.PENDING);
+    assert.equal(mismatch.wallets.size, 0);
+
+    // Unbound member wallet: Member cannot auto-credit, stays PENDING; Admin can explicitly verify
+    const unbound = setup({ boundWallet: null });
+    const subUnbound = await unbound.depositsService.submitDeposit({
+      userId: USER_ID,
+      txHash: TX_HASH,
+    });
+    const memberTry = await unbound.depositsService.verifyDeposit(subUnbound.id as string, {
+      actorId: USER_ID,
+      actorRole: Role.MEMBER,
+    });
+    assert.equal((memberTry as { manualReviewRequired?: boolean }).manualReviewRequired, true);
+    assert.equal(unbound.wallets.size, 0);
+
+    const adminApprove = await unbound.depositsService.verifyDeposit(subUnbound.id as string, {
+      actorId: 'admin-1',
+      actorRole: Role.SUPER_ADMIN,
+    });
+    assert.equal(adminApprove.deposit.status, TxStatus.VERIFIED);
+    assert.equal(unbound.wallets.get(USER_ID)?.mainUsdtBalance, 250);
+  });
+
+  it('rejects wrong USDT contract, wrong recipient, >4 decimal truncation, ambiguous multi-log, and decimal min deposit', async () => {
+    const wrongContract = setup({ contract: '0x9999999999999999999999999999999999999999' });
+    const d1 = await wrongContract.depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH });
+    await assert.rejects(
+      () =>
+        wrongContract.depositsService.verifyDeposit(d1.id as string, {
+          actorId: USER_ID,
+          actorRole: Role.MEMBER,
+        }),
+      BadRequestException,
+    );
+
+    const wrongTo = setup({ recipient: OTHER_WALLET });
+    const d2 = await wrongTo.depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH });
+    await assert.rejects(
+      () =>
+        wrongTo.depositsService.verifyDeposit(d2.id as string, {
+          actorId: USER_ID,
+          actorRole: Role.MEMBER,
+        }),
+      BadRequestException,
+    );
+
+    // Finer than 4 decimals (e.g. + 1 wei) rejected to prevent silent truncation
+    const fineWei = setup({ weiAmount: 150n * 10n ** 18n + 1n });
+    const d3 = await fineWei.depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH });
+    await assert.rejects(
+      () =>
+        fineWei.depositsService.verifyDeposit(d3.id as string, {
+          actorId: USER_ID,
+          actorRole: Role.MEMBER,
+        }),
+      BadRequestException,
+    );
+
+    // Multiple Transfer logs without logIndex rejected
+    const multiLog = setup({ extraDuplicateLog: true });
+    const d4 = await multiLog.depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH });
+    await assert.rejects(
+      () =>
+        multiLog.depositsService.verifyDeposit(d4.id as string, {
+          actorId: USER_ID,
+          actorRole: Role.MEMBER,
+        }),
+      BadRequestException,
+    );
+
+    // Decimal MIN_DEPOSIT_USDT (100.5) rejects 100.4999
+    const decMin = setup({
+      minDeposit: '100.5',
+      weiAmount: 1004999n * 10n ** 14n,
+    });
+    const d5 = await decMin.depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH });
+    await assert.rejects(
+      () =>
+        decMin.depositsService.verifyDeposit(d5.id as string, {
+          actorId: USER_ID,
+          actorRole: Role.MEMBER,
+        }),
+      BadRequestException,
+    );
+
+    // Duplicate txHash submission rejected
+    const dup = setup();
+    await dup.depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH });
+    await assert.rejects(
+      () => dup.depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH }),
+      ConflictException,
+    );
+  });
+});

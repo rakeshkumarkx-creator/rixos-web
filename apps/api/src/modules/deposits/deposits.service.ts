@@ -1,0 +1,443 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma, Role, TxStatus } from '@prisma/client';
+import { RIXOS_SAFETY_DEFAULTS, isRealMoneyOperationsEnabled } from '@rixos/shared-config';
+import { PrismaService } from '../../prisma/prisma.service';
+import { parsePositiveUsdt4 } from '../double-entry/double-entry.types';
+import { SystemSettingsService } from '../system-settings/system-settings.service';
+import { WalletsService } from '../wallets/wallets.service';
+import { BscRpcVerifierService } from './bsc-rpc-verifier.service';
+
+const TX_HASH_REGEX = /^0x[0-9a-fA-F]{64}$/;
+const EVM_ADDRESS_REGEX = /^0x[0-9a-fA-F]{40}$/;
+
+@Injectable()
+export class DepositsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settingsService: SystemSettingsService,
+    private readonly walletsService: WalletsService,
+    private readonly bscVerifier: BscRpcVerifierService,
+  ) {}
+
+  async getPublicDepositConfig() {
+    const companyWallet = await this.getCompanyDepositWallet();
+    const minDepositRaw = (await this.settingsService.getSetting('MIN_DEPOSIT_USDT')) ?? '100';
+    parsePositiveUsdt4(minDepositRaw);
+    const requiredConfirmations = await this.settingsService.getNumberSetting(
+      'REQUIRED_BSC_CONFIRMATIONS',
+      15,
+    );
+    const chainId = await this.settingsService.getNumberSetting(
+      'BSC_CHAIN_ID',
+      RIXOS_SAFETY_DEFAULTS.BSC_CHAIN_ID,
+    );
+    const usdtContractAddress =
+      (await this.settingsService.getSetting('USDT_CONTRACT_ADDRESS')) ??
+      RIXOS_SAFETY_DEFAULTS.USDT_CONTRACT_ADDRESS;
+
+    return {
+      companyDepositWalletAddress: companyWallet,
+      chainId,
+      usdtContractAddress,
+      minDepositUsdt: minDepositRaw,
+      requiredConfirmations,
+      realMoneyOperationsEnabled: isRealMoneyOperationsEnabled(),
+    };
+  }
+
+  async submitDeposit(input: {
+    userId: string;
+    txHash: string;
+    logIndex?: number | null;
+    actorId?: string;
+  }) {
+    const userId = input.userId?.trim();
+    const rawTxHash = input.txHash?.trim();
+    if (!userId || !rawTxHash || !TX_HASH_REGEX.test(rawTxHash)) {
+      throw new BadRequestException('Valid userId and 66-char BEP-20 txHash are required.');
+    }
+
+    const txHash = rawTxHash.toLowerCase();
+    const logIndex = input.logIndex ?? null;
+    if (logIndex !== null && (!Number.isInteger(logIndex) || logIndex < 0)) {
+      throw new BadRequestException('logIndex must be a non-negative integer when provided.');
+    }
+
+    const companyWallet = await this.getCompanyDepositWallet();
+    const actorId = input.actorId?.trim() || userId;
+    const idempotencyKey =
+      logIndex === null ? `deposit:submit:${txHash}` : `deposit:submit:${txHash}:${logIndex}`;
+
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          const deposit = await tx.depositRequest.create({
+            data: {
+              userId,
+              amountUsdt: '0.0000',
+              txHash,
+              logIndex,
+              toAddress: companyWallet,
+              idempotencyKey,
+              status: TxStatus.PENDING,
+            },
+          });
+
+          await tx.auditLog.create({
+            data: {
+              actorId,
+              action: 'DEPOSIT_SUBMITTED',
+              targetType: 'DepositRequest',
+              targetId: deposit.id,
+              afterState: {
+                txHash,
+                logIndex,
+                toAddress: companyWallet,
+                status: TxStatus.PENDING,
+              },
+            },
+          });
+
+          return deposit;
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error: unknown) {
+      if (this.isUniqueConstraintError(error)) {
+        throw new ConflictException(
+          'Duplicate deposit submission: this txHash / logIndex already exists.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Verifies a DepositRequest against BSC RPC Transfer logs, enforces ownership
+   * (anti-front-running), configurable confirmations, and Min Deposit (100 USDT),
+   * and atomically credits Wallet.mainUsdtBalance + DEPOSIT_CREDIT DoubleEntryBatch.
+   */
+  async verifyDeposit(
+    depositId: string,
+    params: { actorId: string; actorRole: Role },
+  ) {
+    const actorId = params.actorId?.trim();
+    if (!depositId?.trim() || !actorId) {
+      throw new BadRequestException('depositId and actorId are required.');
+    }
+
+    const existing = await this.prisma.depositRequest.findUnique({
+      where: { id: depositId },
+    });
+    if (!existing) {
+      throw new NotFoundException(`DepositRequest ${depositId} not found.`);
+    }
+
+    // IDOR protection: a Member can only verify their own deposit
+    if (params.actorRole === Role.MEMBER && existing.userId !== actorId) {
+      throw new ForbiddenException('You are not authorized to verify another member deposit.');
+    }
+
+    if (existing.status === TxStatus.VERIFIED || existing.status === TxStatus.COMPLETED) {
+      return { deposit: existing, deduplicated: true };
+    }
+    if (existing.status === TxStatus.REJECTED) {
+      throw new BadRequestException('Cannot verify a REJECTED DepositRequest.');
+    }
+
+    const owner = await this.prisma.user.findUnique({
+      where: { id: existing.userId },
+      select: { id: true, bep20WalletAddress: true },
+    });
+    if (!owner) {
+      throw new NotFoundException(`Deposit owner ${existing.userId} not found.`);
+    }
+
+    const config = await this.getPublicDepositConfig();
+    const rpcUrl = await this.settingsService.getRequiredSetting('BSC_RPC_URL');
+
+    const verified = await this.bscVerifier.verifyTransferToCompanyWallet({
+      rpcUrl,
+      expectedChainId: config.chainId,
+      usdtContractAddress: config.usdtContractAddress,
+      companyDepositWalletAddress: config.companyDepositWalletAddress,
+      txHash: existing.txHash,
+      preferredLogIndex: existing.logIndex,
+    });
+
+    const amountScaled = parsePositiveUsdt4(verified.transfer.amountUsdt);
+    const minDepositScaled = parsePositiveUsdt4(config.minDepositUsdt);
+    if (amountScaled < minDepositScaled) {
+      throw new BadRequestException(
+        `Deposit amount ${verified.transfer.amountUsdt} USDT is below minimum ${config.minDepositUsdt} USDT.`,
+      );
+    }
+
+    if (verified.confirmations < config.requiredConfirmations) {
+      const updatedPending = await this.prisma.depositRequest.update({
+        where: { id: existing.id },
+        data: {
+          confirmations: verified.confirmations,
+          blockNumber: verified.transfer.blockNumber,
+          blockHash: verified.transfer.blockHash,
+          fromAddress: verified.transfer.fromAddress,
+          amountUsdt: verified.transfer.amountUsdt,
+        },
+      });
+      return {
+        deposit: updatedPending,
+        deduplicated: false,
+        awaitingConfirmations: true,
+        confirmations: verified.confirmations,
+        requiredConfirmations: config.requiredConfirmations,
+      };
+    }
+
+    // Anti-front-running & wallet-binding ownership check:
+    // - If wallet binding is missing on User: keep PENDING for manual Admin review (never auto-credit Member).
+    // - If wallet binding is present and mismatches fromAddress: keep PENDING for manual Admin review.
+    const isAdminActor =
+      params.actorRole === Role.SUPER_ADMIN || params.actorRole === Role.SUB_ADMIN;
+    const registeredWallet = owner.bep20WalletAddress?.trim().toLowerCase() ?? null;
+    const senderWallet = verified.transfer.fromAddress.toLowerCase();
+
+    if (!registeredWallet && !isAdminActor) {
+      const pendingReview = await this.recordManualReviewPending(
+        existing.id,
+        actorId,
+        verified.transfer,
+        'DEPOSIT_MANUAL_REVIEW_REQUIRED',
+        'Member has no bound bep20WalletAddress; awaiting admin review.',
+      );
+      return {
+        deposit: pendingReview,
+        deduplicated: false,
+        manualReviewRequired: true,
+        reason: 'Member wallet binding is not set; deposit queued for manual admin review.',
+      };
+    }
+
+    if (registeredWallet && registeredWallet !== senderWallet && !isAdminActor) {
+      const pendingReview = await this.recordManualReviewPending(
+        existing.id,
+        actorId,
+        verified.transfer,
+        'DEPOSIT_OWNERSHIP_MISMATCH_MANUAL_REVIEW',
+        `On-chain sender ${senderWallet} does not match member registered wallet ${registeredWallet}.`,
+      );
+      return {
+        deposit: pendingReview,
+        deduplicated: false,
+        manualReviewRequired: true,
+        reason: 'Sender wallet does not match registered BEP-20 wallet; queued for manual admin review.',
+      };
+    }
+
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          const locked = await tx.depositRequest.findUniqueOrThrow({
+            where: { id: existing.id },
+          });
+          if (locked.status === TxStatus.VERIFIED || locked.status === TxStatus.COMPLETED) {
+            return { deposit: locked, deduplicated: true };
+          }
+
+          const verifiedDeposit = await tx.depositRequest.update({
+            where: { id: locked.id },
+            data: {
+              status: TxStatus.VERIFIED,
+              amountUsdt: verified.transfer.amountUsdt,
+              logIndex: verified.transfer.logIndex,
+              blockNumber: verified.transfer.blockNumber,
+              blockHash: verified.transfer.blockHash,
+              fromAddress: verified.transfer.fromAddress,
+              toAddress: verified.transfer.toAddress,
+              confirmations: verified.confirmations,
+              reviewedByAdminId: isAdminActor ? actorId : null,
+              verifiedAt: new Date(),
+            },
+          });
+
+          const walletCredit = await this.walletsService.creditMainUsdtFromDeposit(
+            {
+              userId: verifiedDeposit.userId,
+              depositId: verifiedDeposit.id,
+              amountUsdt: verified.transfer.amountUsdt,
+              actorId,
+              txHash: verifiedDeposit.txHash,
+            },
+            tx,
+          );
+
+          await tx.auditLog.create({
+            data: {
+              actorId,
+              action: 'DEPOSIT_VERIFIED',
+              targetType: 'DepositRequest',
+              targetId: verifiedDeposit.id,
+              afterState: {
+                txHash: verifiedDeposit.txHash,
+                logIndex: verifiedDeposit.logIndex,
+                amountUsdt: verified.transfer.amountUsdt,
+                confirmations: verified.confirmations,
+                status: TxStatus.VERIFIED,
+              },
+            },
+          });
+
+          return {
+            deposit: verifiedDeposit,
+            wallet: walletCredit.wallet,
+            batch: walletCredit.ledgerResult.batch,
+            deduplicated: false,
+            awaitingConfirmations: false,
+          };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error: unknown) {
+      if (this.isUniqueConstraintError(error)) {
+        throw new ConflictException(
+          'Duplicate (txHash, logIndex) Transfer log already verified.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  async rejectDeposit(depositId: string, params: { actorId: string; reason: string }) {
+    const actorId = params.actorId?.trim();
+    const reason = params.reason?.trim();
+    if (!depositId?.trim() || !actorId || !reason) {
+      throw new BadRequestException('depositId, actorId, and reason are required.');
+    }
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        const existing = await tx.depositRequest.findUnique({ where: { id: depositId } });
+        if (!existing) {
+          throw new NotFoundException(`DepositRequest ${depositId} not found.`);
+        }
+        if (existing.status !== TxStatus.PENDING) {
+          throw new BadRequestException(
+            `Only PENDING deposits can be rejected (current: ${existing.status}).`,
+          );
+        }
+
+        const rejected = await tx.depositRequest.update({
+          where: { id: depositId },
+          data: {
+            status: TxStatus.REJECTED,
+            reviewedByAdminId: actorId,
+          },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            actorId,
+            action: 'DEPOSIT_REJECTED',
+            targetType: 'DepositRequest',
+            targetId: depositId,
+            beforeState: { status: existing.status },
+            afterState: { status: TxStatus.REJECTED },
+            reason,
+          },
+        });
+
+        return rejected;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  async listMemberDeposits(userId: string) {
+    if (!userId?.trim()) {
+      throw new BadRequestException('userId is required.');
+    }
+    return this.prisma.depositRequest.findMany({
+      where: { userId: userId.trim() },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async listAdminDeposits(status?: TxStatus) {
+    return this.prisma.depositRequest.findMany({
+      where: status ? { status } : undefined,
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  private async recordManualReviewPending(
+    depositId: string,
+    actorId: string,
+    transfer: {
+      logIndex: number;
+      blockNumber: bigint;
+      blockHash: string;
+      fromAddress: string;
+      amountUsdt: string;
+      confirmations: number;
+    },
+    action: string,
+    reason: string,
+  ) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const updated = await tx.depositRequest.update({
+          where: { id: depositId },
+          data: {
+            confirmations: transfer.confirmations,
+            blockNumber: transfer.blockNumber,
+            blockHash: transfer.blockHash,
+            fromAddress: transfer.fromAddress,
+            amountUsdt: transfer.amountUsdt,
+            logIndex: transfer.logIndex,
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            actorId,
+            action,
+            targetType: 'DepositRequest',
+            targetId: depositId,
+            afterState: {
+              fromAddress: transfer.fromAddress,
+              amountUsdt: transfer.amountUsdt,
+              status: TxStatus.PENDING,
+            },
+            reason,
+          },
+        });
+        return updated;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  private async getCompanyDepositWallet(): Promise<string> {
+    const address = await this.settingsService.getRequiredSetting('COMPANY_DEPOSIT_WALLET_ADDRESS');
+    if (!EVM_ADDRESS_REGEX.test(address)) {
+      throw new BadRequestException(
+        'Configured COMPANY_DEPOSIT_WALLET_ADDRESS is not a valid BEP-20 address.',
+      );
+    }
+    return address;
+  }
+
+  private isUniqueConstraintError(error: unknown): boolean {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error as { code?: string }).code === 'P2002'
+    );
+  }
+}
