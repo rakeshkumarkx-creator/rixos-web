@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'RIXOS Portal — Phase 2A Infrastructure',
-  description: 'RIXOS Global Digital Ecosystem Member & Admin Portal',
+  title: 'RIXOS GLOBAL — Unified Member & Admin Portal',
+  description: 'RIXOS Global Digital Ecosystem — Unified Member & Admin Dashboard',
 };
 
 export default function RootLayout({
@@ -13,7 +13,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="bg-slate-950 text-slate-100 antialiased">{children}</body>
+      <body className="rixos-cosmic-bg text-slate-100 antialiased">{children}</body>
     </html>
   );
 }
