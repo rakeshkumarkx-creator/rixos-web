@@ -1,0 +1,69 @@
+import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
+import { Role } from '@prisma/client';
+import { AuthenticatedUser } from '../auth/auth.types';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import { IncomeReportsService, ReportPeriod } from './income-reports.service';
+
+@Controller('income-reports')
+@UseGuards(JwtAuthGuard, RolesGuard)
+export class IncomeReportsController {
+  constructor(private readonly reportsService: IncomeReportsService) {}
+
+  @Get('summary')
+  @Roles(Role.MEMBER, Role.SUB_ADMIN, Role.SUPER_ADMIN)
+  async getSummary(
+    @Req() req: { user: AuthenticatedUser },
+    @Query('period') period?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    const p: ReportPeriod = period === 'monthly' ? 'monthly' : 'daily';
+    return this.reportsService.getSummary({ userId: req.user.userId, period: p, from, to });
+  }
+
+  @Get('transactions')
+  @Roles(Role.MEMBER, Role.SUB_ADMIN, Role.SUPER_ADMIN)
+  async getTransactions(
+    @Req() req: { user: AuthenticatedUser },
+    @Query('type') type?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.reportsService.listTransactions({
+      userId: req.user.userId,
+      incomeType: type,
+      from,
+      to,
+    });
+  }
+}
+
+@Controller('admin/income-reports')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.SUPER_ADMIN, Role.SUB_ADMIN)
+export class AdminIncomeReportsController {
+  constructor(private readonly reportsService: IncomeReportsService) {}
+
+  @Get('transactions')
+  async getTransactions(
+    @Query('userId') userId?: string,
+    @Query('type') type?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.reportsService.listTransactions({ userId: userId || undefined, incomeType: type, from, to });
+  }
+
+  @Get('summary')
+  async getSummary(
+    @Query('userId') userId?: string,
+    @Query('period') period?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    const p: ReportPeriod = period === 'monthly' ? 'monthly' : 'daily';
+    return this.reportsService.getSummary({ userId: userId || undefined, period: p, from, to });
+  }
+}

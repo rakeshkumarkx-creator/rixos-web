@@ -1,0 +1,147 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { IncomeType } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import { formatUsdt4 } from '../double-entry/double-entry.types';
+import { parseNonNegativeUsdt4 } from '../packages/capping.service';
+
+export type ReportPeriod = 'daily' | 'monthly';
+
+const REPORT_TYPES: Array<{ key: string; incomeTypes: IncomeType[] }> = [
+  { key: 'personalRoi', incomeTypes: ['PERSONAL_ROI'] },
+  { key: 'directReferral', incomeTypes: ['DIRECT_REFERRAL'] },
+  { key: 'generationLevel', incomeTypes: ['GENERATION_LEVEL'] },
+  { key: 'excellenceAward', incomeTypes: ['EXCELLENCE_AWARD'] },
+  { key: 'teamBusinessReward', incomeTypes: ['TEAM_BUSINESS_REWARD'] },
+  { key: 'differentialIncome', incomeTypes: ['DIFFERENTIAL_INCOME'] },
+  { key: 'sameRankExtra', incomeTypes: ['SAME_RANK_EXTRA_20'] },
+  { key: 'championPoolPayout', incomeTypes: ['CHAMPION_POOL_PAYOUT'] },
+];
+
+@Injectable()
+export class IncomeReportsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private parseDateBound(value: string | undefined, label: string): Date | undefined {
+    if (!value) return undefined;
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) {
+      throw new BadRequestException(`Invalid ${label} date.`);
+    }
+    return d;
+  }
+
+  async getSummary(params: {
+    userId?: string;
+    period: ReportPeriod;
+    from?: string;
+    to?: string;
+  }) {
+    const from = this.parseDateBound(params.from, 'from');
+    const to = this.parseDateBound(params.to, 'to');
+    const rows = await this.prisma.incomeLedger.findMany({
+      where: {
+        ...(params.userId ? { memberId: params.userId } : {}),
+        entryStatus: 'CREDITED',
+        ...(from || to
+          ? { transactionDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } }
+          : {}),
+      },
+      select: { incomeType: true, incomeAmount: true, transactionDate: true },
+      take: 10000,
+    });
+
+    const groups = new Map<
+      string,
+      {
+        personalRoi: bigint;
+        directReferral: bigint;
+        generationLevel: bigint;
+        excellenceAward: bigint;
+        teamBusinessReward: bigint;
+        differentialIncome: bigint;
+        sameRankExtra: bigint;
+        championPoolPayout: bigint;
+        total: bigint;
+      }
+    >();
+    for (const row of rows) {
+      const d = row.transactionDate;
+      const key = params.period === 'daily' ? d.toISOString().slice(0, 10) : d.toISOString().slice(0, 7);
+      const group = groups.get(key) ?? {
+        personalRoi: 0n,
+        directReferral: 0n,
+        generationLevel: 0n,
+        excellenceAward: 0n,
+        teamBusinessReward: 0n,
+        differentialIncome: 0n,
+        sameRankExtra: 0n,
+        championPoolPayout: 0n,
+        total: 0n,
+      };
+      const scaled = parseNonNegativeUsdt4(row.incomeAmount.toString());
+      if (row.incomeType === 'PERSONAL_ROI') group.personalRoi += scaled;
+      else if (row.incomeType === 'DIRECT_REFERRAL') group.directReferral += scaled;
+      else if (row.incomeType === 'GENERATION_LEVEL') group.generationLevel += scaled;
+      else if (row.incomeType === 'EXCELLENCE_AWARD') group.excellenceAward += scaled;
+      else if (row.incomeType === 'TEAM_BUSINESS_REWARD') group.teamBusinessReward += scaled;
+      else if (row.incomeType === 'DIFFERENTIAL_INCOME') group.differentialIncome += scaled;
+      else if (row.incomeType === 'SAME_RANK_EXTRA_20') group.sameRankExtra += scaled;
+      else if (row.incomeType === 'CHAMPION_POOL_PAYOUT') group.championPoolPayout += scaled;
+      group.total += scaled;
+      groups.set(key, group);
+    }
+
+    return Array.from(groups.entries())
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([period, g]) => ({
+        period,
+        personalRoiUsdt: formatUsdt4(g.personalRoi),
+        directReferralUsdt: formatUsdt4(g.directReferral),
+        generationLevelUsdt: formatUsdt4(g.generationLevel),
+        excellenceAwardUsdt: formatUsdt4(g.excellenceAward),
+        teamBusinessRewardUsdt: formatUsdt4(g.teamBusinessReward),
+        differentialIncomeUsdt: formatUsdt4(g.differentialIncome),
+        sameRankExtraUsdt: formatUsdt4(g.sameRankExtra),
+        championPoolPayoutUsdt: formatUsdt4(g.championPoolPayout),
+        totalIncomeUsdt: formatUsdt4(g.total),
+      }));
+  }
+
+  async listTransactions(params: {
+    userId?: string;
+    incomeType?: string;
+    from?: string;
+    to?: string;
+    take?: number;
+  }) {
+    const from = this.parseDateBound(params.from, 'from');
+    const to = this.parseDateBound(params.to, 'to');
+    const rows = await this.prisma.incomeLedger.findMany({
+      where: {
+        ...(params.userId ? { memberId: params.userId } : {}),
+        ...(params.incomeType ? { incomeType: params.incomeType as IncomeType } : {}),
+        ...(from || to
+          ? { transactionDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } }
+          : {}),
+      },
+      orderBy: { transactionDate: 'desc' },
+      take: Math.min(Math.max(params.take ?? 100, 1), 500),
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      memberId: row.memberId,
+      uplineId: row.uplineId,
+      downlineId: row.downlineId,
+      rankName: row.rankName,
+      roiPercentage: row.roiPercentage.toString(),
+      eligibleRoiBase: row.eligibleRoiBase.toString(),
+      incomeType: row.incomeType,
+      incomeAmount: row.incomeAmount.toString(),
+      entryStatus: row.entryStatus,
+      qualificationStatus: row.qualificationStatus,
+      transactionDate: row.transactionDate,
+    }));
+  }
+}
+
+export { REPORT_TYPES };
