@@ -17,6 +17,7 @@ ALTER TABLE "IncomeLedger"
   CHECK (
     "doubleEntryBatchId" IS NOT NULL
     OR ("incomeType" = 'CAPPED_OVERFLOW' AND "entryStatus" = 'CAPPED')
+    OR ("incomeType" = 'DIFFERENTIAL_INCOME' AND "entryStatus" = 'BLOCKED')
   );
 
 ALTER TABLE "SpinCycle"
@@ -219,6 +220,7 @@ ALTER TABLE "IncomeLedger"
   ADD CONSTRAINT chk_differential_pct_math
   CHECK (
     "incomeType" <> 'DIFFERENTIAL_INCOME'
+    OR "entryStatus" = 'BLOCKED'
     OR "appliedDifferentialPct" = "downlineRoiPct" - "uplineRoiPct"
   ),
   ADD CONSTRAINT chk_differential_pct_non_negative
@@ -232,5 +234,6 @@ ALTER TABLE "IncomeLedger"
   ADD CONSTRAINT chk_differential_roi_percentage
   CHECK (
     "incomeType" <> 'DIFFERENTIAL_INCOME'
+    OR "entryStatus" = 'BLOCKED'
     OR "roiPercentage" = "appliedDifferentialPct"
   );

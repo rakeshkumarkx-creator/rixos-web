@@ -1,15 +1,21 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
+  forwardRef,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { DirectIncomeService } from '../direct-income/direct-income.service';
 import { DoubleEntryService } from '../double-entry/double-entry.service';
 import {
   formatUsdt4,
   parsePositiveUsdt4,
 } from '../double-entry/double-entry.types';
+import { ExcellenceAwardService } from '../excellence-award/excellence-award.service';
 import { CappingService, parseNonNegativeUsdt4 } from './capping.service';
+import { RankQualificationService } from './rank-qualification.service';
 import { runSerializableWithRetry } from './serializable-retry.helper';
 
 export interface ActivatePackageInput {
@@ -33,7 +39,75 @@ export class PackagesService {
     private readonly prisma: PrismaService,
     private readonly doubleEntryService: DoubleEntryService,
     private readonly cappingService: CappingService,
+    private readonly rankQualificationService: RankQualificationService,
+    @Inject(forwardRef(() => DirectIncomeService))
+    private readonly directIncomeService: DirectIncomeService,
+    @Inject(forwardRef(() => ExcellenceAwardService))
+    private readonly excellenceAwardService: ExcellenceAwardService,
   ) {}
+
+  /**
+   * Records cumulative leg business for every ancestor of the source member
+   * (activation: full package amount; upgrade: only the additional amount),
+   * populates Team BV ledgers, and recomputes each ancestor's rank
+   * (monotonic — never downgrades). Runs inside the caller's transaction.
+   */
+  private async recordLegBusinessAndRanks(
+    tx: Prisma.TransactionClient,
+    params: { sourceUserId: string; sourcePackageId: string; amountUsdt2dp: string; actorId: string },
+  ): Promise<void> {
+    const legClient = tx as unknown as {
+      legBusinessUsdtLedger?: { create: (args: unknown) => Promise<unknown> };
+      teamBvLedger?: { create: (args: unknown) => Promise<unknown> };
+    };
+    if (
+      typeof legClient.legBusinessUsdtLedger?.create !== 'function' ||
+      typeof legClient.teamBvLedger?.create !== 'function'
+    ) {
+      return;
+    }
+
+    let childId: string | null = params.sourceUserId;
+    let ancestorId: string | null = null;
+    const firstAncestor = await tx.user.findUnique({
+      where: { id: params.sourceUserId },
+      select: { sponsorId: true },
+    });
+    ancestorId = firstAncestor?.sponsorId ?? null;
+
+    const visited = new Set<string>([params.sourceUserId]);
+    while (ancestorId && !visited.has(ancestorId)) {
+      visited.add(ancestorId);
+      await legClient.legBusinessUsdtLedger.create({
+        data: {
+          userId: ancestorId,
+          legRootDirectId: childId,
+          sourceUserId: params.sourceUserId,
+          sourcePackageId: params.sourcePackageId,
+          businessAmountUsdt: params.amountUsdt2dp,
+        },
+      });
+      await legClient.teamBvLedger.create({
+        data: {
+          userId: ancestorId,
+          legRootDirectId: childId,
+          sourceUserId: params.sourceUserId,
+          sourcePackageId: params.sourcePackageId,
+          bvAmount: params.amountUsdt2dp,
+          remainingFreshBv: params.amountUsdt2dp,
+          idempotencyKey: `bv:${params.sourcePackageId}:${ancestorId}`,
+        },
+      });
+      await this.rankQualificationService.recomputeRankForUser(ancestorId, tx, params.actorId);
+
+      const ancestor = await tx.user.findUnique({
+        where: { id: ancestorId },
+        select: { sponsorId: true },
+      });
+      childId = ancestorId;
+      ancestorId = ancestor?.sponsorId ?? null;
+    }
+  }
 
   async listActivePlans() {
     return this.prisma.packagePlan.findMany({
@@ -228,6 +302,31 @@ export class PackagesService {
           },
         });
       }
+
+      await this.recordLegBusinessAndRanks(tx, {
+        sourceUserId: input.userId,
+        sourcePackageId: memberPackage.id,
+        amountUsdt2dp: amountStr2,
+        actorId: input.actorId,
+      });
+
+      await this.directIncomeService.creditDirectOnActivation(
+        {
+          memberPackageId: memberPackage.id,
+          downlineUserId: input.userId,
+          packageAmountUsdt: amountStr2,
+          actorId: input.actorId,
+        },
+        tx,
+      );
+
+      await this.excellenceAwardService.evaluatePairMatchOnActivation(
+        {
+          triggeredPackageId: memberPackage.id,
+          actorId: input.actorId,
+        },
+        tx,
+      );
 
       const capSummary = await this.cappingService.getMemberCapSummary(
         input.userId,
@@ -433,6 +532,13 @@ export class PackagesService {
           },
           reason: `Total Package Upgrade from ${oldPkg.id} to ${targetPlan.name}`,
         },
+      });
+
+      await this.recordLegBusinessAndRanks(tx, {
+        sourceUserId: input.userId,
+        sourcePackageId: upgradedPackage.id,
+        amountUsdt2dp: `${additionalScaled / 10_000n}.${((additionalScaled % 10_000n) / 100n).toString().padStart(2, '0')}`,
+        actorId: input.actorId,
       });
 
       const capSummary = await this.cappingService.getMemberCapSummary(

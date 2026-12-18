@@ -15,6 +15,9 @@ import {
   parsePositiveUsdt4,
 } from '../double-entry/double-entry.types';
 import { CappingService } from '../packages/capping.service';
+import { DifferentialIncomeService } from '../differential-income/differential-income.service';
+import { GenerationIncomeService } from '../generation-income/generation-income.service';
+import { SameRankExtraService } from '../same-rank-extra/same-rank-extra.service';
 import { runSerializableWithRetry } from '../packages/serializable-retry.helper';
 
 export type DailyRoiSource = 'SPIN' | 'AUTO_ROI';
@@ -54,6 +57,9 @@ export class DailySpinService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly cappingService: CappingService,
+    private readonly differentialIncomeService: DifferentialIncomeService,
+    private readonly sameRankExtraService: SameRankExtraService,
+    private readonly generationIncomeService: GenerationIncomeService,
   ) {}
 
   onModuleInit() {
@@ -114,7 +120,11 @@ export class DailySpinService implements OnModuleInit, OnModuleDestroy {
             roiDate,
             actorId: systemActorId,
           });
-        });
+          // The advisory xact lock is held by this transaction for the whole
+          // batch; give it a generous timeout so long batches are not killed
+          // by Prisma's 5s interactive-transaction default. The lock is
+          // released automatically when this transaction commits/rolls back.
+        }, { timeout: 30 * 60 * 1000, maxWait: 10_000 });
       }
 
       return await this.runAutoDailyRoiBatch({
@@ -400,6 +410,46 @@ export class DailySpinService implements OnModuleInit, OnModuleDestroy {
           },
           tx,
         );
+
+        // Differential + Same-Rank Extra are calculated on the member's ACTUAL
+        // credited Daily ROI amount (post-cap), inside the same transaction so
+        // spin, ROI credit, and upline streams commit or roll back together.
+        if (capResult.creditedUsdt !== '0.0000') {
+          const streamMemberPackageId =
+            activePackages.length === 1 ? activePackages[0].id : null;
+          await this.differentialIncomeService.distributeOnEligibleRoi(
+            {
+              downlineUserId: params.userId,
+              eligibleRoiBaseUsdt: capResult.creditedUsdt,
+              spinCycleId: spinCycle.id,
+              memberPackageId: streamMemberPackageId,
+              referenceKey: idempotencyKey,
+              actorId: params.actorId,
+            },
+            tx,
+          );
+          await this.sameRankExtraService.creditIfDirectSameRank(
+            {
+              downlineUserId: params.userId,
+              eligibleRoiBaseUsdt: capResult.creditedUsdt,
+              spinCycleId: spinCycle.id,
+              memberPackageId: streamMemberPackageId,
+              referenceKey: idempotencyKey,
+              actorId: params.actorId,
+            },
+            tx,
+          );
+          await this.generationIncomeService.distributeOnSpinCycle(
+            {
+              spinCycleId: spinCycle.id,
+              downlineUserId: params.userId,
+              downlinePackageId: streamMemberPackageId,
+              roiAmountUsdt: capResult.creditedUsdt,
+              actorId: params.actorId,
+            },
+            tx,
+          );
+        }
 
         return {
           deduplicated: false,

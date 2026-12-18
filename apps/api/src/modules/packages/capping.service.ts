@@ -40,8 +40,23 @@ export interface MemberCapSummary {
   remainingCapUsdt: string;
 }
 
+export interface DifferentialSnapshotInput {
+  rankName: string;
+  roiPercentage: string;
+  eligibleRoiBase: string;
+  downlineRoiPct: string;
+  uplineRoiPct: string;
+  appliedDifferentialPct: string;
+  downlineRankId: number;
+  downlineRankName: string;
+  uplineRankId: number;
+  uplineRankName: string;
+}
+
 export interface ApplyIncomeWithCapInput {
   userId: string;
+  uplineId?: string | null;
+  downlineId?: string | null;
   memberPackageId?: string | null;
   spinCycleId?: string | null;
   incomeType: Exclude<IncomeType, 'CAPPED_OVERFLOW'>;
@@ -50,6 +65,11 @@ export interface ApplyIncomeWithCapInput {
   lockKey: string;
   actorId: string;
   reason?: string;
+  differentialSnapshot?: DifferentialSnapshotInput;
+  /** Generic reporting snapshot for non-differential streams (e.g. SAME_RANK_EXTRA_20). */
+  ledgerEligibleRoiBase?: string;
+  ledgerRoiPercentage?: string;
+  ledgerRankName?: string;
 }
 
 export interface ApplyIncomeWithCapResult {
@@ -83,22 +103,31 @@ export function computeMemberCapState(params: {
   workingConsumedScaled: bigint;
   consumedForCapScaled: bigint;
   remainingCapScaled: bigint;
+  remainingTotalCapScaled: bigint;
 } {
   const combinedInvestmentScaled = parseNonNegativeUsdt4(params.combinedInvestmentUsdt);
   const roiConsumedScaled = parseNonNegativeUsdt4(params.roiCapConsumedUsdt);
   const workingConsumedScaled = parseNonNegativeUsdt4(params.workingCapConsumedUsdt);
 
+  const maxTotalCapScaled = combinedInvestmentScaled * 5n;
+  const totalEarnedScaled = roiConsumedScaled + workingConsumedScaled;
+  const remainingTotalCapScaled =
+    maxTotalCapScaled > totalEarnedScaled ? maxTotalCapScaled - totalEarnedScaled : 0n;
+
   const multiplier = params.isWorking ? 5n : 3n;
   const maxCapScaled = combinedInvestmentScaled * multiplier;
 
-  // Non-Working 3X cap: ONLY PERSONAL_ROI consumes the 3X cap.
-  // Working 5X cap: ALL applicable income streams (ROI + working) consume 5X without resetting history.
-  const consumedForCapScaled = params.isWorking
-    ? roiConsumedScaled + workingConsumedScaled
-    : roiConsumedScaled;
+  // FINAL RULE (supersedes 2C-2 interpretation): overall earning cap applies to ALL
+  // eligible income streams combined — Non-Working max 3X, Working max 5X of
+  // Combined Investment. Historical consumption is never reset on transition.
+  const consumedForCapScaled = totalEarnedScaled;
 
-  const remainingCapScaled =
+  const rawRemainingScaled =
     maxCapScaled > consumedForCapScaled ? maxCapScaled - consumedForCapScaled : 0n;
+  const remainingCapScaled =
+    rawRemainingScaled < remainingTotalCapScaled
+      ? rawRemainingScaled
+      : remainingTotalCapScaled;
 
   return {
     summary: {
@@ -119,6 +148,7 @@ export function computeMemberCapState(params: {
     workingConsumedScaled,
     consumedForCapScaled,
     remainingCapScaled,
+    remainingTotalCapScaled,
   };
 }
 
@@ -180,6 +210,9 @@ export class CappingService {
         await tx.$executeRaw`SELECT id FROM "User" WHERE id = ${input.userId} FOR UPDATE`;
       }
 
+      const isDedupCappedOut = (summary: MemberCapSummary): boolean =>
+        summary.remainingCapUsdt === '0.0000';
+
       const existingLedger = await tx.incomeLedger.findUnique({
         where: { lockKey: input.lockKey },
       });
@@ -189,7 +222,7 @@ export class CappingService {
           deduplicated: true,
           creditedUsdt: existingLedger.incomeAmount.toString(),
           overflowUsdt: existingLedger.capAppliedAmount.toString(),
-          cappedOut: summary.remainingCapUsdt === '0.0000',
+          cappedOut: isDedupCappedOut(summary),
           capSummary: summary,
         };
       }
@@ -203,7 +236,7 @@ export class CappingService {
           deduplicated: true,
           creditedUsdt: '0.0000',
           overflowUsdt: existingOverflow.incomeAmount.toString(),
-          cappedOut: summary.remainingCapUsdt === '0.0000',
+          cappedOut: isDedupCappedOut(summary),
           capSummary: summary,
         };
       }
@@ -233,14 +266,14 @@ export class CappingService {
       });
 
       const isPersonalRoi = input.incomeType === 'PERSONAL_ROI';
-      // Non-Working 3X cap only restricts PERSONAL_ROI; other streams do not consume 3X cap.
-      const subjectToCap = user.isWorking || isPersonalRoi;
+      // FINAL RULE: overall cap (3X Non-Working / 5X Working) applies to ALL
+      // eligible income streams combined; remainingCapScaled already reflects it.
+      const effectiveRemainingScaled = capState.remainingCapScaled;
 
-      const creditedScaled = subjectToCap
-        ? requestedScaled <= capState.remainingCapScaled
+      const creditedScaled =
+        requestedScaled <= effectiveRemainingScaled
           ? requestedScaled
-          : capState.remainingCapScaled
-        : requestedScaled;
+          : effectiveRemainingScaled;
       const overflowScaled = requestedScaled - creditedScaled;
 
       const creditedStr = formatUsdt4(creditedScaled);
@@ -294,9 +327,36 @@ export class CappingService {
         await tx.incomeLedger.create({
           data: {
             memberId: input.userId,
+            uplineId: input.uplineId ?? null,
+            downlineId: input.downlineId ?? null,
             memberPackageId: input.memberPackageId ?? null,
             doubleEntryBatchId,
             spinCycleId: input.spinCycleId ?? null,
+            ...(input.differentialSnapshot
+              ? {
+                  rankName: input.differentialSnapshot.rankName,
+                  roiPercentage: input.differentialSnapshot.roiPercentage,
+                  eligibleRoiBase: input.differentialSnapshot.eligibleRoiBase,
+                  downlineRoiPct: input.differentialSnapshot.downlineRoiPct,
+                  uplineRoiPct: input.differentialSnapshot.uplineRoiPct,
+                  appliedDifferentialPct:
+                    input.differentialSnapshot.appliedDifferentialPct,
+                  downlineRankId: input.differentialSnapshot.downlineRankId,
+                  downlineRankName: input.differentialSnapshot.downlineRankName,
+                  uplineRankId: input.differentialSnapshot.uplineRankId,
+                  uplineRankName: input.differentialSnapshot.uplineRankName,
+                }
+              : {
+                  ...(input.ledgerEligibleRoiBase !== undefined
+                    ? { eligibleRoiBase: input.ledgerEligibleRoiBase }
+                    : {}),
+                  ...(input.ledgerRoiPercentage !== undefined
+                    ? { roiPercentage: input.ledgerRoiPercentage }
+                    : {}),
+                  ...(input.ledgerRankName !== undefined
+                    ? { rankName: input.ledgerRankName }
+                    : {}),
+                }),
             capMultiplierSnapshot: capState.summary.capMultiplier,
             capAppliedAmount: overflowStr,
             incomeType: input.incomeType,
@@ -343,8 +403,7 @@ export class CappingService {
         workingCapConsumedUsdt: formatUsdt4(newWorkingConsumed),
       });
 
-      const cappedOut =
-        subjectToCap && updatedState.remainingCapScaled === 0n;
+      const cappedOut = updatedState.remainingCapScaled === 0n;
 
       if (cappedOut) {
         await tx.memberPackage.updateMany({

@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import { BadRequestException } from '@nestjs/common';
 import { CappingService, computeMemberCapState } from './capping.service';
 import { PackagesService } from './packages.service';
+import {
+  RankQualificationService,
+  computeLegBusinessTotals,
+  computeQualifyingRankId,
+} from './rank-qualification.service';
 import { assertSafeTestEnvironment } from './pg-test-safety';
 import { runSerializableWithRetry } from './serializable-retry.helper';
 
@@ -152,8 +157,9 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
 
     assert.equal(nonWorking.summary.capMultiplier, '3.00');
     assert.equal(nonWorking.summary.maxCapUsdt, '4800.0000');
-    assert.equal(nonWorking.summary.totalConsumedForCapUsdt, '1200.0000');
-    assert.equal(nonWorking.summary.remainingCapUsdt, '3600.0000');
+    // FINAL RULE: overall cap counts ALL streams combined (ROI 1200 + working 400).
+    assert.equal(nonWorking.summary.totalConsumedForCapUsdt, '1600.0000');
+    assert.equal(nonWorking.summary.remainingCapUsdt, '3200.0000');
 
     const working = computeMemberCapState({
       userId: 'u1',
@@ -196,6 +202,8 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
       packages: [] as Array<{ id: string; userId: string; status: string; amountUsdt: { toString: () => string } }>,
     };
 
+    const legBusinessRows: Array<{ businessAmountUsdt: string }> = [];
+    const bvLedgerRows: Array<{ bvAmount: string }> = [];
     const txMock = {
       memberPackage: {
         findUnique: async () => null,
@@ -251,10 +259,27 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
     };
 
     const capping = new CappingService(prismaMock as never, doubleEntryMock as never);
+    const directCalls: Array<Record<string, unknown>> = [];
+    const excellenceCalls: Array<Record<string, unknown>> = [];
+    const directStub = {
+      creditDirectOnActivation: async (input: Record<string, unknown>) => {
+        directCalls.push(input);
+        return { skipped: false };
+      },
+    };
+    const excellenceStub = {
+      evaluatePairMatchOnActivation: async (input: Record<string, unknown>) => {
+        excellenceCalls.push(input);
+        return { matched: false };
+      },
+    };
     const service = new PackagesService(
       prismaMock as never,
       doubleEntryMock as never,
       capping,
+      new RankQualificationService(prismaMock as never),
+      directStub as never,
+      excellenceStub as never,
     );
 
     const r1 = await service.activatePackage({
@@ -266,6 +291,9 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
     assert.equal(r1.capSummary.combinedInvestmentUsdt, '100.0000');
     assert.equal(state.sponsor.activeDirectCount, 1);
     assert.equal(state.user.hasQualifiedSponsor, true);
+    assert.equal(directCalls.length, 1);
+    assert.equal(directCalls[0].packageAmountUsdt, '100.00');
+    assert.equal(excellenceCalls.length, 1);
 
     // Even if package 1 were CAPPED, package 2 must NOT re-increment sponsor activeDirectCount
     state.packages[0].status = 'CAPPED';
@@ -302,6 +330,8 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
       chargedAmount: '',
     };
 
+    const legBusinessRows: Array<{ businessAmountUsdt: string }> = [];
+    const bvLedgerRows: Array<{ bvAmount: string }> = [];
     const txMock = {
       memberPackage: {
         findUnique: async ({ where }: { where: { id?: string; idempotencyKey?: string } }) =>
@@ -316,10 +346,23 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
         },
       },
       user: {
-        findUnique: async () => state.user,
+        findUnique: async () => ({ ...state.user, sponsorId: 'sponsor-1' }),
         update: async ({ data }: { data: { combinedInvestmentUsdt: string } }) => {
           state.user.combinedInvestmentUsdt = data.combinedInvestmentUsdt;
           return state.user;
+        },
+      },
+      legBusinessUsdtLedger: {
+        create: async ({ data }: { data: { businessAmountUsdt: string } }) => {
+          legBusinessRows.push(data);
+          return data;
+        },
+        findMany: async () => [],
+      },
+      teamBvLedger: {
+        create: async ({ data }: { data: { bvAmount: string } }) => {
+          bvLedgerRows.push(data);
+          return data;
         },
       },
       packagePlan: {
@@ -351,7 +394,16 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
     };
 
     const capping = new CappingService(prismaMock as never, doubleEntryMock as never);
-    const service = new PackagesService(prismaMock as never, doubleEntryMock as never, capping);
+    const noopDirect = { creditDirectOnActivation: async () => ({ skipped: true }) };
+    const noopExcellence = { evaluatePairMatchOnActivation: async () => ({ matched: false }) };
+    const service = new PackagesService(
+      prismaMock as never,
+      doubleEntryMock as never,
+      capping,
+      new RankQualificationService(prismaMock as never),
+      noopDirect as never,
+      noopExcellence as never,
+    );
 
     const res = await service.upgradePackage({
       userId: 'member-1',
@@ -368,10 +420,16 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
     assert.equal(state.newPkg?.amountUsdt, '500.00');
     assert.equal(state.newPkg?.upgradedFromPackageId, 'pkg-100');
     assert.equal(res.capSummary.combinedInvestmentUsdt, '500.0000');
+    assert.equal(legBusinessRows.length, 1);
+    assert.equal(legBusinessRows[0].businessAmountUsdt, '400.00');
+    assert.equal(bvLedgerRows.length, 1);
+    assert.equal(bvLedgerRows[0].bvAmount, '400.00');
   });
 
   it('logs CAPPED_OVERFLOW for both partial cap and 100% overflow cases', async () => {
     const ledgerRows: Array<Record<string, unknown>> = [];
+    const legBusinessRows: Array<{ businessAmountUsdt: string }> = [];
+    const bvLedgerRows: Array<{ bvAmount: string }> = [];
     const txMock = {
       incomeLedger: {
         findUnique: async () => null,
@@ -437,6 +495,8 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
   });
 
   it('rejects package activation when Wallet.mainUsdtBalance is insufficient', async () => {
+    const legBusinessRows: Array<{ businessAmountUsdt: string }> = [];
+    const bvLedgerRows: Array<{ bvAmount: string }> = [];
     const txMock = {
       memberPackage: { findUnique: async () => null },
       user: {
@@ -465,7 +525,16 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
       $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock),
     };
     const capping = new CappingService(prismaMock as never, {} as never);
-    const service = new PackagesService(prismaMock as never, {} as never, capping);
+    const noopDirect = { creditDirectOnActivation: async () => ({ skipped: true }) };
+    const noopExcellence = { evaluatePairMatchOnActivation: async () => ({ matched: false }) };
+    const service = new PackagesService(
+      prismaMock as never,
+      {} as never,
+      capping,
+      new RankQualificationService(prismaMock as never),
+      noopDirect as never,
+      noopExcellence as never,
+    );
 
     await assert.rejects(
       () =>
@@ -477,5 +546,170 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
         }),
       BadRequestException,
     );
+  });
+
+  it('enforces overall 3X cap across all streams for non-working members (FINAL RULE)', async () => {
+    const ledgerRows: Array<Record<string, unknown>> = [];
+    let packageCappedCount = 0;
+    const legBusinessRows: Array<{ businessAmountUsdt: string }> = [];
+    const bvLedgerRows: Array<{ bvAmount: string }> = [];
+    const txMock = {
+      incomeLedger: {
+        findUnique: async () => null,
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          ledgerRows.push(data);
+          return { id: `led-${ledgerRows.length}` };
+        },
+      },
+      user: {
+        findUnique: async () => ({
+          id: 'u1',
+          isWorking: false,
+          activeDirectCount: 0,
+          combinedInvestmentUsdt: '100.0000',
+          roiCapConsumedUsdt: '300.0000',
+          workingCapConsumedUsdt: '190.0000',
+        }),
+        update: async () => ({}),
+      },
+      wallet: { upsert: async () => ({}) },
+      memberPackage: {
+        updateMany: async () => {
+          packageCappedCount += 1;
+          return { count: 1 };
+        },
+      },
+    };
+    const doubleEntryMock = {
+      recordBatch: async () => ({ batch: { id: 'batch-1' } }),
+    };
+    const prismaMock = {
+      $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock),
+    };
+    const capping = new CappingService(prismaMock as never, doubleEntryMock as never);
+
+    const res = await capping.applyIncomeWithCap({
+      userId: 'u1',
+      incomeType: 'DIRECT_REFERRAL',
+      targetWalletField: 'directLevelWallet',
+      requestedAmountUsdt: '25.0000',
+      lockKey: 'direct:u1:5x-ceiling',
+      actorId: 'system',
+    });
+
+    // FINAL RULE: Non-Working overall cap is 3X ($300); already consumed $490
+    // (300 ROI + 190 working) exceeds it, so nothing more can credit.
+    assert.equal(res.creditedUsdt, '0.0000');
+    assert.equal(res.overflowUsdt, '25.0000');
+    assert.equal(res.cappedOut, true);
+    assert.equal(packageCappedCount, 1);
+    assert.equal(ledgerRows.length, 1);
+    assert.equal(ledgerRows[0].incomeType, 'CAPPED_OVERFLOW');
+  });
+
+  it('overall 3X cap already exceeded by working consumption blocks PERSONAL_ROI (FINAL RULE)', async () => {
+    const ledgerRows: Array<Record<string, unknown>> = [];
+    let packageCappedCount = 0;
+    const legBusinessRows: Array<{ businessAmountUsdt: string }> = [];
+    const bvLedgerRows: Array<{ bvAmount: string }> = [];
+    const txMock = {
+      incomeLedger: {
+        findUnique: async () => null,
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          ledgerRows.push(data);
+          return { id: `led-${ledgerRows.length}` };
+        },
+      },
+      user: {
+        findUnique: async () => ({
+          id: 'u1',
+          isWorking: false,
+          activeDirectCount: 0,
+          combinedInvestmentUsdt: '100.0000',
+          roiCapConsumedUsdt: '0.0000',
+          workingCapConsumedUsdt: '450.0000',
+        }),
+        update: async () => ({}),
+      },
+      wallet: { upsert: async () => ({}) },
+      memberPackage: {
+        updateMany: async () => {
+          packageCappedCount += 1;
+          return { count: 1 };
+        },
+      },
+    };
+    const doubleEntryMock = {
+      recordBatch: async () => ({ batch: { id: 'batch-1' } }),
+    };
+    const prismaMock = {
+      $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock),
+    };
+    const capping = new CappingService(prismaMock as never, doubleEntryMock as never);
+
+    const res = await capping.applyIncomeWithCap({
+      userId: 'u1',
+      incomeType: 'PERSONAL_ROI',
+      targetWalletField: 'personalRoiWallet',
+      requestedAmountUsdt: '100.0000',
+      lockKey: 'roi:u1:5x-symmetric',
+      actorId: 'system',
+    });
+
+    // FINAL RULE: Non-Working overall cap 3X ($300) already exceeded by
+    // workingCapConsumed $450, so PERSONAL_ROI credits 0.
+    assert.equal(res.creditedUsdt, '0.0000');
+    assert.equal(res.overflowUsdt, '100.0000');
+    assert.equal(res.cappedOut, true);
+    assert.equal(packageCappedCount, 1);
+  });
+
+  it('computes leg business totals (largest = first leg, second-largest = second) and rank boundaries', () => {
+    const totals = computeLegBusinessTotals([
+      { legRootDirectId: 'leg-A', businessAmountUsdt: '1000.00' },
+      { legRootDirectId: 'leg-B', businessAmountUsdt: '4000.00' },
+      { legRootDirectId: 'leg-A', businessAmountUsdt: '1500.00' },
+      { legRootDirectId: 'leg-C', businessAmountUsdt: '500.00' },
+    ]);
+    assert.equal(totals.firstLegUsdt, '4000.0000');
+    assert.equal(totals.secondLegUsdt, '2500.0000');
+    assert.equal(totals.legs[0].legRootDirectId, 'leg-B');
+
+    // Rank 1 requires BOTH legs at exact targets ($2,500 / $625 = 25% of first target).
+    assert.equal(computeQualifyingRankId('2500.0000', '625.0000'), 1);
+    assert.equal(computeQualifyingRankId('2500.0000', '624.9999'), 0);
+    assert.equal(computeQualifyingRankId('2499.9999', '625.0000'), 0);
+    assert.equal(computeQualifyingRankId('100000.0000', '25000.0000'), 6);
+    assert.equal(computeQualifyingRankId('100000.0000', '0.0000'), 0);
+  });
+
+  it('rank assignment is monotonic: upgrades once, never downgrades', async () => {
+    const rows = [
+      { legRootDirectId: 'leg-A', businessAmountUsdt: '5000.00' },
+      { legRootDirectId: 'leg-B', businessAmountUsdt: '1250.00' },
+    ];
+    let updates = 0;
+    const makeTx = (currentRank: number) => ({
+      legBusinessUsdtLedger: { findMany: async () => rows },
+      user: {
+        findUnique: async () => ({ differentialRankId: currentRank }),
+        update: async () => {
+          updates += 1;
+          return {};
+        },
+      },
+      auditLog: { create: async () => ({}) },
+    });
+
+    const engine = new RankQualificationService({} as never);
+    const upgraded = await engine.recomputeRankForUser('u1', makeTx(0) as never, 'actor-1');
+    assert.equal(upgraded.rankId, 2);
+    assert.equal(upgraded.changed, true);
+    assert.equal(updates, 1);
+
+    const kept = await engine.recomputeRankForUser('u1', makeTx(5) as never, 'actor-1');
+    assert.equal(kept.rankId, 5);
+    assert.equal(kept.changed, false);
+    assert.equal(updates, 1);
   });
 });

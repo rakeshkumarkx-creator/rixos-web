@@ -3,8 +3,14 @@ import assert from 'node:assert/strict';
 import { PrismaClient } from '@prisma/client';
 import { DoubleEntryService } from '../double-entry/double-entry.service';
 import { DailySpinService } from '../daily-spin/daily-spin.service';
+import { DifferentialIncomeService } from '../differential-income/differential-income.service';
+import { DirectIncomeService } from '../direct-income/direct-income.service';
+import { ExcellenceAwardService } from '../excellence-award/excellence-award.service';
+import { GenerationIncomeService } from '../generation-income/generation-income.service';
+import { SameRankExtraService } from '../same-rank-extra/same-rank-extra.service';
 import { CappingService } from './capping.service';
 import { PackagesService } from './packages.service';
+import { RankQualificationService } from './rank-qualification.service';
 import { assertSafeTestEnvironment } from './pg-test-safety';
 
 assertSafeTestEnvironment();
@@ -15,8 +21,21 @@ describe(
     const prisma = new PrismaClient();
     const doubleEntry = new DoubleEntryService(prisma as never);
     const capping = new CappingService(prisma as never, doubleEntry);
-    const packagesService = new PackagesService(prisma as never, doubleEntry, capping);
-    const dailySpinService = new DailySpinService(prisma as never, capping);
+    const packagesService = new PackagesService(
+      prisma as never,
+      doubleEntry,
+      capping,
+      new RankQualificationService(prisma as never),
+      new DirectIncomeService(prisma as never, capping),
+      new ExcellenceAwardService(prisma as never, capping),
+    );
+    const dailySpinService = new DailySpinService(
+      prisma as never,
+      capping,
+      new DifferentialIncomeService(prisma as never, capping),
+      new SameRankExtraService(prisma as never, capping),
+      new GenerationIncomeService(prisma as never, capping),
+    );
 
     const runTag = `pg2c2-${Date.now()}`;
     let sponsorId = '';

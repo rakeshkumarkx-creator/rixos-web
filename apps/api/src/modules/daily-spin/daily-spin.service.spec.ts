@@ -6,6 +6,11 @@ import {
   computeDailyRoiAmount4,
 } from './daily-spin.service';
 
+const differentialStub = { distributeOnEligibleRoi: async () => [] };
+const sameRankStub = {
+  creditIfDirectSameRank: async () => ({ eligible: false, reason: 'stub' }),
+};
+
 describe('DailySpinService (Stage 2C-2 Unit Tests)', () => {
   it('computes Daily Spin (0.40% - 0.70%) and Automatic ROI (0.50%) on Total Qualifying Investment', () => {
     assert.equal(computeDailyRoiAmount4('1000.0000', 60), '6.0000'); // 0.60% spin
@@ -62,7 +67,7 @@ describe('DailySpinService (Stage 2C-2 Unit Tests)', () => {
       },
     };
 
-    const service = new DailySpinService(prismaMock as never, cappingMock as never);
+    const service = new DailySpinService(prismaMock as never, cappingMock as never, differentialStub as never, sameRankStub as never, { distributeOnSpinCycle: async () => [] } as never);
     const res = await service.performDailySpin({
       userId: 'u1',
       roiDate: '2026-12-17',
@@ -84,6 +89,73 @@ describe('DailySpinService (Stage 2C-2 Unit Tests)', () => {
         }),
       ConflictException,
     );
+  });
+
+  it('wires Differential and Same-Rank Extra into the spin tx on ACTUAL credited ROI base', async () => {
+    const spinCycles = new Map<string, Record<string, unknown>>();
+    const txMock = {
+      spinCycle: {
+        findUnique: async ({
+          where,
+        }: {
+          where: { userId_roiDate: { userId: string; roiDate: string } };
+        }) => spinCycles.get(`${where.userId_roiDate.userId}:${where.userId_roiDate.roiDate}`) ?? null,
+        count: async () => spinCycles.size,
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          const row = { id: `spin-${spinCycles.size + 1}`, ...data };
+          spinCycles.set(`${data.userId}:${data.roiDate}`, row);
+          return row;
+        },
+      },
+      user: { findUnique: async () => ({ id: 'u1', isActive: true }) },
+      memberPackage: {
+        findMany: async () => [{ id: 'pkg-1', amountUsdt: { toString: () => '1000.00' } }],
+      },
+    };
+    const prismaMock = {
+      $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock),
+    };
+    const cappingMock = {
+      applyIncomeWithCap: async (input: { requestedAmountUsdt: string }) => ({
+        deduplicated: false,
+        creditedUsdt: '4.0000', // partial credit (requested 6.0000, capped)
+        overflowUsdt: '2.0000',
+        cappedOut: false,
+        capSummary: {},
+      }),
+    };
+    const diffCalls: Array<Record<string, unknown>> = [];
+    const sameRankCalls: Array<Record<string, unknown>> = [];
+    const genCalls: Array<Record<string, unknown>> = [];
+    const differentialMock = {
+      distributeOnEligibleRoi: async (input: Record<string, unknown>) => {
+        diffCalls.push(input);
+        return [];
+      },
+    };
+    const sameRankMock = {
+      creditIfDirectSameRank: async (input: Record<string, unknown>) => {
+        sameRankCalls.push(input);
+        return { eligible: false };
+      },
+    };
+    const generationMock = {
+      distributeOnSpinCycle: async (input: Record<string, unknown>) => {
+        genCalls.push(input);
+        return [];
+      },
+    };
+
+    const service = new DailySpinService(prismaMock as never, cappingMock as never, differentialMock as never, sameRankMock as never, generationMock as never);
+    await service.performDailySpin({ userId: 'u1', roiDate: '2026-12-18', actorId: 'u1', spinBpsOverride: 60 });
+
+    assert.equal(diffCalls.length, 1);
+    assert.equal(diffCalls[0].eligibleRoiBaseUsdt, '4.0000'); // actual credited, not requested 6.0000
+    assert.equal(diffCalls[0].referenceKey, 'daily-roi:u1:2026-12-18');
+    assert.equal(sameRankCalls.length, 1);
+    assert.equal(sameRankCalls[0].eligibleRoiBaseUsdt, '4.0000');
+    assert.equal(genCalls.length, 1);
+    assert.equal(genCalls[0].roiAmountUsdt, '4.0000');
   });
 
   it('Automatic 0.50% ROI scheduler excludes members who already spun and credits others once', async () => {
@@ -147,7 +219,7 @@ describe('DailySpinService (Stage 2C-2 Unit Tests)', () => {
       getMemberCapSummary: async () => ({ remainingCapUsdt: '2995.0000' }),
     };
 
-    const service = new DailySpinService(prismaMock as never, cappingMock as never);
+    const service = new DailySpinService(prismaMock as never, cappingMock as never, differentialStub as never, sameRankStub as never, { distributeOnSpinCycle: async () => [] } as never);
     const batch = await service.runAutoDailyRoiBatch({
       roiDate: '2026-12-17',
       actorId: 'admin-1',
@@ -212,7 +284,7 @@ describe('DailySpinService (Stage 2C-2 Unit Tests)', () => {
       }),
     };
 
-    const service = new DailySpinService(prismaMock as never, cappingMock as never);
+    const service = new DailySpinService(prismaMock as never, cappingMock as never, differentialStub as never, sameRankStub as never, { distributeOnSpinCycle: async () => [] } as never);
     const batch = await service.runAutoDailyRoiBatch({
       roiDate: '2026-12-17',
       actorId: 'admin-1',
@@ -242,7 +314,7 @@ describe('DailySpinService (Stage 2C-2 Unit Tests)', () => {
           },
         }),
     };
-    const service = new DailySpinService(prismaMock as never, {} as never);
+    const service = new DailySpinService(prismaMock as never, {} as never, differentialStub as never, sameRankStub as never, { distributeOnSpinCycle: async () => [] } as never);
 
     await assert.rejects(
       () => service.runScheduledAutoRoiTick('2026-12-17'),
@@ -310,7 +382,7 @@ describe('DailySpinService (Stage 2C-2 Unit Tests)', () => {
         getMemberCapSummary: async () => ({ remainingCapUsdt: '0.0000' }),
       };
 
-      const service = new DailySpinService(prismaMock as never, cappingMock as never);
+      const service = new DailySpinService(prismaMock as never, cappingMock as never, differentialStub as never, sameRankStub as never, { distributeOnSpinCycle: async () => [] } as never);
       const res = await service['creditDailyRoi']({
         userId: 'u1',
         roiDate: '2026-12-17',
