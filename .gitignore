@@ -1,6 +1,11 @@
 node_modules/
 .next/
 out/
+apps/api/dist/
+apps/api/dist-test/
+packages/*/dist/
+tsconfig.tsbuildinfo
+*.tsbuildinfo
 data/*.db
 data/*.db-wal
 data/*.db-shm
