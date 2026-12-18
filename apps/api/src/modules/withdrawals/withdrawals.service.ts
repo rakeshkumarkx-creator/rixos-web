@@ -1,0 +1,346 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { TxStatus } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import {
+  ChampionPoolService,
+  computeWithdrawalSplit4,
+} from '../champion-pool/champion-pool.service';
+import { DoubleEntryService } from '../double-entry/double-entry.service';
+import {
+  formatUsdt4,
+  parsePositiveUsdt4,
+} from '../double-entry/double-entry.types';
+import { parseNonNegativeUsdt4 } from '../packages/capping.service';
+import { runSerializableWithRetry } from '../packages/serializable-retry.helper';
+
+const MIN_WITHDRAWAL_SCALED = 10n * 10_000n; // 10.0000 USDT
+
+@Injectable()
+export class WithdrawalsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly doubleEntryService: DoubleEntryService,
+    private readonly championPoolService: ChampionPoolService,
+  ) {}
+
+  async requestWithdrawal(params: {
+    userId: string;
+    grossAmountUsdt: string;
+    toAddress: string;
+    idempotencyKey: string;
+    actorId: string;
+  }) {
+    if (!params.toAddress?.trim() || !params.idempotencyKey?.trim()) {
+      throw new BadRequestException('toAddress and idempotencyKey are required.');
+    }
+
+    const grossScaled = parsePositiveUsdt4(params.grossAmountUsdt);
+    if (grossScaled < MIN_WITHDRAWAL_SCALED) {
+      throw new BadRequestException('Minimum withdrawal is 10.0000 USDT.');
+    }
+
+    const split = computeWithdrawalSplit4(formatUsdt4(grossScaled));
+
+    return runSerializableWithRetry(this.prisma, async (tx) => {
+      const existing = await tx.withdrawalRequest.findUnique({
+        where: { idempotencyKey: params.idempotencyKey },
+      });
+      if (existing) {
+        return { deduplicated: true, withdrawal: existing };
+      }
+
+      if (typeof (tx as { $executeRaw?: unknown }).$executeRaw === 'function') {
+        await tx.$executeRaw`SELECT id FROM "User" WHERE id = ${params.userId} FOR UPDATE`;
+      }
+
+      const wallet = await tx.wallet.findUnique({
+        where: { userId: params.userId },
+      });
+      const mainScaled = wallet ? parseNonNegativeUsdt4(wallet.mainUsdtBalance) : 0n;
+      if (mainScaled < grossScaled) {
+        throw new BadRequestException(
+          `Insufficient mainUsdtBalance (${formatUsdt4(mainScaled)} < ${split.grossAmountUsdt}).`,
+        );
+      }
+
+      await this.doubleEntryService.recordBatch(
+        {
+          batchType: 'WITHDRAWAL_HOLD',
+          referenceType: 'WITHDRAWAL_REQUEST',
+          referenceId: params.idempotencyKey,
+          idempotencyKey: `wd:hold:${params.idempotencyKey}`,
+          actorId: params.actorId,
+          reason: `Hold ${split.grossAmountUsdt} USDT for withdrawal (90/5/5 split)`,
+          entries: [
+            {
+              debitAccount: `WALLET:${params.userId}:MAIN_USDT`,
+              amount: split.grossAmountUsdt,
+            },
+            {
+              creditAccount: 'TREASURY:WITHDRAWAL_ESCROW',
+              amount: split.grossAmountUsdt,
+            },
+          ],
+        },
+        tx,
+      );
+
+      await tx.wallet.update({
+        where: { userId: params.userId },
+        data: { mainUsdtBalance: { decrement: split.grossAmountUsdt } },
+      });
+
+      await tx.systemTreasuryWallet.upsert({
+        where: { accountKey: 'TREASURY:WITHDRAWAL_ESCROW' },
+        update: { balance: { increment: split.grossAmountUsdt } },
+        create: {
+          accountKey: 'TREASURY:WITHDRAWAL_ESCROW',
+          balance: split.grossAmountUsdt,
+        },
+      });
+
+      const withdrawal = await tx.withdrawalRequest.create({
+        data: {
+          userId: params.userId,
+          grossAmount: split.grossAmountUsdt,
+          netUserAmount: split.netUserAmountUsdt,
+          companyFee: split.companyFeeUsdt,
+          poolFee: split.poolFeeUsdt,
+          toAddress: params.toAddress.trim(),
+          idempotencyKey: params.idempotencyKey,
+          status: 'PENDING',
+        },
+      });
+
+      return { deduplicated: false, withdrawal, split };
+    });
+  }
+
+  /**
+   * Settles a PENDING withdrawal:
+   * - 90% Member Receives (HOT_WALLET)
+   * - 5% Leadership Champion Pool (CHAMPION_POOL + ChampionPoolContribution)
+   * - 5% Company/System Fee (COMPANY_FEE)
+   */
+  async approveWithdrawal(params: {
+    withdrawalId: string;
+    adminId: string;
+    now?: Date;
+  }) {
+    const now = params.now ?? new Date();
+
+    return runSerializableWithRetry(this.prisma, async (tx) => {
+      if (typeof (tx as { $executeRaw?: unknown }).$executeRaw === 'function') {
+        await tx.$executeRaw`SELECT id FROM "WithdrawalRequest" WHERE id = ${params.withdrawalId} FOR UPDATE`;
+      }
+
+      const wd = await tx.withdrawalRequest.findUnique({
+        where: { id: params.withdrawalId },
+      });
+      if (!wd) {
+        throw new NotFoundException(`WithdrawalRequest ${params.withdrawalId} not found.`);
+      }
+      if (wd.status === 'COMPLETED') {
+        return { deduplicated: true, withdrawal: wd };
+      }
+      if (wd.status !== 'PENDING') {
+        throw new ConflictException(`Cannot approve withdrawal in status ${wd.status}.`);
+      }
+
+      const grossStr = formatUsdt4(parsePositiveUsdt4(wd.grossAmount.toString()));
+      const netStr = formatUsdt4(parsePositiveUsdt4(wd.netUserAmount.toString()));
+      const companyStr = formatUsdt4(parsePositiveUsdt4(wd.companyFee.toString()));
+      const poolStr = formatUsdt4(parsePositiveUsdt4(wd.poolFee.toString()));
+
+      await this.doubleEntryService.recordBatch(
+        {
+          batchType: 'WITHDRAWAL_SETTLEMENT',
+          referenceType: 'WITHDRAWAL_REQUEST',
+          referenceId: wd.id,
+          idempotencyKey: `wd:settle:${wd.id}`,
+          actorId: params.adminId,
+          reason: `Settle withdrawal ${wd.id}: 90% (${netStr}) / 5% Pool (${poolStr}) / 5% Fee (${companyStr})`,
+          entries: [
+            { debitAccount: 'TREASURY:WITHDRAWAL_ESCROW', amount: grossStr },
+            { creditAccount: 'TREASURY:HOT_WALLET', amount: netStr },
+            { creditAccount: 'TREASURY:COMPANY_FEE', amount: companyStr },
+            { creditAccount: 'TREASURY:CHAMPION_POOL', amount: poolStr },
+          ],
+        },
+        tx,
+      );
+
+      await tx.systemTreasuryWallet.upsert({
+        where: { accountKey: 'TREASURY:WITHDRAWAL_ESCROW' },
+        update: { balance: { decrement: grossStr } },
+        create: { accountKey: 'TREASURY:WITHDRAWAL_ESCROW', balance: '0.0000' },
+      });
+      await tx.systemTreasuryWallet.upsert({
+        where: { accountKey: 'TREASURY:HOT_WALLET' },
+        update: { balance: { increment: netStr } },
+        create: { accountKey: 'TREASURY:HOT_WALLET', balance: netStr },
+      });
+      await tx.systemTreasuryWallet.upsert({
+        where: { accountKey: 'TREASURY:COMPANY_FEE' },
+        update: { balance: { increment: companyStr } },
+        create: { accountKey: 'TREASURY:COMPANY_FEE', balance: companyStr },
+      });
+      await tx.systemTreasuryWallet.upsert({
+        where: { accountKey: 'TREASURY:CHAMPION_POOL' },
+        update: { balance: { increment: poolStr } },
+        create: { accountKey: 'TREASURY:CHAMPION_POOL', balance: poolStr },
+      });
+
+      const poolResult = await this.championPoolService.recordWithdrawalContribution(
+        {
+          withdrawalId: wd.id,
+          poolFeeUsdt: poolStr,
+          idempotencyKey: `pool-contrib:${wd.id}`,
+          now,
+        },
+        tx,
+      );
+
+      const updated = await tx.withdrawalRequest.update({
+        where: { id: wd.id },
+        data: {
+          status: 'COMPLETED',
+          reviewedByAdminId: params.adminId,
+          processedAt: now,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: params.adminId,
+          action: 'WITHDRAWAL_APPROVED_90_5_5',
+          targetType: 'WithdrawalRequest',
+          targetId: wd.id,
+          afterState: {
+            grossAmount: grossStr,
+            netUserAmount: netStr,
+            companyFee: companyStr,
+            poolFee: poolStr,
+          },
+          reason: `Approved withdrawal ${wd.id} with 5% Champion Pool contribution`,
+        },
+      });
+
+      return { deduplicated: false, withdrawal: updated, poolResult };
+    });
+  }
+
+  /**
+   * Admin-only withdrawal rejection & full escrow refund:
+   * - Refunds 100% of escrow-held grossAmount back to member's Wallet.mainUsdtBalance
+   * - Records balanced DoubleEntryBatch (WITHDRAWAL_REFUND)
+   * - Prevents double refunds / double processing via FOR UPDATE + status check
+   * - Records rejection reason and admin identity in AuditLog
+   * - Does NOT contribute to Champion Pool
+   */
+  async rejectWithdrawal(params: {
+    withdrawalId: string;
+    adminId: string;
+    reason: string;
+    now?: Date;
+  }) {
+    const cleanReason = params.reason?.trim();
+    if (!params.withdrawalId?.trim() || !params.adminId?.trim() || !cleanReason) {
+      throw new BadRequestException('withdrawalId, adminId, and rejection reason are required.');
+    }
+
+    const now = params.now ?? new Date();
+
+    return runSerializableWithRetry(this.prisma, async (tx) => {
+      if (typeof (tx as { $executeRaw?: unknown }).$executeRaw === 'function') {
+        await tx.$executeRaw`SELECT id FROM "WithdrawalRequest" WHERE id = ${params.withdrawalId} FOR UPDATE`;
+      }
+
+      const wd = await tx.withdrawalRequest.findUnique({
+        where: { id: params.withdrawalId },
+      });
+      if (!wd) {
+        throw new NotFoundException(`WithdrawalRequest ${params.withdrawalId} not found.`);
+      }
+      if (wd.status === 'REJECTED') {
+        return { deduplicated: true, withdrawal: wd };
+      }
+      if (wd.status !== 'PENDING') {
+        throw new ConflictException(`Cannot reject withdrawal in status ${wd.status}.`);
+      }
+
+      const grossStr = formatUsdt4(parsePositiveUsdt4(wd.grossAmount.toString()));
+
+      await this.doubleEntryService.recordBatch(
+        {
+          batchType: 'WITHDRAWAL_REFUND',
+          referenceType: 'WITHDRAWAL_REQUEST',
+          referenceId: wd.id,
+          idempotencyKey: `wd:refund:${wd.id}`,
+          actorId: params.adminId,
+          reason: `Reject withdrawal ${wd.id} and refund ${grossStr} USDT from escrow: ${cleanReason}`,
+          entries: [
+            { debitAccount: 'TREASURY:WITHDRAWAL_ESCROW', amount: grossStr },
+            { creditAccount: `WALLET:${wd.userId}:MAIN_USDT`, amount: grossStr },
+          ],
+        },
+        tx,
+      );
+
+      await tx.systemTreasuryWallet.upsert({
+        where: { accountKey: 'TREASURY:WITHDRAWAL_ESCROW' },
+        update: { balance: { decrement: grossStr } },
+        create: { accountKey: 'TREASURY:WITHDRAWAL_ESCROW', balance: '0.0000' },
+      });
+
+      await tx.wallet.update({
+        where: { userId: wd.userId },
+        data: { mainUsdtBalance: { increment: grossStr } },
+      });
+
+      const updated = await tx.withdrawalRequest.update({
+        where: { id: wd.id },
+        data: {
+          status: 'REJECTED',
+          reviewedByAdminId: params.adminId,
+          processedAt: now,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: params.adminId,
+          action: 'WITHDRAWAL_REJECTED',
+          targetType: 'WithdrawalRequest',
+          targetId: wd.id,
+          beforeState: { status: wd.status, grossAmount: grossStr },
+          afterState: { status: 'REJECTED', refundedAmountUsdt: grossStr },
+          reason: cleanReason,
+        },
+      });
+
+      return { deduplicated: false, withdrawal: updated, refundedAmountUsdt: grossStr };
+    });
+  }
+
+  async listMemberWithdrawals(userId: string) {
+    return this.prisma.withdrawalRequest.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  async listAdminWithdrawals(status?: TxStatus) {
+    return this.prisma.withdrawalRequest.findMany({
+      where: status ? { status } : {},
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+  }
+}

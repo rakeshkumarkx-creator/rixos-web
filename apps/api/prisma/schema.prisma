@@ -122,6 +122,7 @@ model User {
   legBusinessSources  LegBusinessUsdtLedger[]  @relation("LegBusinessSourceUser")
   rewardClaims        TeamRewardClaim[]
   releasedPoolCycles  ChampionPoolCycle[]      @relation("PoolCycleReleaser")
+  frozenPoolCycles    ChampionPoolCycle[]      @relation("PoolCycleFrozenWinner")
   poolPayouts         ChampionPoolPayout[]     @relation("PoolPayoutWinner")
   releasedPoolPayouts ChampionPoolPayout[]     @relation("PoolPayoutReleaser")
   casinoSessions      CasinoSession[]
@@ -499,17 +500,23 @@ model TeamRewardBvAllocation {
 
 // ==================== 19. ChampionPoolCycle ====================
 model ChampionPoolCycle {
-  id                String                     @id @default(uuid())
-  cycleNumber       Int                        @unique
-  totalCollected    Decimal                    @default(0) @db.Decimal(18, 4)
-  startedAt         DateTime?
-  endsAt            DateTime?
-  status            PoolCycleStatus            @default(AWAITING_FIRST_CONTRIBUTION)
-  releasedByAdminId String?
-  releasedByAdmin   User?                      @relation("PoolCycleReleaser", fields: [releasedByAdminId], references: [id])
-  releasedAt        DateTime?
-  contributions     ChampionPoolContribution[]
-  payouts           ChampionPoolPayout[]
+  id                       String                     @id @default(uuid())
+  cycleNumber              Int                        @unique
+  totalCollected           Decimal                    @default(0) @db.Decimal(18, 4)
+  startedAt                DateTime?
+  endsAt                   DateTime?
+  status                   PoolCycleStatus            @default(AWAITING_FIRST_CONTRIBUTION)
+  frozenWinnerUserId       String?
+  frozenWinnerUser         User?                      @relation("PoolCycleFrozenWinner", fields: [frozenWinnerUserId], references: [id])
+  frozenWinnerRankId       Int?
+  frozenWinnerRankName     String?
+  frozenWinnerBusinessUsdt Decimal?                   @db.Decimal(18, 4)
+  frozenAt                 DateTime?
+  releasedByAdminId        String?
+  releasedByAdmin          User?                      @relation("PoolCycleReleaser", fields: [releasedByAdminId], references: [id])
+  releasedAt               DateTime?
+  contributions            ChampionPoolContribution[]
+  payouts                  ChampionPoolPayout[]
 }
 
 // ==================== 20. ChampionPoolContribution ====================
