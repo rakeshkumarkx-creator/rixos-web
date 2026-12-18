@@ -1,1 +1,62 @@
 @import "tailwindcss";
+
+:root {
+  --rixos-bg-deep: #05040a;
+  --rixos-bg-panel: #0b0916;
+  --rixos-bg-card: #120d24;
+  --rixos-purple: #7c3aed;
+  --rixos-violet: #a855f7;
+  --rixos-magenta: #d946ef;
+  --rixos-blue: #2563eb;
+  --rixos-cyan: #38bdf8;
+  --rixos-emerald: #10b981;
+  --rixos-amber: #f59e0b;
+}
+
+html,
+body {
+  background-color: var(--rixos-bg-deep);
+  color: #f8fafc;
+  min-height: 100%;
+  overflow-x: clip;
+}
+
+.rixos-cosmic-bg {
+  background:
+    radial-gradient(circle at 18% 8%, rgba(168, 85, 247, 0.22), transparent 36%),
+    radial-gradient(circle at 86% 18%, rgba(56, 189, 248, 0.16), transparent 38%),
+    radial-gradient(circle at 50% 88%, rgba(217, 70, 239, 0.14), transparent 42%),
+    #05040a;
+}
+
+.rixos-glass {
+  background: linear-gradient(155deg, rgba(22, 16, 46, 0.88), rgba(10, 8, 22, 0.92));
+  border: 1px solid rgba(168, 85, 247, 0.28);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(18px);
+}
+
+.rixos-spin-glow {
+  box-shadow:
+    0 0 28px rgba(168, 85, 247, 0.5),
+    0 0 56px rgba(56, 189, 248, 0.22);
+}
+
+@keyframes rixosSpinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.rixos-ring-spin {
+  animation: rixosSpinSlow 14s linear infinite;
+}
+
+.rixos-ring-fast {
+  animation: rixosSpinSlow 0.8s linear infinite;
+}
