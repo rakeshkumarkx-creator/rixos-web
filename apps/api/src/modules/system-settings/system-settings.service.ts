@@ -182,7 +182,7 @@ export class SystemSettingsService {
 
   private deriveEncryptionKey(): Buffer {
     const rawKey = process.env.SETTINGS_ENCRYPTION_KEY?.trim();
-    if (!rawKey) {
+    if (!rawKey || rawKey.toLowerCase().startsWith('change_me')) {
       throw new BadRequestException('SETTINGS_ENCRYPTION_KEY is not configured.');
     }
     if (/^[0-9a-fA-F]{64}$/.test(rawKey)) {

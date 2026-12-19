@@ -57,6 +57,17 @@ export class AuthService {
       throw new UnauthorizedException('Invalid JWT format.');
     }
     const [headerB64, payloadB64, sigB64] = parts;
+    // Explicit algorithm pinning (defense in depth): verification below always
+    // recomputes HMAC-SHA256, and any non-HS256 header is rejected outright.
+    let header: { alg?: string };
+    try {
+      header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8')) as { alg?: string };
+    } catch {
+      throw new UnauthorizedException('Invalid JWT header.');
+    }
+    if (header.alg !== 'HS256') {
+      throw new UnauthorizedException('Invalid JWT algorithm.');
+    }
     const secret = this.getJwtSecret();
     const expectedSig = createHmac('sha256', secret)
       .update(`${headerB64}.${payloadB64}`)
@@ -174,7 +185,7 @@ export class AuthService {
 
   private getJwtSecret(): string {
     const secret = process.env.JWT_SECRET?.trim();
-    if (!secret || secret.length < 16) {
+    if (!secret || secret.length < 16 || secret.toLowerCase().startsWith('change_me')) {
       throw new UnauthorizedException('JWT_SECRET is not configured.');
     }
     return secret;
