@@ -131,6 +131,15 @@ describe(
       if (userIds.length > 0) {
         await prisma.incomeLedger.deleteMany({ where: { memberId: { in: userIds } } });
         await prisma.spinCycle.deleteMany({ where: { userId: { in: userIds } } });
+        // Delete package-referencing ledgers BEFORE packages (FK restrict):
+        // BV allocations -> claims -> BV/leg ledgers -> excellence pairs.
+        await prisma.teamRewardBvAllocation.deleteMany({
+          where: { claim: { userId: { in: userIds } } },
+        });
+        await prisma.teamRewardClaim.deleteMany({ where: { userId: { in: userIds } } });
+        await prisma.teamBvLedger.deleteMany({ where: { userId: { in: userIds } } });
+        await prisma.legBusinessUsdtLedger.deleteMany({ where: { userId: { in: userIds } } });
+        await prisma.excellencePairMatch.deleteMany({ where: { sponsorId: { in: userIds } } });
         await prisma.memberPackage.deleteMany({ where: { userId: { in: userIds } } });
         await prisma.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
       }

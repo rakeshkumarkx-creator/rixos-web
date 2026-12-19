@@ -12,7 +12,18 @@ export function isSerializationError(error: unknown): boolean {
     message?: string;
     meta?: { code?: string };
   };
-  if (errObj.code === 'P2034' || errObj.meta?.code === '40001') {
+  if (
+    errObj.code === 'P2034' ||
+    errObj.meta?.code === '40001' ||
+    errObj.meta?.code === '40P01'
+  ) {
+    return true;
+  }
+  if (
+    typeof errObj.message === 'string' &&
+    (errObj.message.includes('deadlock detected') ||
+      errObj.message.includes('write conflict or a deadlock'))
+  ) {
     return true;
   }
   if (
