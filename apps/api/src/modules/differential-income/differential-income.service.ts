@@ -18,14 +18,14 @@ export interface DifferentialRankDef {
 // Rev 9 Section 4.5 Official 9-Rank Table (+ Rank 0 Unranked)
 export const REV9_DIFFERENTIAL_RANKS: readonly DifferentialRankDef[] = [
   { rankId: 0, name: 'Unranked', firstLegUsdt: 0, secondLegUsdt: 0, roiSlabPct: 0 },
-  { rankId: 1, name: 'Crypto Initiate', firstLegUsdt: 2500, secondLegUsdt: 625, roiSlabPct: 5 },
-  { rankId: 2, name: 'Digital Vanguard', firstLegUsdt: 5000, secondLegUsdt: 1250, roiSlabPct: 10 },
-  { rankId: 3, name: 'Chain Architect', firstLegUsdt: 10000, secondLegUsdt: 2500, roiSlabPct: 15 },
-  { rankId: 4, name: 'Block Commander', firstLegUsdt: 25000, secondLegUsdt: 6250, roiSlabPct: 20 },
-  { rankId: 5, name: 'Token Sovereign', firstLegUsdt: 50000, secondLegUsdt: 12500, roiSlabPct: 25 },
-  { rankId: 6, name: 'Quantum Captain', firstLegUsdt: 100000, secondLegUsdt: 25000, roiSlabPct: 30 },
-  { rankId: 7, name: 'Nexus Strategist', firstLegUsdt: 250000, secondLegUsdt: 62500, roiSlabPct: 35 },
-  { rankId: 8, name: 'Cyber Titan', firstLegUsdt: 500000, secondLegUsdt: 125000, roiSlabPct: 40 },
+  { rankId: 1, name: 'Crypto Initiate', firstLegUsdt: 2500, secondLegUsdt: 625, roiSlabPct: 10 },
+  { rankId: 2, name: 'Digital Vanguard', firstLegUsdt: 5000, secondLegUsdt: 1250, roiSlabPct: 15 },
+  { rankId: 3, name: 'Chain Architect', firstLegUsdt: 10000, secondLegUsdt: 2500, roiSlabPct: 20 },
+  { rankId: 4, name: 'Block Commander', firstLegUsdt: 25000, secondLegUsdt: 6250, roiSlabPct: 25 },
+  { rankId: 5, name: 'Token Sovereign', firstLegUsdt: 50000, secondLegUsdt: 12500, roiSlabPct: 30 },
+  { rankId: 6, name: 'Quantum Captain', firstLegUsdt: 100000, secondLegUsdt: 25000, roiSlabPct: 35 },
+  { rankId: 7, name: 'Nexus Strategist', firstLegUsdt: 250000, secondLegUsdt: 62500, roiSlabPct: 40 },
+  { rankId: 8, name: 'Cyber Titan', firstLegUsdt: 500000, secondLegUsdt: 125000, roiSlabPct: 45 },
   { rankId: 9, name: 'Blockchain Oracle', firstLegUsdt: 1000000, secondLegUsdt: 250000, roiSlabPct: 50 },
 ];
 

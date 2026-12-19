@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ActionMenu, AnimatedBar, AnimatedMoney, AnimatedNumber, ProgressRing, TrophySvg } from '@/components/viz';
 
 interface RankLeaderInfo {
   userId: string;
@@ -56,6 +57,24 @@ function formatDate(iso: string | null | undefined): string {
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString();
 }
 
+function FlowArrow({ label }: { label: string }) {
+  return (
+    <div className="flex shrink-0 flex-col items-center gap-1 px-1" aria-hidden="true">
+      <svg viewBox="0 0 48 20" className="h-4 w-10 min-w-8">
+        <path d="M2 10 H38" stroke="url(#poolArrowGrad)" strokeWidth="3" strokeLinecap="round" className="flow-line" fill="none" />
+        <path d="M36 3 L46 10 L36 17 Z" fill="#f59e0b" />
+        <defs>
+          <linearGradient id="poolArrowGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#a855f7" />
+            <stop offset="100%" stopColor="#f59e0b" />
+          </linearGradient>
+        </defs>
+      </svg>
+      <span className="text-[9px] font-bold uppercase tracking-wide text-amber-200">{label}</span>
+    </div>
+  );
+}
+
 export default function ChampionPoolMemberPage() {
   const [data, setData] = useState<ChampionPoolStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -98,23 +117,23 @@ export default function ChampionPoolMemberPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl p-6 sm:p-8">
-        <h1 className="text-2xl font-bold tracking-tight">LEADERSHIP CHAMPION POOL (100 DAYS)</h1>
-        <p className="mt-4 text-slate-300">Loading pool data…</p>
+      <main className="mx-auto w-full max-w-4xl px-4 py-8">
+        <h1 className="text-2xl font-black tracking-tight text-white">LEADERSHIP CHAMPION POOL (100 DAYS)</h1>
+        <p className="mt-4 text-sm text-slate-300">Loading pool data…</p>
       </main>
     );
   }
 
   if (error) {
     return (
-      <main className="mx-auto max-w-5xl p-6 sm:p-8">
-        <h1 className="text-2xl font-bold tracking-tight">LEADERSHIP CHAMPION POOL (100 DAYS)</h1>
-        <div className="mt-4 rounded-lg border border-amber-700/60 bg-amber-950/30 p-4 text-amber-200">
+      <main className="mx-auto w-full max-w-4xl px-4 py-8">
+        <h1 className="text-2xl font-black tracking-tight text-white">LEADERSHIP CHAMPION POOL (100 DAYS)</h1>
+        <div className="rixos-glass mt-4 rounded-2xl p-4 text-sm text-amber-200">
           <p>{error}</p>
           <button
             type="button"
             onClick={() => void loadStatus()}
-            className="mt-3 rounded bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-500"
+            className="mt-3 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-purple-500/30 transition hover:brightness-110"
           >
             Retry
           </button>
@@ -125,80 +144,170 @@ export default function ChampionPoolMemberPage() {
 
   const cycle = data?.activeCycle ?? null;
   const latestReleased = data?.distributionHistory[0] ?? null;
+  const holder = data?.currentHighestRankHolder ?? null;
+  const remainingDays = cycle
+    ? cycle.status === 'AWAITING_FIRST_CONTRIBUTION'
+      ? 100
+      : cycle.day100Completed
+        ? 0
+        : cycle.remainingDaysCountdown
+    : 100;
+  const elapsedPct = Math.max(0, Math.min(100, ((100 - remainingDays) / 100) * 100));
 
   return (
-    <main className="mx-auto max-w-5xl p-6 sm:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">LEADERSHIP CHAMPION POOL (100 DAYS)</h1>
-          <p className="mt-1 text-sm text-slate-400">
-            5% of every approved withdrawal · 100% awarded to the Day-100 highest active rank holder
-          </p>
+    <main className="mx-auto w-full max-w-4xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+      {/* Trophy hero */}
+      <section className="rixos-glass rixos-enter relative overflow-hidden rounded-3xl p-5 text-center sm:p-7" aria-label="Champion pool hero">
+        <div className="flex items-center justify-between gap-3 text-left">
+          <div className="min-w-0">
+            <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-amber-300">Leadership Champion Pool</div>
+            <h1 className="mt-1 text-2xl font-black tracking-tight text-white sm:text-4xl">100-Day Champion Pool</h1>
+            <p className="mt-1 text-xs text-slate-300 sm:text-sm">
+              5% of every approved withdrawal · 100% awarded to the Day-100 highest active rank holder
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadStatus()}
+              className="rounded-xl border border-purple-400/40 bg-purple-950/50 px-3 py-1.5 text-xs font-semibold text-purple-100 transition hover:bg-purple-800/50"
+            >
+              Refresh
+            </button>
+            <ActionMenu
+              items={[
+                { label: 'Refresh Pool Data', onClick: () => void loadStatus() },
+                { label: 'Differential Income', href: '/differential' },
+                { label: 'Dashboard Home', href: '/dashboard' },
+              ]}
+            />
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => void loadStatus()}
-          className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800"
-        >
-          Refresh
-        </button>
-      </div>
 
-      {!cycle ? (
-        <section className="mt-6 rounded-xl border border-slate-800 bg-slate-900/70 p-6">
-          <p className="text-slate-300">No active Champion Pool cycle is currently initialized.</p>
-        </section>
-      ) : (
-        <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-            <div className="text-xs uppercase tracking-wider text-slate-400">Total Pool Collection</div>
-            <div className="mt-2 text-2xl font-bold text-emerald-400">
-              ${cycle.totalPoolCollectionUsdt} USDT
+        <TrophySvg className="rixos-glow-pulse mx-auto mt-2 h-44 w-44 sm:h-52 sm:w-52" />
+
+        {cycle ? (
+          <>
+            <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-slate-400">
+              Total Pool Collection · Cycle #{cycle.cycleNumber}
             </div>
-            <div className="mt-1 text-xs text-slate-400">Cycle #{cycle.cycleNumber}</div>
-          </div>
-
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-            <div className="text-xs uppercase tracking-wider text-slate-400">Remaining Days Countdown</div>
-            <div className="mt-2 text-2xl font-bold">
-              {cycle.status === 'AWAITING_FIRST_CONTRIBUTION'
-                ? '100 Days (Not Started)'
-                : cycle.day100Completed
-                  ? '0 Days (Day 100 Reached)'
-                  : `${cycle.remainingDaysCountdown} Days`}
+            <div className="mt-1 text-4xl font-black text-emerald-300 sm:text-5xl">
+              <AnimatedMoney value={cycle.totalPoolCollectionUsdt} />
             </div>
-            <div className="mt-1 text-xs text-slate-400">Ends: {formatDate(cycle.endsAt)}</div>
-          </div>
-
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-            <div className="text-xs uppercase tracking-wider text-slate-400">Cycle Status</div>
-            <div className="mt-2 text-lg font-semibold text-sky-300">{cycle.status}</div>
-            <div className="mt-1 text-xs text-slate-400">Started: {formatDate(cycle.startedAt)}</div>
-          </div>
-
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-            <div className="text-xs uppercase tracking-wider text-slate-400">
-              Current Highest Rank Holder
+            <div className="mt-3 flex items-center justify-center gap-2">
+              <span className="rounded-full border border-sky-400/50 bg-sky-500/15 px-3 py-1 text-[11px] font-bold text-sky-200">
+                {cycle.status.replaceAll('_', ' ')}
+              </span>
+              <span className="text-xs text-slate-400">Ends {formatDate(cycle.endsAt)}</span>
             </div>
-            {data?.currentHighestRankHolder ? (
-              <>
-                <div className="mt-2 text-lg font-semibold">
-                  {data.currentHighestRankHolder.rankName} (Rank #{data.currentHighestRankHolder.differentialRankId})
+            <div className="mx-auto mt-4 max-w-md">
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                <span>Day 0</span>
+                <span className="text-amber-200">{elapsedPct.toFixed(0)}% collected journey</span>
+                <span>Day 100</span>
+              </div>
+              <div className="mt-1.5 h-3 overflow-hidden rounded-full bg-purple-950/80">
+                <AnimatedBar pct={elapsedPct} className="bg-gradient-to-r from-violet-500 via-fuchsia-500 to-amber-400" />
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="mt-3 text-sm text-slate-300">No active Champion Pool cycle is currently initialized.</p>
+        )}
+      </section>
+
+      {/* 100-day circular countdown + collection flow */}
+      {cycle && (
+        <section className="rixos-glass rixos-enter rounded-3xl p-5 sm:p-6" style={{ animationDelay: '90ms' }} aria-label="Countdown and flow">
+          <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-[auto_1fr]">
+            <div className="mx-auto text-center">
+              <ProgressRing pct={elapsedPct} size={176} stroke={13} gradientId="poolRing" from="#d946ef" to="#f59e0b">
+                <div className="text-4xl font-black text-white">
+                  <AnimatedNumber value={remainingDays} />
                 </div>
-                <div className="mt-1 truncate text-xs text-slate-400">
-                  {data.currentHighestRankHolder.email} · ${data.currentHighestRankHolder.cumulativeLegBusinessUsdt}
+                <div className="text-[10px] font-bold uppercase tracking-widest text-amber-200">days remaining</div>
+                <div className="mt-0.5 text-[10px] text-slate-400">of 100-day cycle</div>
+              </ProgressRing>
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">How The Pool Builds</h2>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-1 md:justify-start">
+                <div className="rixos-tile min-w-[104px] rounded-2xl px-3 py-2.5 text-center">
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-sky-300">Withdrawal</div>
+                  <div className="mt-0.5 text-sm font-extrabold text-white">Approved</div>
                 </div>
-              </>
-            ) : (
-              <div className="mt-2 text-sm text-slate-400">No active ranked leader yet</div>
-            )}
+                <FlowArrow label="5% in" />
+                <div className="rixos-tile min-w-[104px] rounded-2xl px-3 py-2.5 text-center">
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-amber-300">Pool</div>
+                  <div className="mt-0.5 text-sm font-extrabold text-white">
+                    <AnimatedMoney value={cycle.totalPoolCollectionUsdt} />
+                  </div>
+                </div>
+                <FlowArrow label="Day 100" />
+                <div className="rixos-tile min-w-[104px] rounded-2xl px-3 py-2.5 text-center">
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-300">Winner</div>
+                  <div className="mt-0.5 text-sm font-extrabold text-white">100% payout</div>
+                </div>
+              </div>
+              <p className="mt-4 text-xs leading-relaxed text-slate-300">
+                Every approved withdrawal contributes <strong className="text-amber-200">5%</strong> to the pool. On Day 100 the
+                highest active rank holder wins <strong className="text-emerald-200">100% of the collected pool</strong>.
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs">
+                <div className="rixos-tile rounded-xl px-3 py-2">
+                  <div className="text-slate-400">Started</div>
+                  <div className="mt-0.5 font-semibold text-white">{formatDate(cycle.startedAt)}</div>
+                </div>
+                <div className="rixos-tile rounded-xl px-3 py-2">
+                  <div className="text-slate-400">Ends</div>
+                  <div className="mt-0.5 font-semibold text-white">{formatDate(cycle.endsAt)}</div>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
       )}
 
+      {/* Leadership podium: current highest rank holder */}
+      {holder && (
+        <section className="rixos-glass rixos-enter rounded-3xl p-5 text-center sm:p-6" style={{ animationDelay: '180ms' }} aria-label="Leading rank holder">
+          <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-amber-300">Current Highest Rank Holder</div>
+          <div className="mx-auto mt-4 w-full max-w-sm">
+            <svg viewBox="0 0 320 190" className="w-full" role="img" aria-label="Leadership podium">
+              <defs>
+                <linearGradient id="podiumGold" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#7c3aed" />
+                  <stop offset="100%" stopColor="#3b1470" />
+                </linearGradient>
+                <linearGradient id="podiumTop" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#fde68a" />
+                  <stop offset="100%" stopColor="#f59e0b" />
+                </linearGradient>
+              </defs>
+              <circle cx="160" cy="52" r="30" fill="rgba(217,70,239,0.25)" stroke="#e879f9" strokeWidth="2" />
+              <path d="M150 30l3.5 7 7.8 1.1-5.6 5.5 1.3 7.7-7-3.7-7 3.7 1.3-7.7-5.6-5.5 7.8-1.1L150 30z" fill="#fde68a" />
+              <text x="160" y="98" textAnchor="middle" fontSize="20" fontWeight="900" fill="#f59e0b">1</text>
+              <path d="M96 92h128l10 74H86L96 92z" fill="url(#podiumGold)" stroke="#a855f7" strokeWidth="1.5" />
+              <rect x="96" y="92" width="128" height="12" rx="4" fill="url(#podiumTop)" opacity="0.9" />
+              <text x="160" y="140" textAnchor="middle" fontSize="17" fontWeight="900" fill="#ffffff">
+                {holder.rankName}
+              </text>
+              <text x="160" y="158" textAnchor="middle" fontSize="11" fill="#e9d5ff">
+                Rank #{holder.differentialRankId} · ${holder.cumulativeLegBusinessUsdt}
+              </text>
+            </svg>
+          </div>
+          <p className="mt-1 truncate text-xs text-slate-300">{holder.email}</p>
+          <p className="mt-1 text-[11px] text-slate-400">
+            Leading the pool right now — the Day-100 holder takes the full collection.
+          </p>
+        </section>
+      )}
+
+      {/* Winner / latest released */}
       {(data?.winnerDetails || latestReleased?.winner) && (
-        <section className="mt-6 rounded-xl border border-emerald-700/50 bg-emerald-950/20 p-5">
-          <h2 className="text-lg font-semibold text-emerald-300">
+        <section className="rixos-glass rixos-enter rounded-3xl border-emerald-400/40 p-5 sm:p-6" style={{ animationDelay: '240ms' }} aria-label="Winner">
+          <h2 className="text-sm font-bold uppercase tracking-widest text-emerald-300">
             {data?.winnerDetails?.isFrozen
               ? 'Day-100 Frozen Winner (Pending Admin Release)'
               : data?.winnerDetails
@@ -206,81 +315,57 @@ export default function ChampionPoolMemberPage() {
                 : `Latest Released Winner (Cycle #${latestReleased?.cycleNumber})`}
           </h2>
           {data?.winnerDetails ? (
-            <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-              <div>
-                <span className="text-slate-400">Winner: </span>
-                <span className="font-medium">{data.winnerDetails.email}</span>
-              </div>
-              <div>
-                <span className="text-slate-400">Rank: </span>
-                <span className="font-medium">
-                  {data.winnerDetails.rankName} (#{data.winnerDetails.differentialRankId})
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-400">Qualifying Business: </span>
-                <span className="font-medium">${data.winnerDetails.cumulativeLegBusinessUsdt}</span>
-              </div>
+            <div className="mt-3 grid grid-cols-1 gap-2.5 text-sm sm:grid-cols-3">
+              <div className="rixos-tile rounded-xl px-3 py-2.5"><div className="text-[11px] text-slate-400">Winner</div><div className="mt-0.5 font-semibold text-white">{data.winnerDetails.email}</div></div>
+              <div className="rixos-tile rounded-xl px-3 py-2.5"><div className="text-[11px] text-slate-400">Rank</div><div className="mt-0.5 font-semibold text-white">{data.winnerDetails.rankName} (#{data.winnerDetails.differentialRankId})</div></div>
+              <div className="rixos-tile rounded-xl px-3 py-2.5"><div className="text-[11px] text-slate-400">Qualifying Business</div><div className="mt-0.5 font-semibold text-white">${data.winnerDetails.cumulativeLegBusinessUsdt}</div></div>
             </div>
           ) : (
             latestReleased?.winner && (
-              <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-4">
-                <div>
-                  <span className="text-slate-400">Winner: </span>
-                  <span className="font-medium">{latestReleased.winner.email}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400">Rank: </span>
-                  <span className="font-medium">{latestReleased.winner.rankName}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400">Released Payout: </span>
-                  <span className="font-semibold text-emerald-300">
-                    ${latestReleased.winner.amountUsdt} USDT ({latestReleased.winner.splitPct}%)
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400">Released At: </span>
-                  <span>{formatDate(latestReleased.winner.releasedAt)}</span>
-                </div>
+              <div className="mt-3 grid grid-cols-1 gap-2.5 text-sm sm:grid-cols-4">
+                <div className="rixos-tile rounded-xl px-3 py-2.5"><div className="text-[11px] text-slate-400">Winner</div><div className="mt-0.5 font-semibold text-white">{latestReleased.winner.email}</div></div>
+                <div className="rixos-tile rounded-xl px-3 py-2.5"><div className="text-[11px] text-slate-400">Rank</div><div className="mt-0.5 font-semibold text-white">{latestReleased.winner.rankName}</div></div>
+                <div className="rixos-tile rounded-xl px-3 py-2.5"><div className="text-[11px] text-slate-400">Released Payout</div><div className="mt-0.5 font-semibold text-emerald-300">${latestReleased.winner.amountUsdt} USDT ({latestReleased.winner.splitPct}%)</div></div>
+                <div className="rixos-tile rounded-xl px-3 py-2.5"><div className="text-[11px] text-slate-400">Released At</div><div className="mt-0.5 font-semibold text-white">{formatDate(latestReleased.winner.releasedAt)}</div></div>
               </div>
             )
           )}
         </section>
       )}
 
-      <section className="mt-8">
-        <h2 className="text-lg font-bold">Pool Distribution History</h2>
+      {/* Distribution history */}
+      <section className="rixos-glass rixos-enter rounded-3xl p-5 sm:p-6" style={{ animationDelay: '300ms' }} aria-label="Distribution history">
+        <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">Pool Distribution History</h2>
         {!data || data.distributionHistory.length === 0 ? (
-          <p className="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-4 text-sm text-slate-400">
-            No Champion Pool cycles have been released yet.
+          <p className="rixos-tile mt-3 rounded-2xl px-4 py-3 text-sm text-slate-300">
+            No Champion Pool cycles have been released yet — the first winner will be crowned on Day 100.
           </p>
         ) : (
-          <div className="mt-3 overflow-x-auto rounded-lg border border-slate-800">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-900 text-slate-400">
-                <tr>
-                  <th className="px-4 py-2.5">Cycle</th>
-                  <th className="px-4 py-2.5">Winner</th>
-                  <th className="px-4 py-2.5">Rank</th>
-                  <th className="px-4 py-2.5">Pool Released</th>
-                  <th className="px-4 py-2.5">Share</th>
-                  <th className="px-4 py-2.5">Released Date</th>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-sm">
+              <thead className="text-slate-400">
+                <tr className="border-b border-purple-400/20">
+                  <th className="px-3 py-2.5">Cycle</th>
+                  <th className="px-3 py-2.5">Winner</th>
+                  <th className="px-3 py-2.5">Rank</th>
+                  <th className="px-3 py-2.5">Pool Released</th>
+                  <th className="px-3 py-2.5">Share</th>
+                  <th className="px-3 py-2.5">Released Date</th>
                 </tr>
               </thead>
               <tbody>
                 {data.distributionHistory.map((item) => (
-                  <tr key={item.cycleId} className="border-t border-slate-800">
-                    <td className="px-4 py-2.5 font-medium">#{item.cycleNumber}</td>
-                    <td className="px-4 py-2.5">{item.winner?.email ?? '—'}</td>
-                    <td className="px-4 py-2.5">
+                  <tr key={item.cycleId} className="border-b border-purple-400/10">
+                    <td className="px-3 py-2.5 font-medium text-white">#{item.cycleNumber}</td>
+                    <td className="px-3 py-2.5 text-slate-200">{item.winner?.email ?? '—'}</td>
+                    <td className="px-3 py-2.5 text-slate-200">
                       {item.winner ? `${item.winner.rankName} (#${item.winner.rankId})` : '—'}
                     </td>
-                    <td className="px-4 py-2.5 font-semibold text-emerald-400">
-                      ${item.winner?.amountUsdt ?? item.totalCollectedUsdt} USDT
+                    <td className="px-3 py-2.5 font-semibold text-emerald-400">
+                      ${item.winner ? item.winner.amountUsdt : item.totalCollectedUsdt} USDT
                     </td>
-                    <td className="px-4 py-2.5">{item.winner?.splitPct ?? '100.00'}%</td>
-                    <td className="px-4 py-2.5">{formatDate(item.releasedAt)}</td>
+                    <td className="px-3 py-2.5 text-slate-200">{item.winner ? `${item.winner.splitPct}%` : '—'}</td>
+                    <td className="px-3 py-2.5 text-slate-300">{formatDate(item.winner?.releasedAt ?? item.releasedAt)}</td>
                   </tr>
                 ))}
               </tbody>

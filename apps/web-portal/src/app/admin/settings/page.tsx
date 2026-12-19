@@ -12,6 +12,120 @@ interface SettingRow {
   updatedAt: string;
 }
 
+interface PresetField {
+  key: string;
+  label: string;
+  placeholder: string;
+  hint: string;
+}
+
+const PLAN_AND_RATE_PRESETS: Array<{ section: string; fields: PresetField[] }> = [
+  {
+    section: 'Banner & Announcements',
+    fields: [
+      {
+        key: 'MEMBER_ANNOUNCEMENT_BANNER',
+        label: 'Member Announcement Banner',
+        placeholder: 'Welcome to RIXOS GLOBAL · Daily Spin ROI live!',
+        hint: 'Shown on Member dashboard announcement strip.',
+      },
+      {
+        key: 'PROMO_BANNER_IMAGE_URL',
+        label: 'Promo Banner Image URL',
+        placeholder: '/portal/assets/casino/rixos-casino-banner.png',
+        hint: 'Custom banner image URL for member portal.',
+      },
+    ],
+  },
+  {
+    section: 'Daily ROI & Base Rates',
+    fields: [
+      {
+        key: 'DAILY_ROI_MIN_PCT',
+        label: 'Daily Spin ROI Min (%)',
+        placeholder: '0.40',
+        hint: 'Minimum Daily Spin ROI percentage.',
+      },
+      {
+        key: 'DAILY_ROI_MAX_PCT',
+        label: 'Daily Spin ROI Max (%)',
+        placeholder: '0.70',
+        hint: 'Maximum Daily Spin ROI percentage.',
+      },
+      {
+        key: 'AUTO_ROI_BASE_PCT',
+        label: 'Auto ROI Base Rate (%)',
+        placeholder: '0.50',
+        hint: 'Fallback auto-ROI rate when user misses spin.',
+      },
+    ],
+  },
+  {
+    section: 'Direct, Generation & Differential Income Rates',
+    fields: [
+      {
+        key: 'DIRECT_REFERRAL_PCT',
+        label: 'Direct Referral Rate (%)',
+        placeholder: '5',
+        hint: 'Direct sponsor bonus percentage.',
+      },
+      {
+        key: 'GENERATION_LEVEL_RATES_JSON',
+        label: 'Generation Level Rates (L1–L21 JSON)',
+        placeholder: '[15,10,7,5,4,3,3,3,2,2,2,2,2,2,2,1,1,1,1,1,1]',
+        hint: 'Percentage share per generation level (21 levels).',
+      },
+      {
+        key: 'DIFFERENTIAL_RATES_JSON',
+        label: 'Differential Rank Rates (JSON)',
+        placeholder: '[10,15,20,25,30,35,40,45,50]',
+        hint: 'Rank differential percentage ladder (Ranks 1–9).',
+      },
+      {
+        key: 'SAME_RANK_EXTRA_PCT',
+        label: 'Same Rank Extra (%)',
+        placeholder: '20',
+        hint: 'Extra bonus % when direct matches your rank.',
+      },
+    ],
+  },
+  {
+    section: 'Plans, Caps, Fees & Wallet',
+    fields: [
+      {
+        key: 'CAP_MULTIPLIER',
+        label: 'Earning Cap Multiplier (X)',
+        placeholder: '3',
+        hint: 'Default 3X total investment cap.',
+      },
+      {
+        key: 'MIN_DEPOSIT_USDT',
+        label: 'Minimum Deposit (USDT)',
+        placeholder: '100',
+        hint: 'Enforced on deposit verification.',
+      },
+      {
+        key: 'MIN_WITHDRAWAL_USDT',
+        label: 'Minimum Withdrawal (USDT)',
+        placeholder: '10',
+        hint: 'Minimum withdrawal request amount.',
+      },
+      {
+        key: 'WITHDRAWAL_FEE_PCT',
+        label: 'Withdrawal Fee (%)',
+        placeholder: '5',
+        hint: 'Platform deduction % on withdrawal.',
+      },
+      {
+        key: 'COMPANY_DEPOSIT_WALLET_ADDRESS',
+        label: 'Company Deposit Wallet (BEP-20)',
+        placeholder: '0x...',
+        hint: 'Receiver address for USDT deposits.',
+      },
+    ],
+  },
+];
+
 export default function AdminSettingsPage() {
   const [rows, setRows] = useState<SettingRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -22,13 +136,20 @@ export default function AdminSettingsPage() {
   const [isSecret, setIsSecret] = useState(false);
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const res = await apiFetch<SettingRow[]>('/admin/settings');
-      setRows(Array.isArray(res) ? res : []);
+      const list = Array.isArray(res) ? res : [];
+      setRows(list);
+      const nextDrafts: Record<string, string> = {};
+      for (const r of list) {
+        if (!r.isSecret) nextDrafts[r.key] = r.value;
+      }
+      setDrafts(nextDrafts);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load settings.');
     } finally {
@@ -40,17 +161,20 @@ export default function AdminSettingsPage() {
     void load();
   }, [load]);
 
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const upsertSetting = async (settingKey: string, settingValue: string, secret = false, note?: string) => {
     setSaving(true);
     setNotice(null);
     try {
       await apiFetch('/admin/settings', {
         method: 'PUT',
-        body: JSON.stringify({ key: key.trim(), value, isSecret, reason: reason.trim() || undefined }),
+        body: JSON.stringify({
+          key: settingKey.trim(),
+          value: settingValue,
+          isSecret: secret,
+          reason: note?.trim() || 'Updated via Admin Plan & Rates Control',
+        }),
       });
-      setNotice({ text: `Setting ${key.trim()} saved.` });
-      setValue('');
+      setNotice({ text: `Setting ${settingKey.trim()} saved and audited.` });
       await load();
     } catch (err) {
       setNotice({ text: err instanceof Error ? err.message : 'Save failed.', isError: true });
@@ -59,15 +183,22 @@ export default function AdminSettingsPage() {
     }
   };
 
+  const saveCustom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await upsertSetting(key, value, isSecret, reason);
+    setValue('');
+  };
+
   return (
     <PortalShell requireAdmin>
       <div className="space-y-4">
         <section className="rixos-glass rounded-2xl p-4">
-          <h1 className="text-lg font-extrabold text-white sm:text-xl">System Settings</h1>
+          <h1 className="text-lg font-extrabold text-white sm:text-xl">
+            Plan, Rates, Banner &amp; System Settings
+          </h1>
           <p className="mt-0.5 text-xs text-slate-400">
-            Dynamic PostgreSQL configuration (company wallet, BSC RPC, confirmations, minimums).
-            Secret values are encrypted at rest and always masked here. Every save is versioned
-            and audited.
+            Configure banners, ROI rates, generation/differential percentages, caps, minimums, and company wallet.
+            Every save is versioned and audited in PostgreSQL.
           </p>
         </section>
 
@@ -88,13 +219,50 @@ export default function AdminSettingsPage() {
           </div>
         )}
 
+        {/* Structured Plan, Income Rates & Banner Controls */}
+        {PLAN_AND_RATE_PRESETS.map((group) => (
+          <section key={group.section} className="rixos-glass rounded-2xl p-4">
+            <h2 className="text-sm font-bold text-white">{group.section}</h2>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {group.fields.map((field) => (
+                <div
+                  key={field.key}
+                  className="rounded-xl border border-purple-500/25 bg-[#110c23]/90 p-3"
+                >
+                  <div className="text-xs font-bold text-white">{field.label}</div>
+                  <div className="mt-0.5 text-[10px] text-slate-400">{field.hint}</div>
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      value={drafts[field.key] ?? ''}
+                      onChange={(e) =>
+                        setDrafts((prev) => ({ ...prev, [field.key]: e.target.value }))
+                      }
+                      placeholder={field.placeholder}
+                      className="flex-1 rounded-lg border border-purple-500/30 bg-slate-950/70 px-2.5 py-1.5 text-xs text-white placeholder-slate-500"
+                    />
+                    <button
+                      type="button"
+                      disabled={saving || !(drafts[field.key] ?? '').trim()}
+                      onClick={() => void upsertSetting(field.key, drafts[field.key] ?? '')}
+                      className="rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3 py-1.5 text-[11px] font-bold text-white hover:brightness-110 disabled:opacity-40"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
+
+        {/* Current Stored Settings */}
         <section className="rixos-glass rounded-2xl p-4">
-          <h2 className="text-sm font-bold text-white">Current Settings</h2>
+          <h2 className="text-sm font-bold text-white">All Stored Settings</h2>
           {loading ? (
             <p className="py-6 text-center text-xs text-slate-300">Loading settings…</p>
           ) : rows.length === 0 ? (
             <p className="py-4 text-center text-xs text-slate-400">
-              No stored settings yet. Environment-variable fallbacks may still apply.
+              No stored settings yet. Save any control above or add a custom key below.
             </p>
           ) : (
             <div className="mt-3 space-y-2">
@@ -117,9 +285,10 @@ export default function AdminSettingsPage() {
           )}
         </section>
 
+        {/* Custom Setting Form */}
         <section className="rixos-glass rounded-2xl p-4">
-          <h2 className="text-sm font-bold text-white">Upsert Setting</h2>
-          <form onSubmit={save} className="mt-3 space-y-3">
+          <h2 className="text-sm font-bold text-white">Upsert Custom Setting</h2>
+          <form onSubmit={saveCustom} className="mt-3 space-y-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="text-[11px] text-slate-400">
                 Key
@@ -158,12 +327,12 @@ export default function AdminSettingsPage() {
                   checked={isSecret}
                   onChange={(e) => setIsSecret(e.target.checked)}
                 />
-                Secret (encrypted at rest)
+                Encrypt as secret
               </label>
               <button
                 type="submit"
-                disabled={saving || !key.trim()}
-                className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+                disabled={saving}
+                className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
               >
                 {saving ? 'Saving…' : 'Save Setting'}
               </button>

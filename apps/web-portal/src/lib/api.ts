@@ -6,6 +6,7 @@ export interface AuthUser {
   userId: string;
   username: string;
   role: UserRole;
+  impersonatedByAdminId?: string;
 }
 
 export class ApiError extends Error {
@@ -63,8 +64,26 @@ export function clearAccessToken(): void {
   inMemoryToken = null;
   if (typeof window === 'undefined') return;
   window.sessionStorage.removeItem('accessToken');
+  window.sessionStorage.removeItem('adminRestoreToken');
   window.localStorage.removeItem('accessToken');
   window.localStorage.removeItem('rixosAccessToken');
+}
+
+export function enterViewAsSession(viewAsToken: string): void {
+  const current = getAccessToken();
+  if (typeof window !== 'undefined' && current && !window.sessionStorage.getItem('adminRestoreToken')) {
+    window.sessionStorage.setItem('adminRestoreToken', current);
+  }
+  setAccessToken(viewAsToken);
+}
+
+export function exitViewAsSession(): boolean {
+  if (typeof window === 'undefined') return false;
+  const restore = window.sessionStorage.getItem('adminRestoreToken');
+  if (!restore) return false;
+  window.sessionStorage.removeItem('adminRestoreToken');
+  setAccessToken(restore);
+  return true;
 }
 
 export function isAdminRole(role?: string | null): boolean {

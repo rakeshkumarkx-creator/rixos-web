@@ -31,4 +31,17 @@ export class AuthController {
   me(@Req() req: { user: AuthenticatedUser }) {
     return req.user;
   }
+
+  @Post('change-password')
+  @UseGuards(JwtAuthGuard)
+  async changePassword(
+    @Req() req: { user: AuthenticatedUser },
+    @Body() body: { currentPassword: string; newPassword: string },
+  ) {
+    return this.authService.changePassword({
+      userId: req.user.userId,
+      currentPassword: body.currentPassword,
+      newPassword: body.newPassword,
+    });
+  }
 }

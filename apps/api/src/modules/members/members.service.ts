@@ -1,15 +1,17 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { formatUsdt4 } from '../double-entry/double-entry.types';
 import { getDifferentialRankDef } from '../differential-income/differential-income.service';
 import { unlockedGenerationLevels } from '../generation-income/generation-income.service';
 import { CappingService, parseNonNegativeUsdt4 } from '../packages/capping.service';
+import { SystemSettingsService } from '../system-settings/system-settings.service';
 
 @Injectable()
 export class MembersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly cappingService: CappingService,
+    @Optional() private readonly settingsService?: SystemSettingsService,
   ) {}
 
   async getMemberOverview(userId: string) {
@@ -55,6 +57,11 @@ export class MembersService {
 
     const rankInfo = getDifferentialRankDef(user.differentialRankId);
 
+    const [announcementBanner, promoBannerImageUrl] = await Promise.all([
+      this.settingsService?.getSetting('MEMBER_ANNOUNCEMENT_BANNER').catch(() => null) ?? null,
+      this.settingsService?.getSetting('PROMO_BANNER_IMAGE_URL').catch(() => null) ?? null,
+    ]);
+
     return {
       user: {
         ...user,
@@ -63,6 +70,8 @@ export class MembersService {
         rankDifferentialPct: rankInfo?.roiSlabPct ?? 0,
       },
       capSummary,
+      announcementBanner,
+      promoBannerImageUrl,
       directs: directs.map((d) => ({
         ...d,
         combinedInvestmentUsdt: d.combinedInvestmentUsdt.toString(),

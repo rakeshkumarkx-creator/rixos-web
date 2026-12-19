@@ -4,12 +4,14 @@ export interface AuthenticatedUser {
   userId: string;
   username: string;
   role: Role;
+  impersonatedByAdminId?: string;
 }
 
 export interface JwtPayload {
   sub: string;
   username: string;
   role: Role;
+  impersonatedByAdminId?: string;
   iat: number;
   exp: number;
 }

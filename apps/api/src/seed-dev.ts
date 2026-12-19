@@ -94,6 +94,19 @@ async function main(): Promise<void> {
       update: {},
       create: { name: 'Starter (Demo)', amountUsdt: '100.00', bvValue: '100.00', excellenceAward: '25.00' },
     });
+    const standardPlans = [
+      { name: 'Builder ($500)', amountUsdt: '500.00', bvValue: '500.00', excellenceAward: '100.00' },
+      { name: 'Pro ($1,000)', amountUsdt: '1000.00', bvValue: '1000.00', excellenceAward: '200.00' },
+      { name: 'Executive ($2,500)', amountUsdt: '2500.00', bvValue: '2500.00', excellenceAward: '500.00' },
+      { name: 'Crown ($6,000)', amountUsdt: '6000.00', bvValue: '6000.00', excellenceAward: '1200.00' },
+    ];
+    for (const plan of standardPlans) {
+      await prisma.packagePlan.upsert({
+        where: { name: plan.name },
+        update: {},
+        create: plan,
+      });
+    }
 
     await settings.upsertSetting({
       key: 'COMPANY_DEPOSIT_WALLET_ADDRESS',

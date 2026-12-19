@@ -40,6 +40,7 @@ export class AuthService {
       sub: user.userId,
       username: user.username,
       role: user.role,
+      ...(user.impersonatedByAdminId ? { impersonatedByAdminId: user.impersonatedByAdminId } : {}),
       iat: now,
       exp: now + ACCESS_TTL_SECONDS,
     };
@@ -49,6 +50,15 @@ export class AuthService {
     const signingInput = `${headerB64}.${payloadB64}`;
     const sigB64 = createHmac('sha256', secret).update(signingInput).digest('base64url');
     return `${signingInput}.${sigB64}`;
+  }
+
+  signViewAsToken(params: { targetUser: AuthenticatedUser; adminUserId: string }): string {
+    return this.signAccessToken({
+      userId: params.targetUser.userId,
+      username: params.targetUser.username,
+      role: params.targetUser.role,
+      impersonatedByAdminId: params.adminUserId,
+    });
   }
 
   verifyAccessToken(token: string): JwtPayload {
@@ -97,19 +107,37 @@ export class AuthService {
     username: string;
     email: string;
     password: string;
-    referralCode: string;
+    referralCode?: string;
+    sponsorReferralCode?: string;
+    placementSide?: 'LEFT' | 'RIGHT';
+    preferredPackage?: string;
     bep20WalletAddress?: string;
   }) {
     const username = input.username?.trim();
     const email = input.email?.trim().toLowerCase();
-    const referralCode = input.referralCode?.trim();
-    if (!username || !email || !referralCode) {
-      throw new BadRequestException('username, email, password, and referralCode are required.');
+    const referralCode =
+      input.referralCode?.trim() ||
+      `RX${randomBytes(4).toString('hex').toUpperCase()}`;
+    if (!username || !email) {
+      throw new BadRequestException('username, email, and password are required.');
     }
 
     const bep20 = input.bep20WalletAddress?.trim() || null;
     if (bep20 && !/^0x[0-9a-fA-F]{40}$/.test(bep20)) {
       throw new BadRequestException('Invalid bep20WalletAddress.');
+    }
+
+    let sponsorId: string | null = null;
+    const sponsorCode = input.sponsorReferralCode?.trim();
+    if (sponsorCode) {
+      const sponsor = await this.prisma.user.findUnique({
+        where: { referralCode: sponsorCode },
+        select: { id: true },
+      });
+      if (!sponsor) {
+        throw new BadRequestException('Invalid sponsor referral code.');
+      }
+      sponsorId = sponsor.id;
     }
 
     const passwordHash = this.hashPassword(input.password);
@@ -121,6 +149,7 @@ export class AuthService {
           passwordHash,
           role: Role.MEMBER,
           referralCode,
+          sponsorId,
           bep20WalletAddress: bep20,
         },
         select: {
@@ -181,6 +210,47 @@ export class AuthService {
       },
       accessToken,
     };
+  }
+
+  async changePassword(input: {
+    userId: string;
+    currentPassword: string;
+    newPassword: string;
+  }) {
+    if (!input.currentPassword || !input.newPassword) {
+      throw new BadRequestException('currentPassword and newPassword are required.');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: input.userId },
+      select: { id: true, passwordHash: true, isActive: true },
+    });
+
+    if (!user || !user.isActive) {
+      throw new UnauthorizedException('Authenticated user is inactive or not found.');
+    }
+
+    if (!this.verifyPassword(input.currentPassword, user.passwordHash)) {
+      throw new UnauthorizedException('Current password is incorrect.');
+    }
+
+    const newHash = this.hashPassword(input.newPassword);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { passwordHash: newHash },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: user.id,
+          action: 'USER_PASSWORD_CHANGED',
+          targetType: 'User',
+          targetId: user.id,
+        },
+      });
+    });
+
+    return { ok: true };
   }
 
   private getJwtSecret(): string {

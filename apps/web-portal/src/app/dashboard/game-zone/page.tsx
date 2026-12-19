@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch, formatUsdtDisplay } from '@/lib/api';
 
@@ -16,6 +17,13 @@ interface CasinoStatus {
     createdAt: string;
   }>;
 }
+
+const GAME_PREVIEWS = [
+  { title: 'Roulette Royale', tag: 'Live Table', tone: 'from-fuchsia-600/30 to-purple-950/60 border-fuchsia-400/35' },
+  { title: 'RIXOS Slots', tag: 'Instant Spin', tone: 'from-violet-600/30 to-indigo-950/60 border-violet-400/35' },
+  { title: 'Crash Arena', tag: 'Multiplier', tone: 'from-sky-600/30 to-blue-950/60 border-sky-400/35' },
+  { title: 'Blackjack VIP', tag: 'Card Table', tone: 'from-amber-600/25 to-orange-950/60 border-amber-400/35' },
+];
 
 export default function MemberGameZonePage() {
   const [data, setData] = useState<CasinoStatus | null>(null);
@@ -34,45 +42,88 @@ export default function MemberGameZonePage() {
   return (
     <PortalShell>
       <div className="space-y-4">
-        <section className="rixos-glass rounded-2xl p-4 text-center">
-          <h1 className="text-lg font-extrabold text-white sm:text-xl">Game Zone</h1>
-          <p className="mt-1 text-xs text-slate-400">
-            Casino provider integration is pending configuration. No real-money gaming is
-            available while REAL_MONEY_OPERATIONS_ENABLED=false.
-          </p>
-          {loading ? (
-            <p className="py-6 text-center text-xs text-slate-300">Checking Game Zone status…</p>
-          ) : error ? (
-            <p className="mt-3 text-xs text-rose-300">{error}</p>
-          ) : (
-            <>
-              <div className="mx-auto mt-4 grid max-w-md grid-cols-2 gap-2 text-center">
-                <div className="rounded-xl bg-[#120d24]/90 p-3">
-                  <div className="text-[10px] text-slate-400">Integration Status</div>
-                  <div className="text-sm font-extrabold text-amber-300">
+        {/* Hero Banner Card */}
+        <section className="rixos-glass overflow-hidden rounded-2xl">
+          <div className="relative">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/portal/assets/casino/rixos-casino-banner.png"
+              alt="RIXOS Casino — Play Casino, Win Big, Anytime"
+              className="block h-auto w-full object-cover"
+            />
+          </div>
+          <div className="p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-fuchsia-300">
+                  RIXOS ENTERTAINMENT HUB
+                </div>
+                <h1 className="mt-0.5 text-lg font-black text-white sm:text-xl">Game Zone</h1>
+              </div>
+              <Link
+                href="/dashboard"
+                className="rounded-xl border border-purple-400/35 bg-[#120d26] px-3 py-1.5 text-xs font-semibold text-purple-200 hover:bg-purple-900/30"
+              >
+                &larr; Back to Dashboard
+              </Link>
+            </div>
+            <p className="mt-1.5 text-xs text-slate-400">
+              Provider integration is gated until casino API credentials and real-money approval are configured.
+            </p>
+
+            {loading ? (
+              <p className="py-6 text-center text-xs text-slate-300">Checking Game Zone status…</p>
+            ) : error ? (
+              <p className="mt-3 text-xs text-rose-300">{error}</p>
+            ) : (
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-purple-400/25 bg-[#120d24]/90 p-3.5">
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Integration Status</div>
+                  <div className="mt-1 text-sm font-extrabold text-amber-300">
                     {data?.integrationStatus ?? 'PENDING_PROVIDER_CONFIG'}
                   </div>
                 </div>
-                <div className="rounded-xl bg-[#120d24]/90 p-3">
-                  <div className="text-[10px] text-slate-400">Real Money Gaming</div>
-                  <div className="text-sm font-extrabold text-white">
-                    {data?.realMoneyEnabled ? 'ENABLED' : 'DISABLED'}
+                <div className="rounded-xl border border-purple-400/25 bg-[#120d24]/90 p-3.5">
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Real Money Gaming</div>
+                  <div className="mt-1 text-sm font-extrabold text-white">
+                    {data?.realMoneyEnabled ? 'ENABLED' : 'DISABLED (Safety Gate)'}
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                disabled
-                className="mt-4 cursor-not-allowed rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-6 py-2.5 text-xs font-bold text-white opacity-40"
+            )}
+          </div>
+        </section>
+
+        {/* Game Lobby Preview Grid */}
+        <section className="rixos-glass rounded-2xl p-4 sm:p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-white sm:text-base">Featured Lobby</h2>
+            <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
+              Provider Pending
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {GAME_PREVIEWS.map((game) => (
+              <div
+                key={game.title}
+                className={`flex flex-col justify-between rounded-2xl border bg-gradient-to-br p-3.5 ${game.tone}`}
               >
-                Play — Coming Soon (Provider Pending)
-              </button>
-              <p className="mt-2 text-[11px] text-slate-500">
-                Games will appear here once a provider is configured and real-money operations are
-                formally approved.
-              </p>
-            </>
-          )}
+                <div>
+                  <span className="rounded-md bg-black/30 px-2 py-0.5 text-[10px] font-bold text-purple-200">
+                    {game.tag}
+                  </span>
+                  <div className="mt-2 text-sm font-extrabold text-white">{game.title}</div>
+                </div>
+                <button
+                  type="button"
+                  disabled
+                  className="mt-3 w-full cursor-not-allowed rounded-xl bg-white/10 py-1.5 text-[11px] font-bold text-slate-300 opacity-60"
+                >
+                  Coming Soon
+                </button>
+              </div>
+            ))}
+          </div>
         </section>
 
         {data && data.transactions.length > 0 && (

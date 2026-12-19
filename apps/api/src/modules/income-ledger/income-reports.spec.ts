@@ -55,7 +55,7 @@ describe('Differential Dashboard & Income Reports (Stage 2C-3 Unit Tests)', () =
     const dash = await svc.getDashboard('u1');
     assert.equal(dash.currentRank, 1);
     assert.equal(dash.currentRankName, 'Crypto Initiate');
-    assert.equal(dash.currentRoiSlabPct, '5.00');
+    assert.equal(dash.currentRoiSlabPct, '10.00');
     assert.equal(dash.firstLegBusinessUsdt, '2500.0000');
     assert.equal(dash.secondLegBusinessUsdt, '625.0000');
     assert.equal(dash.requiredSecondLegBusinessUsdt, '1250.00'); // next rank (2) second-leg target

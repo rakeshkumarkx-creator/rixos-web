@@ -20,6 +20,8 @@ export default function PortalLoginPage() {
   const realMoneyEnabled = isRealMoneyOperationsEnabled();
   const [usernameOrEmail, setUsernameOrEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,60 +43,106 @@ export default function PortalLoginPage() {
   };
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-10">
-      <div className="rixos-glass rounded-3xl p-6 sm:p-8">
-        <div className="mb-6 flex items-center gap-3">
-          <img
-            src="/portal/assets/rixos-logo.jpg"
-            alt="RIXOS GLOBAL"
-            className="h-11 w-11 rounded-xl border border-purple-400/40 object-cover shadow-lg shadow-purple-500/25"
-          />
-          <div>
-            <h1 className="text-xl font-extrabold tracking-wide text-white">RIXOS GLOBAL</h1>
-            <p className="text-xs text-purple-300/80">Unified Member &amp; Admin Portal</p>
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#05030d] px-4 py-10">
+      {/* Ambient Neon Aurora Backdrop (Glassmorphism Reference) */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+        <div className="absolute -left-24 -top-24 h-96 w-96 rounded-full bg-fuchsia-600/30 blur-[120px]" />
+        <div className="absolute -right-24 top-1/4 h-96 w-96 rounded-full bg-cyan-500/25 blur-[130px]" />
+        <div className="absolute bottom-0 left-1/3 h-80 w-80 rounded-full bg-violet-600/30 blur-[120px]" />
+      </div>
+
+      <div className="relative z-10 w-full max-w-md rounded-3xl border border-white/20 bg-white/[0.07] p-7 shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl sm:p-9">
+        <div className="mb-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <img
+              src="/portal/assets/rixos-logo.jpg"
+              alt="RIXOS GLOBAL"
+              className="h-10 w-10 rounded-xl border border-white/25 object-cover"
+            />
+            <div>
+              <div className="text-sm font-black tracking-wider text-white">RIXOS GLOBAL</div>
+              <div className="text-[10px] font-medium text-slate-300">Member &amp; Admin Portal</div>
+            </div>
           </div>
+          <span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">
+            {realMoneyEnabled ? 'LIVE' : 'SANDBOX'}
+          </span>
         </div>
 
-        <div className="mb-5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-          Safety Gate: <code>REAL_MONEY_OPERATIONS_ENABLED={String(realMoneyEnabled)}</code>
-        </div>
-
-        <h2 className="text-lg font-bold text-white">Sign In</h2>
-        <p className="mt-1 text-xs text-slate-400">
-          One unified login for Members &amp; Administrators (15-minute JWT session).
+        <h1 className="text-3xl font-black tracking-tight text-white">Login</h1>
+        <p className="mt-1 text-xs text-slate-300">
+          Welcome back · One login automatically opens Member or Admin dashboard.
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-300">
-              Username or Email
-            </label>
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <div className="relative">
             <input
               type="text"
               required
               autoComplete="username"
               value={usernameOrEmail}
               onChange={(e) => setUsernameOrEmail(e.target.value)}
-              placeholder="Enter username or email"
-              className="w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-fuchsia-400"
+              placeholder="User Name or Email"
+              aria-label="Username or Email"
+              className="w-full rounded-xl border border-white/25 bg-white/[0.06] py-3 pl-4 pr-11 text-sm text-white placeholder-slate-300/70 outline-none transition focus:border-fuchsia-400 focus:bg-white/[0.1]"
             />
+            <svg
+              className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-200/80"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+            >
+              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
           </div>
 
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-300">Password</label>
+          <div className="relative">
             <input
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               required
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter password"
-              className="w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-fuchsia-400"
+              placeholder="Password"
+              aria-label="Password"
+              className="w-full rounded-xl border border-white/25 bg-white/[0.06] py-3 pl-4 pr-11 text-sm text-white placeholder-slate-300/70 outline-none transition focus:border-fuchsia-400 focus:bg-white/[0.1]"
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-200/80 hover:text-white"
+            >
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                {showPassword ? (
+                  <>
+                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </>
+                ) : (
+                  <>
+                    <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                    <line x1="1" y1="1" x2="23" y2="23" />
+                  </>
+                )}
+              </svg>
+            </button>
           </div>
 
+          <label className="flex items-center gap-2 text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-white/30 bg-transparent accent-fuchsia-500"
+            />
+            Remember me
+          </label>
+
           {error && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            <div className="rounded-xl border border-rose-400/50 bg-rose-500/20 px-3.5 py-2 text-xs text-rose-100">
               {error}
             </div>
           )}
@@ -102,16 +150,16 @@ export default function PortalLoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-purple-500/30 transition hover:brightness-110 disabled:opacity-50"
+            className="w-full rounded-xl border border-white/40 bg-white/10 py-3 text-sm font-bold text-white shadow-lg transition hover:border-fuchsia-400 hover:bg-gradient-to-r hover:from-violet-600/80 hover:to-fuchsia-600/80 disabled:opacity-50"
           >
-            {loading ? 'Signing in…' : 'Sign In'}
+            {loading ? 'Signing in…' : 'Login'}
           </button>
         </form>
 
-        <p className="mt-5 text-center text-xs text-slate-400">
-          New to RIXOS?{' '}
-          <Link href="/register" className="font-semibold text-fuchsia-300 hover:text-fuchsia-200">
-            Create Member Account
+        <p className="mt-6 text-center text-xs text-slate-200">
+          Don&apos;t have an account?{' '}
+          <Link href="/register" className="font-bold text-fuchsia-300 hover:text-fuchsia-200">
+            Signup
           </Link>
         </p>
       </div>

@@ -1,9 +1,26 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Role, TxStatus } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { assertRealMoneyEnabled } from '../../common/assert-real-money';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuthService } from '../auth/auth.service';
+import { DoubleEntryService } from '../double-entry/double-entry.service';
+import { formatUsdt4, parsePositiveUsdt4 } from '../double-entry/double-entry.types';
+import { runSerializableWithRetry } from '../packages/serializable-retry.helper';
+
+const SYSTEM_TREASURY_ACCOUNT = 'SYSTEM:TREASURY';
 
 @Injectable()
 export class AdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly authService: AuthService,
+    private readonly doubleEntryService: DoubleEntryService,
+  ) {}
 
   async getOverview() {
     const [
@@ -88,4 +105,384 @@ export class AdminService {
       })),
     };
   }
+
+  async getFundsSummary() {
+    const [walletAgg, pendingDeposits, pendingWithdrawals, treasury] = await Promise.all([
+      this.prisma.wallet.aggregate({
+        _sum: {
+          mainUsdtBalance: true,
+          totalDeposited: true,
+          totalWithdrawn: true,
+        },
+      }),
+      this.prisma.depositRequest.aggregate({
+        where: { status: TxStatus.PENDING },
+        _count: { _all: true },
+        _sum: { amountUsdt: true },
+      }),
+      this.prisma.withdrawalRequest.aggregate({
+        where: { status: TxStatus.PENDING },
+        _count: { _all: true },
+        _sum: { grossAmount: true },
+      }),
+      this.prisma.systemTreasuryWallet.findUnique({
+        where: { accountKey: SYSTEM_TREASURY_ACCOUNT },
+        select: { balance: true },
+      }),
+    ]);
+
+    return {
+      totalDeposited: (walletAgg._sum.totalDeposited ?? 0).toString(),
+      totalWithdrawn: (walletAgg._sum.totalWithdrawn ?? 0).toString(),
+      totalUserMainBalances: (walletAgg._sum.mainUsdtBalance ?? 0).toString(),
+      pendingDepositsCount: pendingDeposits._count._all,
+      pendingDepositsAmount: (pendingDeposits._sum.amountUsdt ?? 0).toString(),
+      pendingWithdrawalsCount: pendingWithdrawals._count._all,
+      pendingWithdrawalsAmount: (pendingWithdrawals._sum.grossAmount ?? 0).toString(),
+      treasuryBalance: (treasury?.balance ?? 0).toString(),
+    };
+  }
+
+  async listMembers(params: { search?: string; status?: string; limit?: number }) {
+    const search = params.search?.trim();
+    const limit = Math.min(Math.max(Number(params.limit) || 100, 1), 250);
+    const statusFilter =
+      params.status === 'active'
+        ? { isActive: true }
+        : params.status === 'frozen'
+          ? { isActive: false }
+          : {};
+
+    const where = {
+      ...statusFilter,
+      ...(search
+        ? {
+            OR: [
+              { username: { contains: search, mode: 'insensitive' as const } },
+              { email: { contains: search, mode: 'insensitive' as const } },
+              { referralCode: { contains: search, mode: 'insensitive' as const } },
+              { id: { contains: search, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
+    };
+
+    const users = await this.prisma.user.findMany({
+      where,
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        role: true,
+        referralCode: true,
+        isActive: true,
+        isWorking: true,
+        activeDirectCount: true,
+        differentialRankId: true,
+        combinedInvestmentUsdt: true,
+        bep20WalletAddress: true,
+        createdAt: true,
+        wallet: {
+          select: {
+            mainUsdtBalance: true,
+            totalDeposited: true,
+            totalWithdrawn: true,
+          },
+        },
+        packages: {
+          where: { status: 'ACTIVE' },
+          select: { amountUsdt: true },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+    });
+
+    return users.map((u) => {
+      const activePackageUsdt = u.packages.reduce(
+        (acc, p) => acc + parsePositiveUsdt4IfNonZero(p.amountUsdt.toString()),
+        0n,
+      );
+      return {
+        id: u.id,
+        username: u.username,
+        email: u.email,
+        role: u.role,
+        referralCode: u.referralCode,
+        isActive: u.isActive,
+        isWorking: u.isWorking,
+        activeDirectCount: u.activeDirectCount,
+        differentialRankId: u.differentialRankId,
+        combinedInvestmentUsdt: u.combinedInvestmentUsdt.toString(),
+        activePackageUsdt: formatUsdt4(activePackageUsdt),
+        mainUsdtBalance: u.wallet?.mainUsdtBalance.toString() ?? '0.0000',
+        totalDeposited: u.wallet?.totalDeposited.toString() ?? '0.0000',
+        totalWithdrawn: u.wallet?.totalWithdrawn.toString() ?? '0.0000',
+        bep20WalletAddress: u.bep20WalletAddress,
+        createdAt: u.createdAt,
+      };
+    });
+  }
+
+  async updateMemberStatus(params: {
+    memberId: string;
+    isActive: boolean;
+    actorId: string;
+    reason?: string;
+  }) {
+    if (typeof params.isActive !== 'boolean') {
+      throw new BadRequestException('isActive boolean is required.');
+    }
+    if (params.memberId === params.actorId) {
+      throw new BadRequestException('Super Admin cannot freeze or deactivate their own account.');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: params.memberId },
+      select: { id: true, username: true, role: true, isActive: true },
+    });
+    if (!user) {
+      throw new NotFoundException(`Member ${params.memberId} not found.`);
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.user.update({
+        where: { id: user.id },
+        data: { isActive: params.isActive },
+        select: { id: true, username: true, role: true, isActive: true },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: params.actorId,
+          action: 'ADMIN_MEMBER_STATUS_UPDATED',
+          targetType: 'User',
+          targetId: user.id,
+          beforeState: { isActive: user.isActive },
+          afterState: {
+            isActive: saved.isActive,
+            reason: params.reason?.trim() || null,
+          },
+        },
+      });
+
+      return saved;
+    });
+
+    return updated;
+  }
+
+  async resetMemberPassword(params: {
+    memberId: string;
+    newPassword: string;
+    actorId: string;
+  }) {
+    const newHash = this.authService.hashPassword(params.newPassword);
+    const user = await this.prisma.user.findUnique({
+      where: { id: params.memberId },
+      select: { id: true, username: true },
+    });
+    if (!user) {
+      throw new NotFoundException(`Member ${params.memberId} not found.`);
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { passwordHash: newHash },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: params.actorId,
+          action: 'ADMIN_MEMBER_PASSWORD_RESET',
+          targetType: 'User',
+          targetId: user.id,
+        },
+      });
+    });
+
+    return { ok: true, userId: user.id, username: user.username };
+  }
+
+  async startViewAs(params: { memberId: string; actorId: string }) {
+    if (params.memberId === params.actorId) {
+      throw new BadRequestException('Cannot View-As your own admin account.');
+    }
+
+    const target = await this.prisma.user.findUnique({
+      where: { id: params.memberId },
+      select: { id: true, username: true, email: true, role: true, isActive: true },
+    });
+
+    if (!target) {
+      throw new NotFoundException(`Member ${params.memberId} not found.`);
+    }
+    if (target.role !== Role.MEMBER) {
+      throw new BadRequestException('View-As is restricted to MEMBER accounts.');
+    }
+
+    const accessToken = this.authService.signViewAsToken({
+      targetUser: {
+        userId: target.id,
+        username: target.username,
+        role: target.role,
+      },
+      adminUserId: params.actorId,
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: params.actorId,
+        action: 'ADMIN_VIEW_AS_STARTED',
+        targetType: 'User',
+        targetId: target.id,
+        afterState: { targetUsername: target.username, readOnly: true },
+      },
+    });
+
+    return {
+      accessToken,
+      readOnly: true,
+      targetUser: {
+        id: target.id,
+        username: target.username,
+        email: target.email,
+        role: target.role,
+        isActive: target.isActive,
+      },
+    };
+  }
+
+  async adjustMemberWallet(params: {
+    userId: string;
+    direction: 'CREDIT' | 'DEBIT';
+    amountUsdt: string;
+    reason: string;
+    actorId: string;
+    idempotencyKey?: string;
+  }) {
+    assertRealMoneyEnabled();
+
+    if (params.direction !== 'CREDIT' && params.direction !== 'DEBIT') {
+      throw new BadRequestException('direction must be CREDIT or DEBIT.');
+    }
+    const reason = params.reason?.trim();
+    if (!reason || reason.length < 3) {
+      throw new BadRequestException('A descriptive reason (at least 3 chars) is required.');
+    }
+
+    const scaled = parsePositiveUsdt4(params.amountUsdt);
+    const amountStr = formatUsdt4(scaled);
+    const idempotencyKey =
+      params.idempotencyKey?.trim() || `admin:wallet-adj:${params.userId}:${randomUUID()}`;
+
+    return runSerializableWithRetry(this.prisma, async (tx) => {
+      if (typeof (tx as { $executeRaw?: unknown }).$executeRaw === 'function') {
+        await tx.$executeRaw`SELECT id FROM "User" WHERE id = ${params.userId} FOR UPDATE`;
+      }
+
+      const user = await tx.user.findUnique({
+        where: { id: params.userId },
+        select: { id: true, username: true },
+      });
+      if (!user) {
+        throw new NotFoundException(`Member ${params.userId} not found.`);
+      }
+
+      const wallet = await tx.wallet.upsert({
+        where: { userId: user.id },
+        create: { userId: user.id },
+        update: {},
+      });
+
+      const currentScaled = parsePositiveUsdt4IfNonZero(wallet.mainUsdtBalance.toString());
+      if (params.direction === 'DEBIT' && currentScaled < scaled) {
+        throw new BadRequestException(
+          `Insufficient mainUsdtBalance (${formatUsdt4(currentScaled)}) for debit of ${amountStr}.`,
+        );
+      }
+
+      const nextScaled = params.direction === 'CREDIT' ? currentScaled + scaled : currentScaled - scaled;
+
+      await tx.systemTreasuryWallet.upsert({
+        where: { accountKey: SYSTEM_TREASURY_ACCOUNT },
+        create: { accountKey: SYSTEM_TREASURY_ACCOUNT, balance: '0.0000' },
+        update: {},
+      });
+
+      const memberAccount = `WALLET:MAIN:${user.id}`;
+      await this.doubleEntryService.recordBatch(
+        {
+          batchType: 'ADMIN_WALLET_ADJUSTMENT',
+          referenceType: 'User',
+          referenceId: user.id,
+          idempotencyKey,
+          actorId: params.actorId,
+          reason,
+          entries:
+            params.direction === 'CREDIT'
+              ? [
+                  { debitAccount: SYSTEM_TREASURY_ACCOUNT, amount: amountStr },
+                  { creditAccount: memberAccount, amount: amountStr },
+                ]
+              : [
+                  { debitAccount: memberAccount, amount: amountStr },
+                  { creditAccount: SYSTEM_TREASURY_ACCOUNT, amount: amountStr },
+                ],
+        },
+        tx,
+      );
+
+      await tx.wallet.update({
+        where: { userId: user.id },
+        data: {
+          mainUsdtBalance: formatUsdt4(nextScaled),
+        },
+      });
+
+      await tx.systemTreasuryWallet.update({
+        where: { accountKey: SYSTEM_TREASURY_ACCOUNT },
+        data: {
+          balance:
+            params.direction === 'CREDIT'
+              ? { decrement: amountStr }
+              : { increment: amountStr },
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: params.actorId,
+          action: 'ADMIN_WALLET_ADJUSTED',
+          targetType: 'Wallet',
+          targetId: wallet.id,
+          beforeState: { mainUsdtBalance: formatUsdt4(currentScaled) },
+          afterState: {
+            direction: params.direction,
+            amountUsdt: amountStr,
+            mainUsdtBalance: formatUsdt4(nextScaled),
+            reason,
+          },
+        },
+      });
+
+      return {
+        userId: user.id,
+        username: user.username,
+        direction: params.direction,
+        amountUsdt: amountStr,
+        mainUsdtBalance: formatUsdt4(nextScaled),
+        idempotencyKey,
+      };
+    });
+  }
+}
+
+function parsePositiveUsdt4IfNonZero(value: string): bigint {
+  const trimmed = value.trim();
+  if (!trimmed || /^0+(\.0+)?$/.test(trimmed)) {
+    return 0n;
+  }
+  return parsePositiveUsdt4(trimmed);
 }

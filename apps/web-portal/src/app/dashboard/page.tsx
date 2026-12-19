@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
+import { AnimatedMoney } from '@/components/viz';
 import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
 
 interface MemberOverviewResponse {
@@ -24,14 +25,18 @@ interface MemberOverviewResponse {
     consumedCapUsdt: string;
     remainingCapUsdt: string;
   };
+  announcementBanner?: string | null;
+  promoBannerImageUrl?: string | null;
 }
 
 interface MemberPackagesResponse {
   activePackageCount: number;
   packages: Array<{
     id: string;
-    amountUsdt: string;
+    amountUsdt?: string;
     status: string;
+    activatedAt?: string;
+    plan?: { name?: string; amountUsdt?: string };
   }>;
 }
 
@@ -100,6 +105,143 @@ function formatCountdown(targetIso?: string | null, nowMs?: number): { hh: strin
   return { hh, mm, ss, ready: false };
 }
 
+function formatRoiDisplay(roiPct: string): string {
+  const n = Number.parseFloat(roiPct);
+  if (!Number.isFinite(n)) return '0.00';
+  return n.toFixed(2);
+}
+
+const WHEEL_VALUES = [0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7];
+const WHEEL_SEGMENT_DEG = 360 / WHEEL_VALUES.length;
+
+function polarPoint(cx: number, cy: number, r: number, angleFromTopDeg: number) {
+  const rad = (angleFromTopDeg * Math.PI) / 180;
+  return { x: cx + r * Math.sin(rad), y: cy - r * Math.cos(rad) };
+}
+
+function describeSegment(cx: number, cy: number, rOuter: number, rInner: number, startDeg: number, endDeg: number) {
+  const p1 = polarPoint(cx, cy, rOuter, startDeg);
+  const p2 = polarPoint(cx, cy, rOuter, endDeg);
+  const p3 = polarPoint(cx, cy, rInner, endDeg);
+  const p4 = polarPoint(cx, cy, rInner, startDeg);
+  const large = endDeg - startDeg > 180 ? 1 : 0;
+  return [
+    `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`,
+    `A ${rOuter} ${rOuter} 0 ${large} 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`,
+    `L ${p3.x.toFixed(2)} ${p3.y.toFixed(2)}`,
+    `A ${rInner} ${rInner} 0 ${large} 0 ${p4.x.toFixed(2)} ${p4.y.toFixed(2)}`,
+    'Z',
+  ].join(' ');
+}
+
+/** Nearest 0.05 segment index for a backend ROI string like "0.5000". */
+function nearestWheelIndex(roiPct: string): number {
+  const n = Number.parseFloat(roiPct);
+  if (!Number.isFinite(n)) return 2;
+  const idx = Math.round((n - 0.4) / 0.05);
+  return Math.min(WHEEL_VALUES.length - 1, Math.max(0, idx));
+}
+
+/** Smallest rotation >= current + 2 full turns that lands segment `idx` under the top pointer. */
+function wheelTargetRotation(idx: number, current: number): number {
+  const centerDeg = idx * WHEEL_SEGMENT_DEG + WHEEL_SEGMENT_DEG / 2;
+  const desiredMod = (360 - centerDeg) % 360;
+  const currentMod = ((current % 360) + 360) % 360;
+  const delta = (desiredMod - currentMod + 360) % 360;
+  return current + 720 + delta;
+}
+
+function formatUsdtTrimmed(value?: string | number | null): string {
+  if (value === null || value === undefined) return '0';
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '0';
+  const trimmed = n.toFixed(4).replace(/\.?0+$/, '');
+  return trimmed === '' ? '0' : trimmed;
+}
+
+function SpinWheelSvg({
+  rotation,
+  highlightedIndex,
+  spinning,
+  className,
+}: {
+  rotation: number;
+  highlightedIndex: number | null;
+  spinning: boolean;
+  className?: string;
+}) {
+  const cx = 100;
+  const cy = 100;
+  return (
+    <svg viewBox="0 0 200 200" className={className} role="img" aria-label="Daily ROI wheel">
+      <defs>
+        <linearGradient id="wheelGold" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#fde68a" />
+          <stop offset="45%" stopColor="#f59e0b" />
+          <stop offset="100%" stopColor="#b45309" />
+        </linearGradient>
+        <radialGradient id="wheelHub" cx="0.35" cy="0.35" r="0.9">
+          <stop offset="0%" stopColor="#fde68a" />
+          <stop offset="60%" stopColor="#f59e0b" />
+          <stop offset="100%" stopColor="#92400e" />
+        </radialGradient>
+      </defs>
+      <circle cx={cx} cy={cy} r={97} fill="#12082a" stroke="url(#wheelGold)" strokeWidth="5" />
+      <g
+        className={`spin-wheel-rotor${spinning ? '' : ' spin-wheel-idle'}`}
+        style={{ transform: `rotate(${rotation}deg)` }}
+      >
+        {WHEEL_VALUES.map((value, i) => {
+          const start = i * WHEEL_SEGMENT_DEG;
+          const center = start + WHEEL_SEGMENT_DEG / 2;
+          const isWinner = highlightedIndex === i;
+          const dimmed = highlightedIndex !== null && !isWinner;
+          const labelPos = polarPoint(cx, cy, 66, center);
+          const flip = center > 90 && center < 270;
+          return (
+            <g key={value} opacity={dimmed ? 0.45 : 1}>
+              <path
+                d={describeSegment(cx, cy, 92, 30, start, start + WHEEL_SEGMENT_DEG)}
+                fill={isWinner ? '#f59e0b' : i % 2 === 0 ? '#6d28d9' : '#2563eb'}
+                stroke={isWinner ? '#fde68a' : '#0b0618'}
+                strokeWidth={isWinner ? 2 : 1}
+              />
+              <text
+                x={labelPos.x}
+                y={labelPos.y}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                fontSize="11"
+                fontWeight="800"
+                fill="#ffffff"
+                stroke="rgba(0,0,0,0.4)"
+                strokeWidth="0.6"
+                paintOrder="stroke"
+                transform={`rotate(${flip ? center + 180 : center} ${labelPos.x.toFixed(2)} ${labelPos.y.toFixed(2)})`}
+              >
+                {`${value.toFixed(2)}%`}
+              </text>
+            </g>
+          );
+        })}
+      </g>
+      <circle cx={cx} cy={cy} r={27} fill="url(#wheelHub)" stroke="#fde68a" strokeWidth="2" />
+      <text
+        x={cx}
+        y={cy}
+        textAnchor="middle"
+        dominantBaseline="middle"
+        fontSize="20"
+        fontWeight="900"
+        fill="#1d0b38"
+      >
+        R
+      </text>
+      <polygon points="100,1 86,20 114,20" fill="#dc2626" stroke="#fbbf24" strokeWidth="2" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export default function MemberDashboardHomePage() {
   const [overview, setOverview] = useState<MemberOverviewResponse | null>(null);
   const [packagesData, setPackagesData] = useState<MemberPackagesResponse | null>(null);
@@ -112,9 +254,16 @@ export default function MemberDashboardHomePage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [hideBalance, setHideBalance] = useState(false);
+  const [walletTab, setWalletTab] = useState<'main' | 'income'>('main');
 
   const [spinning, setSpinning] = useState(false);
   const [spinResult, setSpinResult] = useState<SpinActionResponse | null>(null);
+  const [spinPopupOpen, setSpinPopupOpen] = useState(false);
+  const [wheelRotation, setWheelRotation] = useState(0);
+  const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
+  const wheelRotationRef = useRef(0);
   const [spinError, setSpinError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
@@ -175,6 +324,12 @@ export default function MemberDashboardHomePage() {
 
   const latestSpin = spinHistory[0] ?? null;
   const countdown = formatCountdown(latestSpin?.nextSpinAt, nowMs);
+  const referralLink =
+    typeof window !== 'undefined' && overview?.user.referralCode
+      ? `${window.location.origin}/portal/register?ref=${overview.user.referralCode}`
+      : overview?.user.referralCode
+        ? `/portal/register?ref=${overview.user.referralCode}`
+        : '';
 
   const handleCopyId = async () => {
     if (!overview?.user.referralCode || typeof navigator === 'undefined') return;
@@ -187,13 +342,39 @@ export default function MemberDashboardHomePage() {
     }
   };
 
+  const handleCopyLink = async () => {
+    if (!referralLink || typeof navigator === 'undefined') return;
+    try {
+      await navigator.clipboard.writeText(referralLink);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      setCopiedLink(false);
+    }
+  };
+
+  const applyWheelRotation = (value: number) => {
+    wheelRotationRef.current = value;
+    setWheelRotation(value);
+  };
+
   const handleSpinNow = async () => {
+    if (spinning) return;
     setSpinning(true);
     setSpinError(null);
+    setSpinResult(null);
+    setHighlightedIndex(null);
+    setSpinPopupOpen(true);
+    // Provisional spin while the backend confirms the ROI.
+    applyWheelRotation(wheelRotationRef.current + 1080);
     try {
       const res = await apiFetch<SpinActionResponse>('/daily-spin/spin', {
         method: 'POST',
       });
+      const winnerIndex = nearestWheelIndex(res.spinCycle.roiPct);
+      applyWheelRotation(wheelTargetRotation(winnerIndex, wheelRotationRef.current));
+      await new Promise((resolve) => setTimeout(resolve, 3600));
+      setHighlightedIndex(winnerIndex);
       setSpinResult(res);
       await loadDashboard();
     } catch (err) {
@@ -203,370 +384,801 @@ export default function MemberDashboardHomePage() {
     }
   };
 
+  const handleCloseSpinPopup = () => {
+    if (spinning) return;
+    setSpinPopupOpen(false);
+  };
+
+  const capConsumedUsdt = overview?.capSummary.consumedCapUsdt ?? '0';
+  const capTotalUsdt = overview?.capSummary.totalCapUsdt ?? '0';
+  const capProgressPct = Number(capTotalUsdt) > 0
+    ? Math.min(100, Math.max(0, (Number(capConsumedUsdt) / Number(capTotalUsdt)) * 100))
+    : 0;
+  const unlockedGenPct = Math.min(
+    100,
+    Math.round(((overview?.user.unlockedGenerationLevels ?? 0) / 21) * 100),
+  );
+  const activePackages = (packagesData?.packages ?? []).filter((pkg) => pkg.status === 'ACTIVE');
+
+  const selectedHoldingUsdt =
+    walletTab === 'main'
+      ? wallets?.mainUsdtBalance ?? '0'
+      : lifetimeTotals.totalEarned;
+
   const walletCards = [
     {
       label: 'Main Wallet',
       sub: 'Deposit & Withdrawal Balance',
       amount: wallets?.mainUsdtBalance ?? '0.0000',
       tone: 'from-sky-500/25 to-blue-900/35 border-sky-400/40',
-      badge: 'bg-sky-400/20 text-sky-300',
     },
     {
       label: 'Personal ROI',
       sub: 'Daily Spin & Auto ROI Wallet',
       amount: wallets?.personalRoiWallet ?? '0.0000',
       tone: 'from-blue-600/25 to-indigo-950/45 border-blue-400/40',
-      badge: 'bg-blue-400/20 text-blue-300',
     },
     {
       label: 'Direct & Level Wallet',
       sub: 'Direct + Generation + Excellence',
       amount: wallets?.directLevelWallet ?? '0.0000',
       tone: 'from-violet-600/25 to-purple-950/45 border-violet-400/40',
-      badge: 'bg-violet-400/20 text-violet-300',
     },
     {
       label: 'Differential Income',
       sub: `Blocked: $${formatUsdtDisplay(wallets?.blockedDifferential)}`,
       amount: wallets?.differentialWallet ?? '0.0000',
       tone: 'from-fuchsia-600/25 to-purple-950/45 border-fuchsia-400/40',
-      badge: 'bg-fuchsia-400/20 text-fuchsia-300',
     },
     {
       label: 'Same Rank Extra (20%)',
       sub: 'Direct Same-Rank Match Wallet',
       amount: wallets?.sameRankExtraWallet ?? '0.0000',
       tone: 'from-amber-500/20 to-orange-950/40 border-amber-400/40',
-      badge: 'bg-amber-400/20 text-amber-300',
     },
     {
       label: 'Reward & Pool Wallet',
       sub: 'Team Business Reward + Champion Pool',
       amount: wallets?.rewardPoolWallet ?? '0.0000',
       tone: 'from-emerald-500/20 to-teal-950/40 border-emerald-400/40',
-      badge: 'bg-emerald-400/20 text-emerald-300',
     },
   ];
 
-  const incomeCards = [
+  const incomeStreams = [
     {
-      num: '1.',
-      title: 'Personal Daily Spin ROI',
+      title: 'PERSONAL DAILY SPIN ROI',
+      sub: '0.40% – 0.70% / day',
       type: 'PERSONAL_ROI',
       amount: lifetimeTotals.personalRoi,
-      tone: 'border-fuchsia-400/50 bg-gradient-to-br from-violet-600/35 to-fuchsia-900/35',
     },
     {
-      num: '2.',
-      title: 'Direct Referral Income',
+      title: 'DIRECT REFERRAL INCOME',
+      sub: 'Instant Sponsor Bonus',
       type: 'DIRECT_REFERRAL',
       amount: lifetimeTotals.directReferral,
-      tone: 'border-purple-400/35 bg-[#120d26]/90',
     },
     {
-      num: '3.',
-      title: 'Generation Level Income',
+      title: 'GENERATION LEVEL INCOME',
+      sub: overview && overview.user.unlockedGenerationLevels > 0 ? `L1 – L${overview.user.unlockedGenerationLevels} Unlocked` : 'L1 – L21 Tree',
       type: 'GENERATION_LEVEL',
       amount: lifetimeTotals.generationLevel,
-      tone: 'border-purple-400/35 bg-[#120d26]/90',
     },
     {
-      num: '4.',
-      title: 'Excellence Award',
+      title: 'EXCELLENCE AWARD',
+      sub: '25-Pair Matching Bonus',
       type: 'EXCELLENCE_AWARD',
       amount: lifetimeTotals.excellenceAward,
-      tone: 'border-amber-400/35 bg-[#120d26]/90',
     },
     {
-      num: '5.',
-      title: 'Team Business Reward',
+      title: 'TEAM BUSINESS REWARD',
+      sub: `Fresh BV: ${formatUsdtDisplay(teamBv?.totalFreshBv)}`,
       type: 'TEAM_BUSINESS_REWARD',
       amount: lifetimeTotals.teamBusinessReward,
-      tone: 'border-purple-400/35 bg-[#120d26]/90',
     },
     {
-      num: '6.',
-      title: 'Differential Income',
+      title: 'DIFFERENTIAL INCOME',
+      sub: overview?.user.rankName ?? `Rank ${overview?.user.differentialRankId ?? 0}`,
       type: 'DIFFERENTIAL_INCOME',
       amount: lifetimeTotals.differentialIncome,
-      tone: 'border-emerald-400/35 bg-[#120d26]/90',
     },
     {
-      num: '7.',
-      title: 'Same Rank Extra (20%)',
+      title: 'SAME RANK EXTRA (20%)',
+      sub: 'Same-Rank Match',
       type: 'SAME_RANK_EXTRA_20',
       amount: lifetimeTotals.sameRankExtra,
-      tone: 'border-amber-400/35 bg-[#120d26]/90',
     },
     {
-      num: '8.',
-      title: 'Champion Pool',
+      title: 'CHAMPION POOL (100D)',
+      sub: '100-Day Pool Payout',
       type: 'CHAMPION_POOL_PAYOUT',
       amount: lifetimeTotals.championPoolPayout,
-      tone: 'border-yellow-400/35 bg-[#120d26]/90',
     },
   ];
+
+  const shareText = encodeURIComponent(`Join RIXOS GLOBAL with my referral link: ${referralLink}`);
 
   return (
     <PortalShell>
-      <div className="space-y-4">
+      <div className="space-y-5">
         {loadError && (
           <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
             {loadError}
           </div>
         )}
 
-        {/* 1. Member Hero Strip */}
-        <section className="rixos-glass rounded-2xl p-3.5 sm:p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* 1. Wealth Orbit-Style Profile Hero Card */}
+        <section className="rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '0ms' }}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-purple-300">
+              RIXOS GLOBAL · MEMBER HUB
+            </span>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
+                overview?.user.isActive
+                  ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
+                  : 'border-rose-400/50 bg-rose-500/20 text-rose-300'
+              }`}
+            >
+              {overview?.user.isActive ? 'ACCOUNT ACTIVE' : 'ACCOUNT INACTIVE'}
+            </span>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full border border-fuchsia-400/50 bg-gradient-to-br from-violet-600/70 to-blue-600/70 text-sm font-black text-white">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-fuchsia-400/50 bg-gradient-to-br from-violet-600/70 to-blue-600/70 text-sm font-black text-white shadow-md shadow-purple-500/30">
                 {overview ? overview.user.username.slice(0, 2).toUpperCase() : 'RX'}
               </div>
               <div>
-                <div className="text-[11px] text-slate-400">Welcome Back,</div>
-                <div className="text-sm font-bold text-white sm:text-base">
-                  {overview?.user.username ?? (loading ? 'Loading…' : 'Member')}
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  WELCOME BACK
                 </div>
-                <div className="flex items-center gap-1.5 text-[11px] text-purple-200/80">
-                  <span>ID: {overview?.user.referralCode ?? '—'}</span>
+                <h1 className="text-lg font-black text-white sm:text-xl">
+                  Hello, {overview?.user.username ?? (loading ? 'Loading…' : 'Member')}
+                </h1>
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-purple-200/80">
+                  <span>MEMBER ID: <strong>{overview?.user.referralCode ?? '—'}</strong></span>
                   <button
                     type="button"
                     onClick={handleCopyId}
-                    className="rounded border border-purple-400/30 px-1.5 py-0.5 text-[10px] text-purple-200 hover:bg-purple-500/20"
+                    className="rounded-md border border-purple-400/35 px-2 py-0.5 text-[10px] font-semibold text-purple-200 hover:bg-purple-500/20"
                   >
-                    {copiedId ? 'Copied' : 'Copy'}
+                    {copiedId ? 'Copied' : 'Copy ID'}
                   </button>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <div className="rounded-xl border border-purple-400/30 bg-[#140e29] px-3 py-1.5 text-right">
-                <div className="text-[10px] text-slate-400">Active Package</div>
-                <div className="text-sm font-extrabold text-white">
-                  ${formatUsdtDisplay(activePackageUsdt)}{' '}
-                  <span className="text-[10px] font-semibold text-purple-300">USDT</span>
-                </div>
-                {overview && (
-                  <div className="text-[9px] text-slate-400">
-                    Combined: ${formatUsdtDisplay(overview.capSummary.combinedInvestmentUsdt)}
-                  </div>
-                )}
-              </div>
-
-              <span
-                className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
-                  overview?.user.isActive
-                    ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
-                    : 'border-rose-400/50 bg-rose-500/20 text-rose-300'
-                }`}
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href="/dashboard/income"
+                className="rounded-xl border border-purple-400/35 rixos-tile px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-purple-900/30"
               >
-                {overview?.user.isActive ? 'ACTIVE' : 'INACTIVE'}
-              </span>
+                Statistics
+              </Link>
+              <Link
+                href="/dashboard/profile"
+                className="rounded-xl border border-purple-400/35 rixos-tile px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-purple-900/30"
+              >
+                Edit Profile
+              </Link>
             </div>
           </div>
         </section>
 
-        {/* 2. Casino Promotional Banner */}
-        <section className="relative overflow-hidden rounded-2xl border border-fuchsia-400/45 bg-gradient-to-r from-[#1e0b3b] via-[#34115e] to-[#111944] p-4 shadow-lg shadow-purple-900/30">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        {/* 2. Wealth Orbit-Style Current Holding + Wallet Tabs + Quick Actions */}
+        <section className="rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '70ms' }}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-lg font-black uppercase tracking-tight text-white sm:text-xl">
-                PLAY <span className="text-fuchsia-300">CASINO</span>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                CURRENT HOLDING
               </div>
-              <div className="text-sm font-extrabold uppercase tracking-wide text-amber-300">
-                WIN BIG, ANYTIME!
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className="text-2xl font-black text-white sm:text-3xl">
+                  {hideBalance ? '••••••' : <AnimatedMoney value={selectedHoldingUsdt} suffix="" />}
+                </span>
+                <span className="text-xs font-semibold text-fuchsia-300">USDT</span>
               </div>
-              <p className="mt-1 text-[11px] text-purple-200/80">
-                Safety Gate: REAL_MONEY_OPERATIONS_ENABLED=
-                {String(casinoStatus?.realMoneyEnabled ?? false)}
-              </p>
+              <div className="mt-0.5 text-[11px] text-slate-400">
+                Member ID · {overview?.user.referralCode ?? '—'} · Mode:{' '}
+                {overview?.user.isWorking ? 'Working' : 'Non-Working'}
+              </div>
             </div>
 
-            <Link
-              href="/dashboard/game-zone"
-              className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-4 py-2 text-xs font-bold text-white shadow-md shadow-fuchsia-500/30 transition hover:brightness-110"
+            <button
+              type="button"
+              onClick={() => setHideBalance((v) => !v)}
+              className="rounded-xl border border-purple-400/35 rixos-tile px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-purple-900/30"
             >
-              Enter Game &rarr;
+              {hideBalance ? 'Show Balance' : 'Hide Balance'}
+            </button>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <div role="tablist" aria-label="Wallet selector" className="inline-flex rounded-xl border border-purple-400/25 rixos-tile p-1">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={walletTab === 'main'}
+                onClick={() => setWalletTab('main')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  walletTab === 'main'
+                    ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Main Wallet
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={walletTab === 'income'}
+                onClick={() => setWalletTab('income')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  walletTab === 'income'
+                    ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Total Income
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2">
+              <Link
+                href="/dashboard/wallets"
+                className="rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-2 text-center text-xs font-bold text-sky-200 hover:bg-sky-500/25"
+              >
+                Deposit
+              </Link>
+              <Link
+                href="/dashboard/wallets"
+                className="rounded-xl border border-purple-400/35 rixos-tile px-3 py-2 text-center text-xs font-bold text-slate-200 hover:bg-purple-900/30"
+              >
+                Wallet
+              </Link>
+              <Link
+                href="/dashboard/wallets"
+                className="rounded-xl border border-violet-400/40 bg-violet-500/15 px-3 py-2 text-center text-xs font-bold text-violet-200 hover:bg-violet-500/25"
+              >
+                Withdraw
+              </Link>
+              <Link
+                href="/dashboard/team"
+                className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-center text-xs font-bold text-emerald-200 hover:bg-emerald-500/25"
+              >
+                Team
+              </Link>
+            </div>
+          </div>
+
+          {/* 4 Wealth Orbit-Style KPI Tiles */}
+          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <Link href="/dashboard/packages" className="rounded-xl border border-purple-400/25 rixos-tile p-3 hover:border-fuchsia-400/45">
+              <div className="text-[10px] text-slate-400">Active Package</div>
+              <div className="mt-0.5 text-sm font-extrabold text-white">${formatUsdtDisplay(activePackageUsdt)}</div>
+              <div className="mt-1 text-[10px] text-fuchsia-300">Open packages &rarr;</div>
+            </Link>
+            <Link href="/dashboard/wallets" className="rounded-xl border border-purple-400/25 rixos-tile p-3 hover:border-fuchsia-400/45">
+              <div className="text-[10px] text-slate-400">Main Balance</div>
+              <div className="mt-0.5 text-sm font-extrabold text-white">${formatUsdtDisplay(wallets?.mainUsdtBalance ?? '0')}</div>
+              <div className="mt-1 text-[10px] text-sky-300">Open wallet &rarr;</div>
+            </Link>
+            <Link href="/dashboard/team" className="rounded-xl border border-purple-400/25 rixos-tile p-3 hover:border-fuchsia-400/45">
+              <div className="text-[10px] text-slate-400">Unlocked Levels</div>
+              <div className="mt-0.5 text-sm font-extrabold text-white">
+                {overview && overview.user.unlockedGenerationLevels > 0 ? `L1 – L${overview.user.unlockedGenerationLevels}` : '0 / 21'}
+              </div>
+              <div className="mt-1 text-[10px] text-violet-300">{overview?.user.activeDirectCount ?? 0} active directs &rarr;</div>
+            </Link>
+            <Link href="/dashboard/team-rewards" className="rounded-xl border border-purple-400/25 rixos-tile p-3 hover:border-fuchsia-400/45">
+              <div className="text-[10px] text-slate-400">Team Fresh BV</div>
+              <div className="mt-0.5 text-sm font-extrabold text-white">{formatUsdtDisplay(teamBv?.totalFreshBv)} BV</div>
+              <div className="mt-1 text-[10px] text-emerald-300">Open rewards &rarr;</div>
             </Link>
           </div>
         </section>
 
-        {/* 3. 24-Hour Daily ROI Spinner */}
-        <section className="rixos-glass rounded-2xl p-4">
+        {/* 3. Wealth Orbit-Style Earnings Breakdown (8 RIXOS Income Streams) */}
+        <section className="rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" aria-label="Earnings breakdown" style={{ animationDelay: '140ms' }}>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-white sm:text-base">
-              24-Hour Daily ROI Spinner
-            </h2>
-            <span className="text-[11px] text-purple-300">
-              {latestSpin ? `Last: ${latestSpin.roiDate}` : 'Ready'}
-            </span>
-          </div>
-
-          <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-between">
-            <div className="relative flex h-28 w-28 shrink-0 items-center justify-center">
-              <div
-                className={`rixos-spin-glow absolute inset-0 rounded-full border-4 border-dashed border-fuchsia-400/70 bg-gradient-to-br from-violet-600/30 via-fuchsia-500/20 to-sky-500/30 ${
-                  spinning ? 'rixos-ring-fast' : 'rixos-ring-spin'
-                }`}
-              />
-              <div className="relative z-10 flex h-16 w-16 items-center justify-center rounded-full border border-purple-300/50 bg-[#0d0820] text-2xl font-black text-fuchsia-300">
-                R
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
+                EARNINGS BREAKDOWN
+              </div>
+              <h2 className="text-base font-extrabold text-white">RIXOS 8 Income Streams</h2>
+            </div>
+            <div className="text-right">
+              <div className="text-[10px] text-slate-400">Total Earned</div>
+              <div className="text-base font-black text-emerald-300">
+                ${formatUsdtDisplay(lifetimeTotals.totalEarned)}
               </div>
             </div>
+          </div>
 
-            <div className="flex-1 text-center sm:text-left">
-              <div className="text-[11px] text-slate-300">Next Spin In</div>
-              <div className="mt-1.5 flex items-center justify-center gap-2 sm:justify-start">
-                {[
-                  { val: countdown.hh, unit: 'HH' },
-                  { val: countdown.mm, unit: 'MM' },
-                  { val: countdown.ss, unit: 'SS' },
-                ].map((box, idx) => (
-                  <React.Fragment key={box.unit}>
-                    <div className="min-w-[48px] rounded-xl border border-purple-400/35 bg-[#120d26] px-2.5 py-1.5 text-center">
-                      <div className="font-mono text-lg font-extrabold text-white">{box.val}</div>
-                      <div className="text-[9px] text-slate-400">{box.unit}</div>
-                    </div>
-                    {idx < 2 && <span className="font-bold text-purple-300">:</span>}
-                  </React.Fragment>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                disabled={spinning}
-                onClick={handleSpinNow}
-                className="mt-3 w-full rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-purple-500/30 transition hover:brightness-110 disabled:opacity-50 sm:max-w-xs"
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {incomeStreams.map((stream) => (
+              <Link
+                key={stream.type}
+                href={`/dashboard/income?type=${stream.type}`}
+                className="flex flex-col justify-between rounded-xl border border-purple-400/25 rixos-tile p-3 transition hover:border-fuchsia-400/50"
               >
-                {spinning ? 'Spinning…' : 'Spin Now'}
-              </button>
-
-              <p className="mt-2 text-[11px] text-slate-300">
-                Daily ROI: 0.40% – 0.70% | Auto ROI (No Spin): 0.50%
-              </p>
-            </div>
+                <div>
+                  <div className="text-[10px] font-bold tracking-wider text-slate-400">{stream.title}</div>
+                  <div className="mt-1 text-base font-black text-white">
+                    <AnimatedMoney value={stream.amount} suffix="" />
+                  </div>
+                </div>
+                <div className="mt-1.5 text-[10px] text-purple-300">{stream.sub} &rarr;</div>
+              </Link>
+            ))}
           </div>
-
-          {spinResult && (
-            <div className="mt-3 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
-              Spin Rate: <strong>{spinResult.spinCycle.roiPct}%</strong> · Credited ROI:{' '}
-              <strong>${formatUsdtDisplay(spinResult.capResult.creditedUsdt, 4)} USDT</strong>
-              {Number(spinResult.capResult.overflowUsdt) > 0 && (
-                <span>
-                  {' '}
-                  · Cap Overflow: ${formatUsdtDisplay(spinResult.capResult.overflowUsdt, 4)} USDT
-                </span>
-              )}
-              {spinResult.capResult.cappedOut && ' · (Cap Reached)'}
-            </div>
-          )}
-
-          {spinError && (
-            <div className="mt-3 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-              {spinError}
-            </div>
-          )}
         </section>
 
-        {/* 4. My Wallets (USDT) */}
-        <section className="rixos-glass rounded-2xl p-4">
+        {/* 4. Daily ROI Spin Wheel + 3X Income Capping (Side by Side on Desktop) */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* Daily ROI Spin Wheel */}
+          <section id="daily-roi-spin" className="rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '210ms' }}>
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
+                  DAILY SPIN ROI
+                </div>
+                <h2 className="text-sm font-bold text-white sm:text-base">24-Hour Daily ROI Spin Wheel</h2>
+              </div>
+              <span className="rounded-lg border border-purple-400/30 rixos-tile px-2.5 py-1 text-[11px] text-purple-200">
+                {latestSpin ? `Last: ${latestSpin.roiDate}` : 'Ready'}
+              </span>
+            </div>
+
+            <div className="flex flex-col items-center gap-5 sm:flex-row">
+              <div className="relative h-40 w-40 shrink-0 sm:h-44 sm:w-44" aria-hidden="true">
+                <SpinWheelSvg
+                  rotation={wheelRotation}
+                  highlightedIndex={highlightedIndex}
+                  spinning={spinning}
+                  className="h-full w-full drop-shadow-[0_0_14px_rgba(168,85,247,0.45)]"
+                />
+              </div>
+
+              <div className="flex-1 text-center sm:text-left">
+                <div className="text-[11px] text-slate-300">Next Spin In</div>
+                <div className="mt-1 flex items-center justify-center gap-1.5 sm:justify-start">
+                  {[
+                    { val: countdown.hh, unit: 'HH' },
+                    { val: countdown.mm, unit: 'MM' },
+                    { val: countdown.ss, unit: 'SS' },
+                  ].map((box, idx) => (
+                    <React.Fragment key={box.unit}>
+                      <div className="min-w-[44px] rounded-lg border border-purple-400/35 rixos-tile px-2 py-1 text-center">
+                        <div className="font-mono text-base font-extrabold text-white">{box.val}</div>
+                        <div className="text-[9px] text-slate-400">{box.unit}</div>
+                      </div>
+                      {idx < 2 && <span className="font-bold text-purple-300">:</span>}
+                    </React.Fragment>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={spinning}
+                  onClick={handleSpinNow}
+                  className="mt-3 w-full rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-blue-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-purple-500/30 hover:brightness-110 disabled:opacity-50"
+                >
+                  {spinning ? 'Spinning…' : 'Spin Now'}
+                </button>
+                <p className="mt-1.5 text-[10px] text-slate-400">
+                  0.40% – 0.70% Daily Spin | Auto ROI: 0.50%
+                </p>
+              </div>
+            </div>
+
+            {spinResult && (
+              <div className="mt-3 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                Spin Rate: <strong>{formatRoiDisplay(spinResult.spinCycle.roiPct)}%</strong> · Credited:{' '}
+                <strong>${formatUsdtTrimmed(spinResult.capResult.creditedUsdt)} USDT</strong>
+              </div>
+            )}
+            {spinError && (
+              <div className="mt-3 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                {spinError}
+              </div>
+            )}
+          </section>
+
+          {/* 3X Income Capping Journey */}
+          <section className="rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '280ms' }}>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
+                  EARNING CYCLE
+                </div>
+                <h2 className="text-sm font-bold text-white sm:text-base">
+                  {overview?.capSummary.capMultiplier ?? 3}X Income Capping Progress
+                </h2>
+              </div>
+              <span className="text-sm font-black text-fuchsia-300">
+                {capProgressPct.toFixed(1)}%
+              </span>
+            </div>
+
+            <div className="mt-3 flex items-baseline justify-between text-xs text-slate-300">
+              <span>Consumed: <strong className="text-white">${formatUsdtDisplay(capConsumedUsdt)}</strong></span>
+              <span>Max Cap: <strong className="text-white">${formatUsdtDisplay(capTotalUsdt)}</strong></span>
+            </div>
+
+            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-purple-950/70">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-sky-400 transition-all duration-500"
+                style={{ width: `${capProgressPct}%` }}
+              />
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
+              <div className="rounded-xl border border-purple-400/20 rixos-tile p-3">
+                <div className="text-[10px] text-slate-400">Total Investment</div>
+                <div className="mt-0.5 text-sm font-extrabold text-white">
+                  ${formatUsdtDisplay(overview?.capSummary.combinedInvestmentUsdt ?? '0')}
+                </div>
+              </div>
+              <div className="rounded-xl border border-purple-400/20 rixos-tile p-3">
+                <div className="text-[10px] text-slate-400">Remaining Cap</div>
+                <div className="mt-0.5 text-sm font-extrabold text-emerald-300">
+                  ${formatUsdtDisplay(overview?.capSummary.remainingCapUsdt ?? '0')}
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* 5. Dedicated Plan Sections (Generation, Differential, Excellence & Team Reward, Champion Pool) */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <section className="rixos-glass rounded-2xl p-4 rixos-enter" style={{ animationDelay: '350ms' }}>
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-violet-300">GENERATION PLAN</div>
+                <h2 className="text-sm font-bold text-white sm:text-base">Generation Level Income (L1–L21)</h2>
+              </div>
+              <Link href="/dashboard/team" className="text-xs font-semibold text-violet-300 hover:underline">
+                View Tree &rarr;
+              </Link>
+            </div>
+            <div className="mt-2.5 flex items-center justify-between text-xs">
+              <span className="text-slate-300">Unlocked: <strong className="text-white">{overview?.user.unlockedGenerationLevels ?? 0} / 21</strong></span>
+              <span className="font-bold text-violet-300">${formatUsdtDisplay(lifetimeTotals.generationLevel)}</span>
+            </div>
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-purple-950/70">
+              <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-sky-400" style={{ width: `${unlockedGenPct}%` }} />
+            </div>
+          </section>
+
+          <section className="rixos-glass rounded-2xl p-4 rixos-enter" style={{ animationDelay: '420ms' }}>
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">DIFFERENTIAL &amp; SAME RANK</div>
+                <h2 className="text-sm font-bold text-white sm:text-base">Differential &amp; Same Rank Extra (20%)</h2>
+              </div>
+              <Link href="/differential" className="text-xs font-semibold text-fuchsia-300 hover:underline">
+                Details &rarr;
+              </Link>
+            </div>
+            <div className="mt-2.5 grid grid-cols-3 gap-2 text-xs">
+              <div className="rounded-xl rixos-tile p-2.5">
+                <div className="text-[10px] text-slate-400">Rank</div>
+                <div className="mt-0.5 truncate font-bold text-white">{overview?.user.rankName ?? `Rank ${overview?.user.differentialRankId ?? 0}`}</div>
+              </div>
+              <div className="rounded-xl rixos-tile p-2.5">
+                <div className="text-[10px] text-slate-400">Differential</div>
+                <div className="mt-0.5 font-bold text-fuchsia-300">${formatUsdtDisplay(lifetimeTotals.differentialIncome)}</div>
+              </div>
+              <div className="rounded-xl rixos-tile p-2.5">
+                <div className="text-[10px] text-slate-400">Same Rank 20%</div>
+                <div className="mt-0.5 font-bold text-amber-300">${formatUsdtDisplay(lifetimeTotals.sameRankExtra)}</div>
+              </div>
+            </div>
+          </section>
+
+          <section className="rixos-glass rounded-2xl p-4 rixos-enter" style={{ animationDelay: '490ms' }}>
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">AWARDS &amp; BV</div>
+                <h2 className="text-sm font-bold text-white sm:text-base">Excellence Award &amp; Team Business Reward</h2>
+              </div>
+              <Link href="/dashboard/team-rewards" className="text-xs font-semibold text-emerald-300 hover:underline">
+                Open &rarr;
+              </Link>
+            </div>
+            <div className="mt-2.5 grid grid-cols-3 gap-2 text-xs">
+              <div className="rounded-xl rixos-tile p-2.5">
+                <div className="text-[10px] text-slate-400">Excellence</div>
+                <div className="mt-0.5 font-bold text-amber-300">${formatUsdtDisplay(lifetimeTotals.excellenceAward)}</div>
+              </div>
+              <div className="rounded-xl rixos-tile p-2.5">
+                <div className="text-[10px] text-slate-400">Team Reward</div>
+                <div className="mt-0.5 font-bold text-emerald-300">${formatUsdtDisplay(lifetimeTotals.teamBusinessReward)}</div>
+              </div>
+              <div className="rounded-xl rixos-tile p-2.5">
+                <div className="text-[10px] text-slate-400">Fresh BV</div>
+                <div className="mt-0.5 font-bold text-sky-300">{formatUsdtDisplay(teamBv?.totalFreshBv)}</div>
+              </div>
+            </div>
+          </section>
+
+          <section className="rixos-glass rounded-2xl p-4 rixos-enter" style={{ animationDelay: '560ms' }}>
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-yellow-300">100-DAY POOL</div>
+                <h2 className="text-sm font-bold text-white sm:text-base">Champion Pool &amp; Game Zone</h2>
+              </div>
+              <Link href="/champion-pool" className="text-xs font-semibold text-yellow-300 hover:underline">
+                Pool Status &rarr;
+              </Link>
+            </div>
+            <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-xl rixos-tile p-2.5">
+                <div className="text-[10px] text-slate-400">Champion Pool Payout</div>
+                <div className="mt-0.5 font-bold text-yellow-300">${formatUsdtDisplay(lifetimeTotals.championPoolPayout)}</div>
+              </div>
+              <div className="rounded-xl rixos-tile p-2.5">
+                <div className="text-[10px] text-slate-400">Game Zone</div>
+                <div className="mt-0.5 truncate font-bold text-purple-200">{casinoStatus?.integrationStatus ?? 'READY'}</div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* 6. My Wallets (USDT) */}
+        <section className="rixos-glass rounded-2xl p-4 rixos-enter" style={{ animationDelay: '560ms' }}>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-bold text-white sm:text-base">My Wallets (USDT)</h2>
             <Link
               href="/dashboard/wallets"
               className="rounded-lg border border-fuchsia-400/40 bg-purple-900/40 px-2.5 py-1 text-[11px] font-semibold text-fuchsia-200 hover:bg-purple-800/50"
             >
-              Transfer &harr;
+              Deposit / Withdraw &harr;
             </Link>
           </div>
-
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {walletCards.map((card) => (
-              <div
-                key={card.label}
-                className={`rounded-xl border bg-gradient-to-r p-3 ${card.tone}`}
-              >
+              <div key={card.label} className={`rixos-tile rounded-xl border bg-gradient-to-r p-3 backdrop-blur-md ${card.tone}`}>
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <div className="text-xs font-semibold text-slate-200">{card.label}</div>
                     <div className="text-[10px] text-slate-300/80">{card.sub}</div>
                   </div>
-                  <div className="text-right">
-                    <div className="text-base font-extrabold text-white">
-                      ${formatUsdtDisplay(card.amount)}
-                    </div>
-                  </div>
+                  <div className="text-base font-extrabold text-white"><AnimatedMoney value={card.amount} suffix="" /></div>
                 </div>
               </div>
             ))}
           </div>
         </section>
 
-        {/* 5. Four-Stat Quick Strip */}
-        <section className="rixos-glass grid grid-cols-2 gap-2.5 rounded-2xl p-3 sm:grid-cols-4">
-          <div className="rounded-xl bg-[#120d24]/80 px-3 py-2">
-            <div className="text-[10px] text-slate-400">Active Directs</div>
-            <div className="mt-0.5 text-base font-extrabold text-white">
-              {overview?.user.activeDirectCount ?? 0}
-            </div>
+        {/* 7. Wealth Orbit-Style Referral Link Card (Copy + WhatsApp + Telegram) */}
+        <section className="rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '560ms' }}>
+          <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
+            MY REFERRAL LINK
           </div>
-          <div className="rounded-xl bg-[#120d24]/80 px-3 py-2">
-            <div className="text-[10px] text-slate-400">My Levels</div>
-            <div className="mt-0.5 text-base font-extrabold text-white">
-              {overview && overview.user.unlockedGenerationLevels > 0
-                ? `L1 – L${overview.user.unlockedGenerationLevels}`
-                : '0 Unlocked'}
-            </div>
-          </div>
-          <div className="rounded-xl bg-[#120d24]/80 px-3 py-2">
-            <div className="text-[10px] text-slate-400">Team BV</div>
-            <div className="mt-0.5 text-base font-extrabold text-sky-300">
-              {formatUsdtDisplay(teamBv?.totalFreshBv)} BV
-            </div>
-          </div>
-          <div className="rounded-xl bg-[#120d24]/80 px-3 py-2">
-            <div className="text-[10px] text-slate-400">Total Earned</div>
-            <div className="mt-0.5 text-base font-extrabold text-fuchsia-300">
-              ${formatUsdtDisplay(lifetimeTotals.totalEarned)}
-            </div>
-          </div>
-        </section>
-
-        {/* 6. Income Reports (8 Streams Grid) */}
-        <section className="rixos-glass rounded-2xl p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-white sm:text-base">Income Reports</h2>
-            <Link
-              href="/dashboard/income"
-              className="text-xs font-semibold text-fuchsia-300 hover:text-fuchsia-200"
-            >
-              View All &rarr;
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {incomeCards.map((card) => (
-              <Link
-                key={card.type}
-                href={`/dashboard/income?type=${card.type}`}
-                className={`flex flex-col justify-between rounded-xl border p-3 transition hover:brightness-110 ${card.tone}`}
+          <h2 className="mt-0.5 text-base font-extrabold text-white">Invite &amp; grow your RIXOS network</h2>
+          <p className="mt-1 text-xs text-slate-400">
+            Members who register through this link join your sponsor network and unlock deeper generation levels.
+          </p>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <input
+              readOnly
+              value={referralLink}
+              aria-label="Referral link"
+              className="flex-1 rounded-xl border border-purple-400/30 bg-[#0e091e] px-3 py-2 font-mono text-xs text-purple-200"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className="rounded-xl border border-fuchsia-400/50 bg-fuchsia-500/20 px-4 py-2 text-xs font-bold text-fuchsia-200 hover:bg-fuchsia-500/30"
               >
-                <div className="text-[11px] font-semibold leading-tight text-slate-200">
-                  {card.num} {card.title}
-                </div>
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="text-xs font-extrabold text-white">
-                    ${formatUsdtDisplay(card.amount)}
-                  </span>
-                  <span className="text-xs text-purple-300">&rsaquo;</span>
-                </div>
-              </Link>
-            ))}
+                {copiedLink ? 'Copied' : 'Copy'}
+              </button>
+              <a
+                href={`https://wa.me/?text=${shareText}`}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25"
+              >
+                WhatsApp
+              </a>
+              <a
+                href={`https://t.me/share/url?url=${encodeURIComponent(referralLink)}&text=${encodeURIComponent('Join me on RIXOS GLOBAL')}`}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-2 text-xs font-bold text-sky-200 hover:bg-sky-500/25"
+              >
+                Telegram
+              </a>
+            </div>
           </div>
         </section>
+
+        {/* 8. Portfolio Activity & Recent ROI History */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <section className="rixos-glass rounded-2xl p-4 rixos-enter" style={{ animationDelay: '560ms' }}>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-bold text-white sm:text-base">Active Packages</h2>
+              <Link href="/dashboard/packages" className="text-xs font-semibold text-fuchsia-300 hover:underline">
+                View all &rarr;
+              </Link>
+            </div>
+            {activePackages.length === 0 ? (
+              <p className="text-xs text-slate-400">No active packages yet.</p>
+            ) : (
+              <ul className="space-y-2">
+                {activePackages.map((pkg) => (
+                  <li key={pkg.id} className="flex items-center justify-between rounded-xl border border-fuchsia-400/25 rixos-tile px-3 py-2.5 text-xs">
+                    <div>
+                      <div className="font-extrabold text-white">
+                        ${formatUsdtDisplay(pkg.amountUsdt ?? pkg.plan?.amountUsdt ?? '0')} USDT
+                      </div>
+                      <div className="text-[10px] text-slate-400">{pkg.plan?.name ?? 'Daily Spin ROI'}</div>
+                    </div>
+                    <span className="rounded-lg border border-emerald-400/40 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                      {pkg.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="rixos-glass rounded-2xl p-4 rixos-enter" style={{ animationDelay: '560ms' }}>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-bold text-white sm:text-base">Recent ROI History</h2>
+              <Link href="/dashboard/income?type=PERSONAL_ROI" className="text-xs font-semibold text-fuchsia-300 hover:underline">
+                Details &rarr;
+              </Link>
+            </div>
+            {spinHistory.length === 0 ? (
+              <p className="text-xs text-slate-400">No spins yet today.</p>
+            ) : (
+              <ul className="divide-y divide-purple-400/15">
+                {spinHistory.slice(0, 5).map((spin) => (
+                  <li key={spin.id} className="flex items-center justify-between gap-3 py-2 text-xs">
+                    <span className="text-slate-300">
+                      {spin.roiDate} <span className="text-slate-500">· {spin.roiSource}</span>
+                    </span>
+                    <span className="text-right">
+                      <strong className="text-white">{formatRoiDisplay(spin.roiPct)}%</strong>{' '}
+                      <span className="text-fuchsia-300">${formatUsdtDisplay(spin.roiAmount)} USDT</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        {/* 9. Casino Banner (Member Space Only) */}
+        <Link
+          href="/dashboard/game-zone"
+          aria-label="Open Game Zone"
+          className="block w-full overflow-hidden rounded-2xl border border-fuchsia-400/40 shadow-lg shadow-purple-900/40"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={overview?.promoBannerImageUrl?.trim() || '/portal/assets/casino/rixos-casino-banner.png'}
+            alt="RIXOS Casino — Play Casino, Win Big, Anytime. Enter Game."
+            className="block h-auto w-full object-contain"
+          />
+        </Link>
+
+        {overview?.announcementBanner && (
+          <div className="rounded-2xl border border-fuchsia-400/35 bg-fuchsia-500/10 px-4 py-2.5 text-xs font-medium text-fuchsia-100">
+            <span className="mr-2 rounded bg-fuchsia-500/30 px-1.5 py-0.5 text-[10px] font-bold uppercase text-fuchsia-200">
+              Notice
+            </span>
+            {overview.announcementBanner}
+          </div>
+        )}
       </div>
+
+      {spinPopupOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Daily ROI Spin"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#060312]/80 px-4 py-6 backdrop-blur-md"
+        >
+          {spinResult && (
+            <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+              {[
+                { left: '8%', delay: '0s', duration: '2.6s', color: '#e879f9', drift: '24px' },
+                { left: '18%', delay: '0.15s', duration: '2.9s', color: '#fbbf24', drift: '-18px' },
+                { left: '28%', delay: '0.05s', duration: '2.4s', color: '#38bdf8', drift: '30px' },
+                { left: '40%', delay: '0.2s', duration: '3.1s', color: '#34d399', drift: '-22px' },
+                { left: '52%', delay: '0.1s', duration: '2.5s', color: '#c084fc', drift: '16px' },
+                { left: '64%', delay: '0.25s', duration: '2.8s', color: '#fbbf24', drift: '-26px' },
+                { left: '76%', delay: '0.08s', duration: '2.7s', color: '#f472b6', drift: '20px' },
+                { left: '88%', delay: '0.18s', duration: '3.0s', color: '#60a5fa', drift: '-16px' },
+              ].map((piece, idx) => (
+                <span
+                  key={idx}
+                  className="rixos-confetti fixed top-0 h-3 w-2 rounded-sm"
+                  style={
+                    {
+                      left: piece.left,
+                      backgroundColor: piece.color,
+                      animationDelay: piece.delay,
+                      animationDuration: piece.duration,
+                      '--confetti-drift': piece.drift,
+                    } as React.CSSProperties
+                  }
+                />
+              ))}
+            </div>
+          )}
+
+          <div className="rixos-popup-in relative max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-3xl border border-fuchsia-400/50 bg-gradient-to-b from-[#1d1136] via-[#130c28] to-[#0b071a] p-5 text-center shadow-2xl shadow-fuchsia-500/30 sm:p-6">
+            <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-fuchsia-300">
+              RIXOS Daily ROI
+            </div>
+            <h3 className="mt-1 text-lg font-black text-white">
+              {spinResult ? 'Congratulations!' : 'Spinning…'}
+            </h3>
+            <p className="mt-0.5 text-[11px] text-purple-200/80">
+              {spinResult
+                ? 'The wheel stopped at the ROI confirmed by the server.'
+                : 'Your ROI is being confirmed by the server…'}
+            </p>
+
+            <div className="mx-auto mt-3 w-full max-w-[280px]" aria-hidden="true">
+              <SpinWheelSvg
+                rotation={wheelRotation}
+                highlightedIndex={spinResult ? highlightedIndex : null}
+                spinning={spinning}
+                className="block h-auto w-full"
+              />
+            </div>
+
+            {spinResult ? (
+              <div className="rixos-celebrate-pop mt-3">
+                <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-amber-300">
+                  You Won
+                </div>
+                <div className="mt-0.5 text-2xl font-black text-white">
+                  {formatRoiDisplay(spinResult.spinCycle.roiPct)}%
+                </div>
+                <p className="mt-1 text-xs text-emerald-200">
+                  ROI Credited:{' '}
+                  <strong>${formatUsdtTrimmed(spinResult.capResult.creditedUsdt)} USDT</strong>
+                </p>
+                {Number(spinResult.capResult.overflowUsdt) > 0 && (
+                  <p className="mt-1 text-[11px] text-amber-300">
+                    Cap Overflow: ${formatUsdtTrimmed(spinResult.capResult.overflowUsdt)} USDT
+                    {spinResult.capResult.cappedOut ? ' (Cap Reached)' : ''}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={handleCloseSpinPopup}
+                  className="mt-4 w-full rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-purple-500/30 transition hover:brightness-110"
+                >
+                  Continue
+                </button>
+              </div>
+            ) : spinError ? (
+              <div className="mt-3">
+                <p className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                  {spinError}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleCloseSpinPopup}
+                  className="mt-3 w-full rounded-xl border border-purple-400/40 rixos-tile px-4 py-2.5 text-xs font-bold text-white transition hover:bg-purple-800/40"
+                >
+                  Close
+                </button>
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-purple-200/80">Spinning…</p>
+            )}
+          </div>
+        </div>
+      )}
     </PortalShell>
   );
 }

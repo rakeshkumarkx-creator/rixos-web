@@ -67,6 +67,11 @@ export default function MemberRankRewardsPage() {
   const [pairs, setPairs] = useState<ExcellencePair[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [pwMsg, setPwMsg] = useState<string | null>(null);
+  const [pwErr, setPwErr] = useState<string | null>(null);
+  const [pwSaving, setPwSaving] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -250,6 +255,62 @@ export default function MemberRankRewardsPage() {
           ) : (
             <p className="mt-2 text-xs text-slate-400">Cap data unavailable.</p>
           )}
+        </section>
+
+        <section className="rixos-glass rounded-2xl p-4">
+          <h2 className="text-sm font-bold text-white">Security · Change Password</h2>
+          <p className="mt-0.5 text-[11px] text-slate-400">
+            Update your account password (minimum 8 characters).
+          </p>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setPwSaving(true);
+              setPwMsg(null);
+              setPwErr(null);
+              try {
+                await apiFetch('/auth/change-password', {
+                  method: 'POST',
+                  body: JSON.stringify({ currentPassword, newPassword }),
+                });
+                setPwMsg('Password updated successfully.');
+                setCurrentPassword('');
+                setNewPassword('');
+              } catch (err) {
+                setPwErr(err instanceof Error ? err.message : 'Unable to change password.');
+              } finally {
+                setPwSaving(false);
+              }
+            }}
+            className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3"
+          >
+            <input
+              type="password"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="Current password"
+              className="rounded-xl border border-purple-400/30 bg-[#120d26] px-3 py-2 text-xs text-white placeholder:text-slate-500"
+            />
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="New password (8+ chars)"
+              className="rounded-xl border border-purple-400/30 bg-[#120d26] px-3 py-2 text-xs text-white placeholder:text-slate-500"
+            />
+            <button
+              type="submit"
+              disabled={pwSaving}
+              className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
+            >
+              {pwSaving ? 'Updating…' : 'Update Password'}
+            </button>
+          </form>
+          {pwMsg && <p className="mt-2 text-xs text-emerald-300">{pwMsg}</p>}
+          {pwErr && <p className="mt-2 text-xs text-rose-300">{pwErr}</p>}
         </section>
       </div>
     </PortalShell>

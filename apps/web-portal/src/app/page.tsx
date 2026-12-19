@@ -6,6 +6,29 @@ import { useRouter } from 'next/navigation';
 import { isRealMoneyOperationsEnabled } from '@rixos/shared-config';
 import { apiFetch, AuthUser, getAccessToken, isAdminRole } from '@/lib/api';
 
+const FEATURES = [
+  {
+    title: 'Daily ROI Spin',
+    sub: '0.40% – 0.70% every day',
+    path: 'M12 3a9 9 0 1 1-9 9h3a6 6 0 1 0 6-6v3l-4-4 4-4v2z',
+  },
+  {
+    title: '8 Income Streams',
+    sub: 'Referral · Level · Rank',
+    path: 'M4 20V10m6 10V4m6 16v-7m4 7H2',
+  },
+  {
+    title: 'Champion Pool',
+    sub: '100-day leadership race',
+    path: 'M7 4h10v5a5 5 0 0 1-10 0V4zm0 1H4c0 4 2 6 5 6m8-6h3c0 4-2 6-5 6M12 14v4m-4 3h8',
+  },
+  {
+    title: 'Secure Wallets',
+    sub: 'USDT · BEP-20 protected',
+    path: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6l7-3zm-2 8l2 2 4-4',
+  },
+];
+
 export default function PortalHomePage() {
   const router = useRouter();
   const realMoneyEnabled = isRealMoneyOperationsEnabled();
@@ -28,40 +51,72 @@ export default function PortalHomePage() {
   }, [router]);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-5 py-10">
-      <div className="rixos-glass rounded-3xl p-7 text-center">
-        <img
-          src="/portal/assets/rixos-logo.jpg"
-          alt="RIXOS GLOBAL"
-          className="mx-auto h-16 w-16 rounded-2xl border border-purple-400/40 object-cover shadow-lg shadow-purple-500/30"
-        />
-        <h1 className="mt-4 text-2xl font-extrabold tracking-wide text-white">RIXOS GLOBAL</h1>
-        <p className="mt-1 text-xs text-purple-300/80">
-          Unified Member &amp; Admin Digital Ecosystem Portal
-        </p>
+    <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col justify-center px-4 py-10">
+      <div className="rixos-glass rixos-enter overflow-hidden rounded-3xl">
+        <div className="p-6 pb-0 text-center sm:p-8 sm:pb-0">
+          <img
+            src="/portal/assets/rixos-logo-official.png"
+            alt="RIXOS GLOBAL"
+            className="mx-auto h-auto w-52 rounded-2xl border border-fuchsia-400/40 object-contain shadow-[0_0_28px_rgba(168,85,247,0.45)]"
+          />
+          <h1 className="mt-4 text-3xl font-black tracking-wide text-white">
+            RIXOS <span className="bg-gradient-to-r from-fuchsia-400 to-sky-400 bg-clip-text text-transparent">GLOBAL</span>
+          </h1>
+          <p className="mt-1.5 text-sm text-purple-200/90">
+            Unified Member &amp; Admin Digital Ecosystem — daily ROI spins, 8 income streams, team growth and leadership rewards.
+          </p>
 
-        <div className="mt-5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-          Safety Gate: <code>REAL_MONEY_OPERATIONS_ENABLED={String(realMoneyEnabled)}</code>
+          <div className="mt-5 grid grid-cols-2 gap-2.5 text-left">
+            {FEATURES.map((f) => (
+              <div key={f.title} className="rixos-tile flex items-center gap-2.5 rounded-2xl px-3 py-2.5">
+                <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0 text-fuchsia-300" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d={f.path} />
+                </svg>
+                <span className="min-w-0">
+                  <span className="block text-xs font-bold leading-tight text-white">{f.title}</span>
+                  <span className="block text-[10px] leading-tight text-slate-400">{f.sub}</span>
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
 
-        {checking ? (
-          <p className="mt-6 text-sm text-slate-300">Checking active session…</p>
-        ) : (
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-            <Link
-              href="/login"
-              className="flex-1 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-blue-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-purple-500/30 transition hover:brightness-110"
-            >
-              Sign In
-            </Link>
-            <Link
-              href="/register"
-              className="flex-1 rounded-xl border border-purple-400/40 bg-purple-950/40 px-4 py-3 text-sm font-semibold text-purple-100 transition hover:bg-purple-900/50"
-            >
-              Register
-            </Link>
+        <div className="mt-5 px-6 sm:px-8">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/portal/assets/casino/rixos-casino-banner.png"
+            alt="RIXOS Casino — Play Casino, Win Big, Anytime"
+            className="block h-auto w-full rounded-2xl border border-fuchsia-400/40 object-contain"
+          />
+        </div>
+
+        <div className="p-6 sm:p-8">
+          <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-center text-[11px] text-amber-200">
+            Safety Gate: <code>REAL_MONEY_OPERATIONS_ENABLED={String(realMoneyEnabled)}</code>
           </div>
-        )}
+
+          {checking ? (
+            <p className="mt-6 text-center text-sm text-slate-300">Checking active session…</p>
+          ) : (
+            <div className="mt-6 flex flex-col gap-3">
+              <Link
+                href="/login"
+                className="w-full rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-blue-600 px-4 py-3.5 text-center text-sm font-bold text-white shadow-lg shadow-purple-500/30 transition hover:brightness-110 active:scale-[0.99]"
+              >
+                Sign In to Member Portal
+              </Link>
+              <Link
+                href="/register"
+                className="w-full rounded-2xl border border-purple-400/40 bg-purple-950/40 px-4 py-3.5 text-center text-sm font-semibold text-purple-100 transition hover:bg-purple-900/50 active:scale-[0.99]"
+              >
+                Create Member Account
+              </Link>
+              <p className="text-center text-[11px] text-slate-500">
+                New members need a sponsor referral code from their invite link.
+              </p>
+            </div>
+          )}
+        </div>
       </div>
     </main>
   );

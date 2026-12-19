@@ -58,6 +58,7 @@ export class DepositsService {
     logIndex?: number | null;
     actorId?: string;
   }) {
+    assertRealMoneyEnabled();
     const userId = input.userId?.trim();
     const rawTxHash = input.txHash?.trim();
     if (!userId || !rawTxHash || !TX_HASH_REGEX.test(rawTxHash)) {
@@ -315,6 +316,7 @@ export class DepositsService {
   }
 
   async rejectDeposit(depositId: string, params: { actorId: string; reason: string }) {
+    assertRealMoneyEnabled();
     const actorId = params.actorId?.trim();
     const reason = params.reason?.trim();
     if (!depositId?.trim() || !actorId || !reason) {

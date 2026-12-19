@@ -191,7 +191,9 @@ describe('Phase 1 Backend Read/List APIs & Authorization', () => {
       depositRequest: { count: async () => 1 },
       withdrawalRequest: { count: async () => 2 },
     };
-    const adminCtrl = new AdminController(new AdminService(adminPrisma as never));
+    const adminCtrl = new AdminController(
+      new AdminService(adminPrisma as never, {} as never, {} as never),
+    );
     const overview = await adminCtrl.getOverview();
     assert.equal(overview.stats.totalUsers, 5);
     assert.equal(overview.stats.pendingWithdrawalsCount, 2);

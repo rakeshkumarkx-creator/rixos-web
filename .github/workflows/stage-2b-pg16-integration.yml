@@ -7,6 +7,7 @@ on:
       - phase-2a-setup
     paths:
       - "apps/api/**"
+      - "apps/web-portal/**"
       - "packages/**"
       - ".github/workflows/stage-2b-pg16-integration.yml"
   pull_request:
@@ -14,6 +15,7 @@ on:
       - phase-2a-setup
     paths:
       - "apps/api/**"
+      - "apps/web-portal/**"
       - "packages/**"
       - ".github/workflows/stage-2b-pg16-integration.yml"
 
@@ -91,3 +93,8 @@ jobs:
 
       - name: Run real PostgreSQL 16 Stage 2B integration tests
         run: pnpm --filter @rixos/api test:pg
+
+      - name: Typecheck & build @rixos/web-portal
+        run: |
+          pnpm --filter @rixos/web-portal typecheck
+          pnpm --filter @rixos/web-portal build
