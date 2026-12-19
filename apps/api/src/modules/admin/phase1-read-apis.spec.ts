@@ -203,10 +203,19 @@ describe('Phase 1 Backend Read/List APIs & Authorization', () => {
     const casinoCtrl = new CasinoIntegrationController(
       new CasinoIntegrationService(casinoPrisma as never),
     );
-    const casinoRes = await casinoCtrl.getStatus({
-      user: { userId: 'u-1', username: 'alice', role: 'MEMBER' },
-    });
-    assert.equal(casinoRes.realMoneyEnabled, false);
-    assert.equal(casinoRes.integrationStatus, 'PENDING_PROVIDER_CONFIG');
+    // Deterministic safety-gate assertion regardless of job-level env
+    // (CI sandbox sets REAL_MONEY_OPERATIONS_ENABLED=true for PG suites).
+    const prevRealMoney = process.env.REAL_MONEY_OPERATIONS_ENABLED;
+    process.env.REAL_MONEY_OPERATIONS_ENABLED = 'false';
+    try {
+      const casinoRes = await casinoCtrl.getStatus({
+        user: { userId: 'u-1', username: 'alice', role: 'MEMBER' },
+      });
+      assert.equal(casinoRes.realMoneyEnabled, false);
+      assert.equal(casinoRes.integrationStatus, 'PENDING_PROVIDER_CONFIG');
+    } finally {
+      if (prevRealMoney === undefined) delete process.env.REAL_MONEY_OPERATIONS_ENABLED;
+      else process.env.REAL_MONEY_OPERATIONS_ENABLED = prevRealMoney;
+    }
   });
 });
