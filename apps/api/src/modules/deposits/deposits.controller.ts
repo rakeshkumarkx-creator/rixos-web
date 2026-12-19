@@ -12,7 +12,7 @@ export class DepositsController {
   constructor(private readonly depositsService: DepositsService) {}
 
   @Get('config')
-  @Roles(Role.MEMBER, Role.SUB_ADMIN, Role.SUPER_ADMIN)
+  @Roles(Role.MEMBER, Role.SUPER_ADMIN)
   async getConfig() {
     return this.depositsService.getPublicDepositConfig();
   }
@@ -52,7 +52,7 @@ export class DepositsController {
 
 @Controller('admin/deposits')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.SUPER_ADMIN, Role.SUB_ADMIN)
+@Roles(Role.SUPER_ADMIN)
 export class AdminDepositsController {
   constructor(private readonly depositsService: DepositsService) {}
 

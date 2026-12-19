@@ -27,13 +27,13 @@ export class DailySpinController {
   }
 
   @Get('history')
-  @Roles('MEMBER', 'SUB_ADMIN', 'SUPER_ADMIN')
+  @Roles('MEMBER', 'SUPER_ADMIN')
   getHistory(@Req() req: { user: AuthenticatedUser }) {
     return this.dailySpinService.getMySpinHistory(req.user.userId);
   }
 
   @Post('admin/run-auto-roi')
-  @Roles('SUPER_ADMIN', 'SUB_ADMIN')
+  @Roles('SUPER_ADMIN')
   runAutoRoi(
     @Req() req: { user: AuthenticatedUser },
     @Body() body: { roiDate?: string },

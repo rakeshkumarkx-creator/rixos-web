@@ -12,7 +12,7 @@ export class WalletsController {
   constructor(private readonly walletsService: WalletsService) {}
 
   @Get('me')
-  @Roles(Role.MEMBER, Role.SUB_ADMIN, Role.SUPER_ADMIN)
+  @Roles(Role.MEMBER, Role.SUPER_ADMIN)
   getMyWalletSummary(@Req() req: { user: AuthenticatedUser }) {
     return this.walletsService.getWalletSummary(req.user.userId);
   }

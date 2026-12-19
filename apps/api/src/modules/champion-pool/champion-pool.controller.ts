@@ -12,7 +12,7 @@ export class ChampionPoolController {
   constructor(private readonly championPoolService: ChampionPoolService) {}
 
   @Get('status')
-  @Roles(Role.MEMBER, Role.SUB_ADMIN, Role.SUPER_ADMIN)
+  @Roles(Role.MEMBER, Role.SUPER_ADMIN)
   async getStatus() {
     return this.championPoolService.getPoolStatus();
   }
@@ -20,7 +20,7 @@ export class ChampionPoolController {
 
 @Controller('admin/champion-pool')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.SUPER_ADMIN, Role.SUB_ADMIN)
+@Roles(Role.SUPER_ADMIN)
 export class AdminChampionPoolController {
   constructor(private readonly championPoolService: ChampionPoolService) {}
 

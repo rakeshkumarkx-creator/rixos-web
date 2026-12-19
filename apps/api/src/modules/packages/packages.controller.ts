@@ -18,13 +18,13 @@ export class PackagesController {
   constructor(private readonly packagesService: PackagesService) {}
 
   @Get('plans')
-  @Roles('MEMBER', 'SUB_ADMIN', 'SUPER_ADMIN')
+  @Roles('MEMBER', 'SUPER_ADMIN')
   listPlans() {
     return this.packagesService.listActivePlans();
   }
 
   @Get('me')
-  @Roles('MEMBER', 'SUB_ADMIN', 'SUPER_ADMIN')
+  @Roles('MEMBER', 'SUPER_ADMIN')
   getMyPackages(@Req() req: { user: AuthenticatedUser }) {
     return this.packagesService.getMemberPackagesSummary(req.user.userId);
   }

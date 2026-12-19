@@ -8,7 +8,7 @@ import { SystemSettingsService } from './system-settings.service';
 
 @Controller('admin/settings')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.SUPER_ADMIN, Role.SUB_ADMIN)
+@Roles(Role.SUPER_ADMIN)
 export class SystemSettingsController {
   constructor(private readonly settingsService: SystemSettingsService) {}
 

@@ -12,7 +12,7 @@ export class DifferentialDashboardController {
   constructor(private readonly dashboardService: DifferentialDashboardService) {}
 
   @Get('dashboard')
-  @Roles(Role.MEMBER, Role.SUB_ADMIN, Role.SUPER_ADMIN)
+  @Roles(Role.MEMBER, Role.SUPER_ADMIN)
   async getDashboard(@Req() req: { user: AuthenticatedUser }) {
     return this.dashboardService.getDashboard(req.user.userId);
   }

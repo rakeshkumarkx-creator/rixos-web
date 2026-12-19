@@ -35,7 +35,7 @@ export class WithdrawalsController {
 
 @Controller('admin/withdrawals')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.SUPER_ADMIN, Role.SUB_ADMIN)
+@Roles(Role.SUPER_ADMIN)
 export class AdminWithdrawalsController {
   constructor(private readonly withdrawalsService: WithdrawalsService) {}
 

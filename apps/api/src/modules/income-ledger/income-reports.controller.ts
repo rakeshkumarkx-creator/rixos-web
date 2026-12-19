@@ -12,7 +12,7 @@ export class IncomeReportsController {
   constructor(private readonly reportsService: IncomeReportsService) {}
 
   @Get('summary')
-  @Roles(Role.MEMBER, Role.SUB_ADMIN, Role.SUPER_ADMIN)
+  @Roles(Role.MEMBER, Role.SUPER_ADMIN)
   async getSummary(
     @Req() req: { user: AuthenticatedUser },
     @Query('period') period?: string,
@@ -24,7 +24,7 @@ export class IncomeReportsController {
   }
 
   @Get('transactions')
-  @Roles(Role.MEMBER, Role.SUB_ADMIN, Role.SUPER_ADMIN)
+  @Roles(Role.MEMBER, Role.SUPER_ADMIN)
   async getTransactions(
     @Req() req: { user: AuthenticatedUser },
     @Query('type') type?: string,
@@ -42,7 +42,7 @@ export class IncomeReportsController {
 
 @Controller('admin/income-reports')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.SUPER_ADMIN, Role.SUB_ADMIN)
+@Roles(Role.SUPER_ADMIN)
 export class AdminIncomeReportsController {
   constructor(private readonly reportsService: IncomeReportsService) {}
 

@@ -8,6 +8,7 @@ import {
 import { Prisma, Role, TxStatus } from '@prisma/client';
 import { RIXOS_SAFETY_DEFAULTS, isRealMoneyOperationsEnabled } from '@rixos/shared-config';
 import { PrismaService } from '../../prisma/prisma.service';
+import { assertRealMoneyEnabled } from '../../common/assert-real-money';
 import { parsePositiveUsdt4 } from '../double-entry/double-entry.types';
 import { SystemSettingsService } from '../system-settings/system-settings.service';
 import { WalletsService } from '../wallets/wallets.service';
@@ -127,6 +128,7 @@ export class DepositsService {
     depositId: string,
     params: { actorId: string; actorRole: Role },
   ) {
+    assertRealMoneyEnabled();
     const actorId = params.actorId?.trim();
     if (!depositId?.trim() || !actorId) {
       throw new BadRequestException('depositId and actorId are required.');
@@ -203,7 +205,7 @@ export class DepositsService {
     // - If wallet binding is missing on User: keep PENDING for manual Admin review (never auto-credit Member).
     // - If wallet binding is present and mismatches fromAddress: keep PENDING for manual Admin review.
     const isAdminActor =
-      params.actorRole === Role.SUPER_ADMIN || params.actorRole === Role.SUB_ADMIN;
+      params.actorRole === Role.SUPER_ADMIN;
     const registeredWallet = owner.bep20WalletAddress?.trim().toLowerCase() ?? null;
     const senderWallet = verified.transfer.fromAddress.toLowerCase();
 

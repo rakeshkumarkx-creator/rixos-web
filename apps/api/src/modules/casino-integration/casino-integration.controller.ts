@@ -12,7 +12,7 @@ export class CasinoIntegrationController {
   constructor(private readonly casinoService: CasinoIntegrationService) {}
 
   @Get('status')
-  @Roles(Role.MEMBER, Role.SUB_ADMIN, Role.SUPER_ADMIN)
+  @Roles(Role.MEMBER, Role.SUPER_ADMIN)
   getStatus(@Req() req: { user: AuthenticatedUser }) {
     return this.casinoService.getStatus(req.user.userId);
   }

@@ -173,7 +173,7 @@ describe('Phase 1 Backend Read/List APIs & Authorization', () => {
     assert.deepEqual(capturedWheres[1], { memberId: 'u-9', entryStatus: 'CREDITED' });
   });
 
-  it('6. AdminController enforces SUPER_ADMIN/SUB_ADMIN role and CasinoIntegrationController enforces safety gate', async () => {
+  it('6. AdminController enforces SUPER_ADMIN role and CasinoIntegrationController enforces safety gate', async () => {
     const guard = new RolesGuard(new Reflector());
     const memberCtx = {
       getHandler: () => AdminController.prototype.getOverview,

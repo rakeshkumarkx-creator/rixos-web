@@ -1,4 +1,4 @@
-export type RixosRole = 'MEMBER' | 'SUB_ADMIN' | 'SUPER_ADMIN';
+export type RixosRole = 'MEMBER' | 'SUPER_ADMIN';
 
 export type PackageStatus = 'ACTIVE' | 'CAPPED' | 'EXPIRED';
 

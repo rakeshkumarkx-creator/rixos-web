@@ -1,6 +1,6 @@
 'use client';
 
-export type UserRole = 'MEMBER' | 'SUB_ADMIN' | 'SUPER_ADMIN';
+export type UserRole = 'MEMBER' | 'SUPER_ADMIN';
 
 export interface AuthUser {
   userId: string;
@@ -68,7 +68,7 @@ export function clearAccessToken(): void {
 }
 
 export function isAdminRole(role?: string | null): boolean {
-  return role === 'SUPER_ADMIN' || role === 'SUB_ADMIN';
+  return role === 'SUPER_ADMIN';
 }
 
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {

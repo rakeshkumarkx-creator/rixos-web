@@ -12,7 +12,7 @@ export class MembersController {
   constructor(private readonly membersService: MembersService) {}
 
   @Get('overview')
-  @Roles(Role.MEMBER, Role.SUB_ADMIN, Role.SUPER_ADMIN)
+  @Roles(Role.MEMBER, Role.SUPER_ADMIN)
   getOverview(@Req() req: { user: AuthenticatedUser }) {
     return this.membersService.getMemberOverview(req.user.userId);
   }

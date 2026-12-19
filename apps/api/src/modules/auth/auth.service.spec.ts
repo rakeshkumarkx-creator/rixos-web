@@ -79,7 +79,7 @@ describe('AuthService, JwtAuthGuard & RolesGuard (Stage 2C-1 Security Tests)', (
 
   it('RolesGuard blocks Member on Admin-only endpoints and allows Admin', () => {
     const reflector = {
-      getAllAndOverride: () => [Role.SUPER_ADMIN, Role.SUB_ADMIN],
+      getAllAndOverride: () => [Role.SUPER_ADMIN],
     } as unknown as Reflector;
     const rolesGuard = new RolesGuard(reflector);
 
