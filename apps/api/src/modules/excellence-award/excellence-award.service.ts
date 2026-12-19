@@ -14,6 +14,33 @@ export class ExcellenceAwardService {
     private readonly cappingService: CappingService,
   ) {}
 
+  /** Read-only list of this sponsor's Excellence pair matches. */
+  async listMyPairs(sponsorId: string) {
+    const rows = await this.prisma.excellencePairMatch.findMany({
+      where: { sponsorId },
+      orderBy: { matchedAt: 'desc' },
+      take: 100,
+      include: {
+        packagePlan: { select: { id: true, name: true, amountUsdt: true } },
+        firstDirectPkg: {
+          select: { id: true, userId: true, user: { select: { username: true } } },
+        },
+        secondDirectPkg: {
+          select: { id: true, userId: true, user: { select: { username: true } } },
+        },
+      },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      packagePlanName: r.packagePlan.name,
+      packageAmountUsdt: r.packagePlan.amountUsdt.toString(),
+      firstDirect: { userId: r.firstDirectPkg.userId, username: r.firstDirectPkg.user.username },
+      secondDirect: { userId: r.secondDirectPkg.userId, username: r.secondDirectPkg.user.username },
+      rewardAmountUsdt: r.rewardAmount.toString(),
+      matchedAt: r.matchedAt,
+    }));
+  }
+
   /**
    * Rev 9 Section 4.3 FIFO Excellence Pair Matching (24h window, 1:1 direct pairs):
    * - Locks sponsor User row FOR UPDATE

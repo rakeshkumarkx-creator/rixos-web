@@ -30,17 +30,19 @@ const MEMBER_NAV_ITEMS: NavItem[] = [
   { href: '/dashboard/wallets', label: 'My Wallets & Finance', status: 'active' },
   { href: '/dashboard/packages', label: 'Packages & Upgrade', status: 'active' },
   { href: '/dashboard/income', label: '8 Income Reports', status: 'active' },
-  { href: '/dashboard/team', label: 'Team & Business BV', status: 'planned' },
-  { href: '/dashboard/game-zone', label: 'Game Zone', status: 'planned' },
-  { href: '/dashboard/profile', label: 'Profile & Cap', status: 'planned' },
+  { href: '/dashboard/team', label: 'My Team & Genealogy', status: 'active' },
+  { href: '/dashboard/team-rewards', label: 'Team Business Reward', status: 'active' },
+  { href: '/dashboard/game-zone', label: 'Game Zone', status: 'active' },
+  { href: '/dashboard/profile', label: 'Rank & Rewards', status: 'active' },
 ];
 
 const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: '/admin/champion-pool', label: 'Admin Champion Pool', status: 'active' },
-  { href: '/admin', label: 'Admin Overview', status: 'planned' },
-  { href: '/admin/finance', label: 'Deposits & Withdrawals', status: 'planned' },
-  { href: '/admin/income', label: 'Income Monitoring', status: 'planned' },
-  { href: '/admin/settings', label: 'System Settings', status: 'planned' },
+  { href: '/admin', label: 'Admin Overview', status: 'active' },
+  { href: '/admin/finance', label: 'Deposits & Withdrawals', status: 'active' },
+  { href: '/admin/income', label: 'Income Monitoring', status: 'active' },
+  { href: '/admin/settings', label: 'System Settings', status: 'active' },
+  { href: '/admin/audit-logs', label: 'Audit Logs', status: 'active' },
 ];
 
 export default function PortalShell({ children, requireAdmin = false }: PortalShellProps) {

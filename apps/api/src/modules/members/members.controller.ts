@@ -16,4 +16,10 @@ export class MembersController {
   getOverview(@Req() req: { user: AuthenticatedUser }) {
     return this.membersService.getMemberOverview(req.user.userId);
   }
+
+  @Get('team')
+  @Roles(Role.MEMBER, Role.SUPER_ADMIN)
+  getTeamTree(@Req() req: { user: AuthenticatedUser }) {
+    return this.membersService.getTeamTree(req.user.userId);
+  }
 }
