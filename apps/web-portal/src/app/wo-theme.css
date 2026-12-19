@@ -25,3 +25,85 @@
   z-index: 1;
   background: #171130;
 }
+
+/* Phase 3: casino banner lift + ROI panel strong styling */
+.wo-casino-banner {
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  box-shadow: 0 20px 48px rgba(88, 28, 135, 0.5), 0 0 40px rgba(217, 70, 239, 0.22);
+}
+.wo-casino-banner:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 26px 56px rgba(88, 28, 135, 0.6), 0 0 54px rgba(217, 70, 239, 0.38);
+}
+.wo-casino-banner img {
+  transition: transform 0.35s ease;
+}
+.wo-casino-banner:hover img {
+  transform: scale(1.015);
+}
+
+.wo-roi-panel {
+  border: 1px solid rgba(217, 70, 239, 0.45) !important;
+  box-shadow:
+    0 24px 54px rgba(88, 28, 135, 0.5),
+    0 0 44px rgba(217, 70, 239, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -16px 28px rgba(124, 58, 237, 0.12) !important;
+}
+
+.wo-roi-wheel-wrap::before {
+  content: '';
+  position: absolute;
+  inset: -14%;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(217, 70, 239, 0.38) 0%, rgba(124, 58, 237, 0.18) 45%, transparent 68%);
+  filter: blur(8px);
+  animation: woRoiGlowPulse 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+.wo-roi-wheel-wrap > * {
+  position: relative;
+  z-index: 1;
+}
+@keyframes woRoiGlowPulse {
+  0%, 100% { opacity: 0.65; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+.wo-roi-count-box {
+  min-width: 56px !important;
+  padding: 8px 6px !important;
+  border-color: rgba(232, 121, 249, 0.55) !important;
+  background: linear-gradient(160deg, rgba(124, 58, 237, 0.45), rgba(76, 29, 149, 0.65)) !important;
+  box-shadow: 0 8px 20px rgba(124, 58, 237, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.wo-roi-count-box > div:first-child {
+  font-size: 20px !important;
+  line-height: 1.1;
+}
+
+.wo-roi-spin-btn {
+  padding-top: 12px !important;
+  padding-bottom: 12px !important;
+  font-size: 13px !important;
+  letter-spacing: 0.04em;
+  box-shadow: 0 14px 32px rgba(192, 38, 211, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+  transition: transform 0.18s ease, filter 0.18s ease;
+}
+.wo-roi-spin-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.12);
+}
+.wo-roi-spin-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wo-roi-wheel-wrap::before,
+  .wo-casino-banner,
+  .wo-casino-banner img,
+  .wo-roi-spin-btn {
+    animation: none !important;
+    transition: none !important;
+  }
+}
