@@ -62,6 +62,7 @@ export default function AdminMembersPage() {
   }, [loadMembers]);
 
   const handleToggleStatus = async (m: AdminMemberRow) => {
+    if (!window.confirm(`${!m.isActive ? 'Activate' : 'Freeze'} account ${m.username} (${m.referralCode})?`)) return;
     setBusyId(m.id);
     setError(null);
     setFeedback(null);
@@ -83,6 +84,7 @@ export default function AdminMembersPage() {
   };
 
   const handleViewAs = async (m: AdminMemberRow) => {
+    if (!window.confirm(`Start read-only View-As session as ${m.username} (${m.referralCode})? Your actions will be audit-logged.`)) return;
     setBusyId(m.id);
     setError(null);
     try {
@@ -100,6 +102,7 @@ export default function AdminMembersPage() {
   const handleWalletAdjust = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!walletModalMember) return;
+    if (!window.confirm(`${adjDirection === 'CREDIT' ? 'Credit' : 'Debit'} $${adjAmount.trim()} USDT ${adjDirection === 'CREDIT' ? 'to' : 'from'} ${walletModalMember.username}? Reason: ${adjReason.trim() || '—'}`)) return;
     setBusyId(walletModalMember.id);
     setError(null);
     setFeedback(null);
@@ -130,6 +133,7 @@ export default function AdminMembersPage() {
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pwModalMember) return;
+    if (!window.confirm(`Reset password for ${pwModalMember.username} (${pwModalMember.referralCode})? The old password will stop working immediately.`)) return;
     setBusyId(pwModalMember.id);
     setError(null);
     setFeedback(null);
@@ -201,8 +205,15 @@ export default function AdminMembersPage() {
         </div>
 
         {error && (
-          <div className="rounded-2xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs text-rose-200">
-            {error}
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs text-rose-200">
+            <span><b>Could not load data.</b> {error}</span>
+            <button
+              type="button"
+              onClick={() => void loadMembers()}
+              className="shrink-0 rounded-lg border border-rose-300/50 px-2.5 py-1 text-[11px] font-bold text-rose-100 hover:bg-rose-500/25"
+            >
+              Retry
+            </button>
           </div>
         )}
         {feedback && (
@@ -217,7 +228,7 @@ export default function AdminMembersPage() {
           ) : members.length === 0 ? (
             <div className="text-xs text-slate-400">No members matched your filter.</div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="wo-table-scroll overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-purple-500/20 text-[10px] uppercase text-slate-400">

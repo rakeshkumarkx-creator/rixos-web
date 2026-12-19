@@ -58,7 +58,8 @@ export default function AdminFinancePage() {
     void load();
   }, [load]);
 
-  const act = async (id: string, run: () => Promise<unknown>, okText: string) => {
+  const act = async (id: string, run: () => Promise<unknown>, okText: string, confirmText: string) => {
+    if (!window.confirm(confirmText)) return;
     setBusyId(id);
     setNotice(null);
     try {
@@ -87,8 +88,15 @@ export default function AdminFinancePage() {
         </section>
 
         {error && (
-          <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
-            {error}
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+            <span><b>Could not load data.</b> {error}</span>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="shrink-0 rounded-lg border border-rose-300/50 px-2.5 py-1 text-[11px] font-bold text-rose-100 hover:bg-rose-500/25"
+            >
+              Retry
+            </button>
           </div>
         )}
         {notice && (
@@ -134,6 +142,7 @@ export default function AdminFinancePage() {
                           d.id,
                           () => apiFetch(`/admin/deposits/${d.id}/verify`, { method: 'POST' }),
                           'Deposit verified and credited.',
+                          `Verify deposit ${d.id} ($${formatUsdtDisplay(d.amountUsdt)} USDT, TX ${String(d.txHash).slice(0, 18)}…)? Funds will be credited after BEP-20 checks.`,
                         )
                       }
                       className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
@@ -152,6 +161,7 @@ export default function AdminFinancePage() {
                               body: JSON.stringify({ reason: rejectReason.trim() }),
                             }),
                           'Deposit rejected.',
+                          `Reject deposit ${d.id} ($${formatUsdtDisplay(d.amountUsdt)} USDT) with reason "${rejectReason.trim()}"?`,
                         )
                       }
                       className="rounded-lg border border-rose-400/40 px-3 py-1.5 text-[11px] font-bold text-rose-300 disabled:opacity-40"
@@ -205,6 +215,7 @@ export default function AdminFinancePage() {
                           w.id,
                           () => apiFetch(`/admin/withdrawals/${w.id}/approve`, { method: 'POST' }),
                           'Withdrawal approved and settled 90/5/5.',
+                          `Approve withdrawal ${w.id} ($${formatUsdtDisplay(w.grossAmount)} USDT gross, $${formatUsdtDisplay(w.netUserAmount)} net, 90/5/5 split)?`,
                         )
                       }
                       className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
@@ -223,6 +234,7 @@ export default function AdminFinancePage() {
                               body: JSON.stringify({ reason: rejectReason.trim() }),
                             }),
                           'Withdrawal rejected and refunded.',
+                          `Reject withdrawal ${w.id} ($${formatUsdtDisplay(w.grossAmount)} USDT) with reason "${rejectReason.trim()}"? The amount will be refunded.`,
                         )
                       }
                       className="rounded-lg border border-rose-400/40 px-3 py-1.5 text-[11px] font-bold text-rose-300 disabled:opacity-40"

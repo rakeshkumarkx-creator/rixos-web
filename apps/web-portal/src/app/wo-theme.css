@@ -1,0 +1,27 @@
+/* Wealth Orbit design port for RIXOS portal:
+   fine grid backdrop with soft violet/cyan lighting glows over the
+   existing cosmic background, plus bounded table scrolling with a
+   sticky header. Additive only — does not override RIXOS glass styles. */
+
+.wo-grid-backdrop {
+  background-image:
+    radial-gradient(760px 420px at 88% -6%, rgba(124, 58, 237, 0.16), transparent 62%),
+    radial-gradient(640px 360px at -12% 18%, rgba(34, 211, 238, 0.07), transparent 58%),
+    linear-gradient(rgba(167, 139, 250, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(167, 139, 250, 0.05) 1px, transparent 1px);
+  background-size: auto, auto, 44px 44px, 44px 44px;
+  border-radius: 24px;
+}
+
+.wo-table-scroll {
+  max-height: 560px;
+  overflow-y: auto;
+  border-radius: 14px;
+}
+
+.wo-table-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #171130;
+}
