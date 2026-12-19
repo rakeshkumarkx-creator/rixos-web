@@ -7,6 +7,9 @@ import { SystemSettingsService } from '../system-settings/system-settings.servic
 import { WalletsService } from '../wallets/wallets.service';
 import { BEP20_TRANSFER_TOPIC, BscRpcVerifierService } from './bsc-rpc-verifier.service';
 import { DepositsService } from './deposits.service';
+// Financial sandbox for unit tests: mocked Prisma, no real DB/funds involved.
+process.env.REAL_MONEY_OPERATIONS_ENABLED = 'true';
+
 
 const COMPANY_WALLET = '0x721C3af506e08FBb051CC4301349e1d1b0D77bEE';
 const USDT_CONTRACT = '0x55d398326f99059fF775485246999027B3197955';

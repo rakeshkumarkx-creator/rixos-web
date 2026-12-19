@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { assertRealMoneyEnabled } from '../../common/assert-real-money';
 import { DoubleEntryService } from '../double-entry/double-entry.service';
 import {
   formatUsdt4,
@@ -70,6 +71,7 @@ export class ChampionPoolService {
     },
     existingTx?: Prisma.TransactionClient,
   ) {
+    assertRealMoneyEnabled();
     const feeScaled = parsePositiveUsdt4(params.poolFeeUsdt);
     const feeStr4 = formatUsdt4(feeScaled);
     const now = params.now ?? new Date();
@@ -477,6 +479,7 @@ export class ChampionPoolService {
     reason?: string;
     now?: Date;
   }) {
+    assertRealMoneyEnabled();
     if (!params.cycleId?.trim() || !params.adminId?.trim() || !params.idempotencyKey?.trim()) {
       throw new BadRequestException('cycleId, adminId, and idempotencyKey are required.');
     }

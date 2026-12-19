@@ -10,6 +10,9 @@ import {
 } from './rank-qualification.service';
 import { assertSafeTestEnvironment } from './pg-test-safety';
 import { runSerializableWithRetry } from './serializable-retry.helper';
+// Financial sandbox for unit tests: mocked Prisma, no real DB/funds involved.
+process.env.REAL_MONEY_OPERATIONS_ENABLED = 'true';
+
 
 describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
   it('enforces assertSafeTestEnvironment safety guard for PostgreSQL integration tests', () => {
@@ -38,14 +41,22 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
         }),
       /non-test database/,
     );
+    // 'true' is allowed ONLY on a proven local test/scratch sandbox DB.
+    assert.doesNotThrow(() =>
+      assertSafeTestEnvironment({
+        TEST_DATABASE_URL: 'postgresql://u:p@localhost:5432/rixos_test',
+        DATABASE_URL: 'postgresql://u:p@localhost:5432/rixos_test',
+        REAL_MONEY_OPERATIONS_ENABLED: 'true',
+      }),
+    );
     assert.throws(
       () =>
         assertSafeTestEnvironment({
-          TEST_DATABASE_URL: 'postgresql://u:p@localhost:5432/rixos_test',
-          DATABASE_URL: 'postgresql://u:p@localhost:5432/rixos_test',
+          TEST_DATABASE_URL: 'postgresql://u:p@prod.db.example.com:5432/rixos_test',
+          DATABASE_URL: 'postgresql://u:p@prod.db.example.com:5432/rixos_test',
           REAL_MONEY_OPERATIONS_ENABLED: 'true',
         }),
-      /REAL_MONEY_OPERATIONS_ENABLED/,
+      /non-local host/,
     );
     assert.doesNotThrow(() =>
       assertSafeTestEnvironment({

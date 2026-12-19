@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { TxStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { assertRealMoneyEnabled } from '../../common/assert-real-money';
 import {
   ChampionPoolService,
   computeWithdrawalSplit4,
@@ -35,6 +36,7 @@ export class WithdrawalsService {
     idempotencyKey: string;
     actorId: string;
   }) {
+    assertRealMoneyEnabled();
     if (!params.toAddress?.trim() || !params.idempotencyKey?.trim()) {
       throw new BadRequestException('toAddress and idempotencyKey are required.');
     }
@@ -132,6 +134,7 @@ export class WithdrawalsService {
     adminId: string;
     now?: Date;
   }) {
+    assertRealMoneyEnabled();
     const now = params.now ?? new Date();
 
     return runSerializableWithRetry(this.prisma, async (tx) => {

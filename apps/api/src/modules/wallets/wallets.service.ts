@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { assertRealMoneyEnabled } from '../../common/assert-real-money';
 import { DoubleEntryService } from '../double-entry/double-entry.service';
 
 @Injectable()
@@ -50,6 +51,7 @@ export class WalletsService {
     },
     tx: Prisma.TransactionClient,
   ) {
+    assertRealMoneyEnabled();
     await this.ensureWallet(params.userId, tx);
 
     const ledgerResult = await this.doubleEntryService.recordBatch(

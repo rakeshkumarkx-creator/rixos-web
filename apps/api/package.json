@@ -8,6 +8,7 @@
     "start:dev": "nest start --watch",
     "test": "tsc -p tsconfig.test.json && node --test \"dist-test/modules/**/*.spec.js\"",
     "test:pg": "tsc -p tsconfig.test.json && node --test --test-concurrency=1 \"dist-test/modules/**/*.integration-test.js\"",
+    "seed:dev": "node dist/seed-dev.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate"

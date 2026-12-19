@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { assertRealMoneyEnabled } from '../../common/assert-real-money';
 import { DirectIncomeService } from '../direct-income/direct-income.service';
 import { DoubleEntryService } from '../double-entry/double-entry.service';
 import {
@@ -145,6 +146,7 @@ export class PackagesService {
    * per direct member (guarded by User.hasQualifiedSponsor).
    */
   async activatePackage(input: ActivatePackageInput) {
+    assertRealMoneyEnabled();
     if (!input.userId?.trim() || !input.planId?.trim()) {
       throw new BadRequestException('userId and planId are required.');
     }
@@ -355,6 +357,7 @@ export class PackagesService {
    * - Never increments sponsor activeDirectCount
    */
   async upgradePackage(input: UpgradePackageInput) {
+    assertRealMoneyEnabled();
     if (
       !input.userId?.trim() ||
       !input.existingPackageId?.trim() ||

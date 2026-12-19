@@ -33,6 +33,29 @@ services:
       timeout: 5s
       retries: 5
 
+  # Isolated development sandbox DB (profile-gated; never used by production
+  # services). Financial-engine testing connects here only via
+  # docker compose --profile dev, with REAL_MONEY_OPERATIONS_ENABLED=true in
+  # the developer's own .env.development — never in production env files.
+  postgres-dev:
+    image: postgres:16-alpine
+    container_name: rixos-postgres-dev
+    profiles: ["dev"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rixos}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres_password}
+      POSTGRES_DB: rixos_dev
+    ports:
+      - "5433:5432"
+    volumes:
+      - rixos_dev_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rixos} -d rixos_dev"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   api:
     build:
       context: .
@@ -97,3 +120,4 @@ services:
 volumes:
   rixos_pgdata:
   rixos_redisdata:
+  rixos_dev_pgdata:

@@ -10,6 +10,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { randomInt } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { assertRealMoneyEnabled } from '../../common/assert-real-money';
 import {
   formatUsdt4,
   parsePositiveUsdt4,
@@ -145,6 +146,7 @@ export class DailySpinService implements OnModuleInit, OnModuleDestroy {
     actorId: string;
     spinBpsOverride?: number;
   }) {
+    assertRealMoneyEnabled();
     const roiDate = params.roiDate ?? formatUtcDateKey(new Date());
     const bps =
       params.spinBpsOverride ?? randomInt(MIN_SPIN_BPS, MAX_SPIN_BPS + 1);
@@ -174,6 +176,7 @@ export class DailySpinService implements OnModuleInit, OnModuleDestroy {
     roiDate?: string;
     actorId: string;
   }) {
+    assertRealMoneyEnabled();
     const roiDate = params.roiDate ?? formatUtcDateKey(new Date());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(roiDate)) {
       throw new BadRequestException('roiDate must be YYYY-MM-DD.');

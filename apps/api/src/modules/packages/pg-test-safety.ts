@@ -32,9 +32,16 @@ export function assertSafeTestEnvironment(
     );
   }
 
+  // Financial sandbox: 'false' is always safe. 'true' is allowed ONLY here,
+  // after the localhost + test/scratch database checks above have passed —
+  // i.e. proven local scratch DB in a non-production test run. Any other
+  // value (unset, 'yes', ...) is refused.
+  if (env.REAL_MONEY_OPERATIONS_ENABLED === 'true') {
+    return;
+  }
   if (env.REAL_MONEY_OPERATIONS_ENABLED !== 'false') {
     throw new Error(
-      'REAL_MONEY_OPERATIONS_ENABLED must be explicitly "false".',
+      'REAL_MONEY_OPERATIONS_ENABLED must be explicitly "false" (or "true" for a local test/scratch sandbox DB).',
     );
   }
 }

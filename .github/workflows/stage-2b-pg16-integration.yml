@@ -42,7 +42,10 @@ jobs:
       DATABASE_URL: postgresql://rixos_test:rixos_scratch_pw@localhost:5432/rixos_stage2b_test?schema=public
       TEST_DATABASE_URL: postgresql://rixos_test:rixos_scratch_pw@localhost:5432/rixos_stage2b_test?schema=public
       PSQL_URL: postgresql://rixos_test:rixos_scratch_pw@localhost:5432/rixos_stage2b_test
-      REAL_MONEY_OPERATIONS_ENABLED: "false"
+      # Scratch localhost test DB only: financial sandbox allows simulated
+      # flows here (pg-test-safety restricts this to local test databases).
+      REAL_MONEY_OPERATIONS_ENABLED: "true"
+      NODE_ENV: "test"
 
     steps:
       - name: Checkout repository

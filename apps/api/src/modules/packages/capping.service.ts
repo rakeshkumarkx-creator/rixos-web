@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { IncomeType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { assertRealMoneyEnabled } from '../../common/assert-real-money';
 import { DoubleEntryService } from '../double-entry/double-entry.service';
 import {
   formatUsdt4,
@@ -197,6 +198,7 @@ export class CappingService {
     input: ApplyIncomeWithCapInput,
     existingTx?: Prisma.TransactionClient,
   ): Promise<ApplyIncomeWithCapResult> {
+    assertRealMoneyEnabled();
     const requestedScaled = parsePositiveUsdt4(input.requestedAmountUsdt);
     if (!input.lockKey?.trim()) {
       throw new BadRequestException('lockKey is required.');

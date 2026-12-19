@@ -3,6 +3,9 @@ import { Reflector } from '@nestjs/core';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Role } from '@prisma/client';
+// Financial sandbox for unit tests: mocked Prisma, no real DB/funds involved.
+process.env.REAL_MONEY_OPERATIONS_ENABLED = 'true';
+
 import { ROLES_KEY } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import {

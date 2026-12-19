@@ -39,8 +39,15 @@ function assertSafeTestEnvironment(): void {
     );
   }
 
+  // 'true' is allowed only here — after localhost + test/scratch DB checks
+  // passed (isolated CI scratch sandbox). Anything else is refused.
+  if (process.env.REAL_MONEY_OPERATIONS_ENABLED === 'true') {
+    return;
+  }
   if (process.env.REAL_MONEY_OPERATIONS_ENABLED !== 'false') {
-    throw new Error('REAL_MONEY_OPERATIONS_ENABLED must be explicitly "false".');
+    throw new Error(
+      'REAL_MONEY_OPERATIONS_ENABLED must be explicitly "false" (or "true" for a local test/scratch sandbox DB).',
+    );
   }
 }
 

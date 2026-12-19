@@ -5,6 +5,9 @@ import {
   DailySpinService,
   computeDailyRoiAmount4,
 } from './daily-spin.service';
+// Financial sandbox for unit tests: mocked Prisma, no real DB/funds involved.
+process.env.REAL_MONEY_OPERATIONS_ENABLED = 'true';
+
 
 const differentialStub = { distributeOnEligibleRoi: async () => [] };
 const sameRankStub = {
