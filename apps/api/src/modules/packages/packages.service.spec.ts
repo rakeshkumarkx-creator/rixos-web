@@ -467,6 +467,113 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
     assert.equal(bvLedgerRows[0].idempotencyKey, 'bv:pkg-500:sponsor-1');
   });
 
+  it('P1 incremental upgrade chain ($500 -> $1000): charges only the $500 delta and sets ROI base = $1000', async () => {
+    const state = {
+      user: {
+        id: 'member-1',
+        isActive: true,
+        isWorking: false,
+        activeDirectCount: 1,
+        combinedInvestmentUsdt: '500.0000',
+        roiCapConsumedUsdt: '0.0000',
+        workingCapConsumedUsdt: '0.0000',
+      },
+      wallet: { userId: 'member-1', mainUsdtBalance: '1500.0000' },
+      oldPkg: {
+        id: 'pkg-500',
+        userId: 'member-1',
+        status: 'ACTIVE',
+        amountUsdt: { toString: () => '500.00' },
+        plan: { id: 'plan-500', name: 'Bronze' },
+      },
+      newPkg: null as null | Record<string, unknown>,
+      chargedAmount: '',
+    };
+    const legBusinessRows: Array<Record<string, unknown>> = [];
+    const txMock = {
+      memberPackage: {
+        findUnique: async ({ where }: { where: { id?: string } }) =>
+          where.id === 'pkg-500' ? state.oldPkg : null,
+        update: async ({ data }: { data: { status: string } }) => {
+          state.oldPkg.status = data.status;
+          return state.oldPkg;
+        },
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          state.newPkg = { id: 'pkg-1000', ...data };
+          return state.newPkg;
+        },
+      },
+      user: {
+        findUnique: async () => ({ ...state.user, sponsorId: 'sponsor-1' }),
+        update: async ({ data }: { data: { combinedInvestmentUsdt: string } }) => {
+          state.user.combinedInvestmentUsdt = data.combinedInvestmentUsdt;
+          return state.user;
+        },
+      },
+      legBusinessUsdtLedger: {
+        create: async ({ data }: { data: { businessAmountUsdt: string } }) => {
+          legBusinessRows.push(data);
+          return data;
+        },
+        findMany: async () => [],
+      },
+      teamBvLedger: { create: async () => ({}) },
+      packagePlan: {
+        findUnique: async () => ({
+          id: 'plan-1000',
+          name: 'Silver',
+          amountUsdt: { toString: () => '1000.00', toFixed: () => '1000.00' },
+          isActive: true,
+        }),
+      },
+      wallet: {
+        findUnique: async () => state.wallet,
+        update: async ({ data }: { data: { mainUsdtBalance: { decrement: string } } }) => {
+          state.chargedAmount = data.mainUsdtBalance.decrement;
+          state.wallet.mainUsdtBalance = (
+            Number(state.wallet.mainUsdtBalance) - Number(state.chargedAmount)
+          ).toFixed(4);
+          return state.wallet;
+        },
+      },
+      auditLog: { create: async () => ({ id: 'audit-upg2' }) },
+    };
+    const prismaMock = {
+      $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock),
+    };
+    const doubleEntryMock = {
+      recordBatch: async () => ({ batch: { id: 'batch-upg2' }, deduplicated: false }),
+    };
+    const capping = new CappingService(prismaMock as never, doubleEntryMock as never);
+    const noopDirect = { creditDirectOnActivation: async () => ({ skipped: true }) };
+    const noopExcellence = { evaluatePairMatchOnActivation: async () => ({ matched: false }) };
+    const service = new PackagesService(
+      prismaMock as never,
+      doubleEntryMock as never,
+      capping,
+      new RankQualificationService(prismaMock as never),
+      noopDirect as never,
+      noopExcellence as never,
+    );
+
+    const res = await service.upgradePackage({
+      userId: 'member-1',
+      existingPackageId: 'pkg-500',
+      targetPlanId: 'plan-1000',
+      idempotencyKey: 'upg-2',
+      actorId: 'member-1',
+    });
+
+    assert.equal(res.additionalPaidUsdt, '500.0000');
+    assert.equal(state.chargedAmount, '500.0000');
+    assert.equal(state.wallet.mainUsdtBalance, '1000.0000');
+    assert.equal(state.oldPkg.status, 'UPGRADED');
+    assert.equal(state.newPkg?.amountUsdt, '1000.00');
+    assert.equal(res.capSummary.combinedInvestmentUsdt, '1000.0000');
+    assert.equal(legBusinessRows.length, 1);
+    assert.equal(legBusinessRows[0].businessAmountUsdt, '500.00');
+  });
+
   it('logs CAPPED_OVERFLOW for both partial cap and 100% overflow cases', async () => {
     const ledgerRows: Array<Record<string, unknown>> = [];
     const legBusinessRows: Array<Record<string, unknown>> = [];

@@ -239,6 +239,9 @@ describe('Leadership Champion Pool & 90/5/5 Withdrawals', () => {
     assert.equal(payouts[0].splitPct, '100.00');
     assert.equal(payouts[0].amountUsdt, '500.0000');
     assert.equal(ledgers[0].incomeType, 'CHAMPION_POOL_PAYOUT');
+    // P1 §7: payout is exempt from the normal earnings cap (100% credited, no cap applied).
+    assert.equal(ledgers[0].capAppliedAmount, '0.0000');
+    assert.equal(ledgers[0].incomeAmount, '500.0000');
     assert.equal(audits[0].action, 'CHAMPION_POOL_RELEASED');
     assert.equal(cycleStatus, 'RELEASED');
     assert.equal(nextCycleCreated, true);
@@ -513,5 +516,126 @@ describe('Leadership Champion Pool & 90/5/5 Withdrawals', () => {
     assert.throws(() => checkAccess(AdminWithdrawalsController, 'approveWithdrawal', Role.MEMBER), ForbiddenException);
     assert.equal(checkAccess(AdminWithdrawalsController, 'rejectWithdrawal', Role.SUPER_ADMIN), true);
     assert.equal(checkAccess(WithdrawalsController, 'requestWithdrawal', Role.MEMBER), true);
+  });
+
+  it('9. P1 requestWithdrawal validates minimum/balance/address, holds balanced escrow, and deduplicates by idempotencyKey', async () => {
+    const withdrawalsByKey = new Map<string, Record<string, unknown>>();
+    const batches: Array<Record<string, unknown>> = [];
+    let walletBalance = '500.0000';
+    let seq = 1;
+
+    const txMock = {
+      withdrawalRequest: {
+        findUnique: async ({ where }: { where: { idempotencyKey: string } }) =>
+          withdrawalsByKey.get(where.idempotencyKey) ?? null,
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          const row = { id: `wd-req-${seq++}`, ...data };
+          withdrawalsByKey.set(String(data.idempotencyKey), row);
+          return row;
+        },
+      },
+      wallet: {
+        findUnique: async () => ({ userId: 'u1', mainUsdtBalance: walletBalance }),
+        update: async ({ data }: { data: { mainUsdtBalance: { decrement: string } } }) => {
+          walletBalance = (Number(walletBalance) - Number(data.mainUsdtBalance.decrement)).toFixed(4);
+          return { userId: 'u1', mainUsdtBalance: walletBalance };
+        },
+      },
+      systemTreasuryWallet: { upsert: async () => ({}) },
+    };
+    const prismaMock = {
+      $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock),
+    };
+    const doubleEntryMock = {
+      recordBatch: async (batch: Record<string, unknown>) => {
+        batches.push(batch);
+        return { batch: { id: 'batch-hold' }, deduplicated: false };
+      },
+    };
+    const poolMock = { recordWithdrawalContribution: async () => ({ deduplicated: false }) };
+    const wdSvc = new WithdrawalsService(prismaMock as never, doubleEntryMock as never, poolMock as never);
+
+    const base = {
+      userId: 'u1',
+      toAddress: '0x1111111111111111111111111111111111111111',
+      actorId: 'u1',
+    };
+    // Below 10 USDT minimum, empty address, and insufficient balance are all rejected.
+    await assert.rejects(
+      () => wdSvc.requestWithdrawal({ ...base, grossAmountUsdt: '5.0000', idempotencyKey: 'wd-min' }),
+      BadRequestException,
+    );
+    await assert.rejects(
+      () => wdSvc.requestWithdrawal({ ...base, grossAmountUsdt: '100.0000', toAddress: '  ', idempotencyKey: 'wd-addr' }),
+      BadRequestException,
+    );
+    await assert.rejects(
+      () => wdSvc.requestWithdrawal({ ...base, grossAmountUsdt: '600.0000', idempotencyKey: 'wd-insufficient' }),
+      BadRequestException,
+    );
+    assert.equal(batches.length, 0);
+    assert.equal(walletBalance, '500.0000');
+
+    const res = await wdSvc.requestWithdrawal({
+      ...base,
+      grossAmountUsdt: '100.0000',
+      idempotencyKey: 'wd-ok-1',
+    });
+    assert.equal(res.deduplicated, false);
+    assert.equal(String(res.withdrawal.netUserAmount), '90.0000');
+    assert.equal(String(res.withdrawal.companyFee), '5.0000');
+    assert.equal(String(res.withdrawal.poolFee), '5.0000');
+    assert.equal(walletBalance, '400.0000');
+    assert.equal(batches.length, 1);
+    const entries = batches[0].entries as Array<{ debitAccount?: string; creditAccount?: string; amount: string }>;
+    const totalDebit = entries.reduce((s, e) => s + (e.debitAccount ? Number(e.amount) : 0), 0);
+    const totalCredit = entries.reduce((s, e) => s + (e.creditAccount ? Number(e.amount) : 0), 0);
+    assert.equal(totalDebit, totalCredit);
+    assert.equal(totalDebit, 100);
+
+    // Same idempotencyKey: deduplicated, no second hold or wallet debit.
+    const dup = await wdSvc.requestWithdrawal({ ...base, grossAmountUsdt: '100.0000', idempotencyKey: 'wd-ok-1' });
+    assert.equal(dup.deduplicated, true);
+    assert.equal(batches.length, 1);
+    assert.equal(walletBalance, '400.0000');
+  });
+
+  it('10. P1 double-approve prevention: COMPLETED withdrawal deduplicates without pool or ledger side effects', async () => {
+    let batchCount = 0;
+    let poolCalls = 0;
+    const wdRow = {
+      id: 'wd-done',
+      userId: 'u1',
+      grossAmount: { toString: () => '100.0000' },
+      netUserAmount: { toString: () => '90.0000' },
+      companyFee: { toString: () => '5.0000' },
+      poolFee: { toString: () => '5.0000' },
+      status: 'COMPLETED',
+    };
+    const prismaMock = {
+      $transaction: async (fn: (tx: Record<string, unknown>) => Promise<unknown>) =>
+        fn({
+          withdrawalRequest: { findUnique: async () => wdRow },
+          systemTreasuryWallet: { upsert: async () => ({}) },
+          auditLog: { create: async () => ({}) },
+        }),
+    };
+    const doubleEntryMock = {
+      recordBatch: async () => {
+        batchCount += 1;
+        return { batch: { id: 'batch-x' } };
+      },
+    };
+    const poolMock = {
+      recordWithdrawalContribution: async () => {
+        poolCalls += 1;
+        return { deduplicated: false };
+      },
+    };
+    const wdSvc = new WithdrawalsService(prismaMock as never, doubleEntryMock as never, poolMock as never);
+    const res = await wdSvc.approveWithdrawal({ withdrawalId: 'wd-done', adminId: 'admin-1' });
+    assert.equal(res.deduplicated, true);
+    assert.equal(batchCount, 0);
+    assert.equal(poolCalls, 0);
   });
 });

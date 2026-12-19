@@ -377,4 +377,41 @@ describe('Stage 2C-3 Rev 9 Income Modules (Unit Tests)', () => {
     assert.equal((res.capResult as { creditedUsdt: string }).creditedUsdt, '10.0000');
     assert.equal(allocations.length, 3);
   });
+
+  it('P1 invariants: generation rates descend over 21 levels, differential is never negative, team slabs are 40:60', () => {
+    assert.equal(REV9_GENERATION_LEVEL_RATES_PCT.length, 21);
+    assert.equal(REV9_GENERATION_LEVEL_RATES_PCT[0], 15);
+    assert.equal(REV9_GENERATION_LEVEL_RATES_PCT[20], 1);
+    for (let i = 1; i < REV9_GENERATION_LEVEL_RATES_PCT.length; i += 1) {
+      assert.ok(
+        REV9_GENERATION_LEVEL_RATES_PCT[i] <= REV9_GENERATION_LEVEL_RATES_PCT[i - 1],
+        `generation rate must not increase at level ${i + 1}`,
+      );
+    }
+
+    // Differential: positive only when downline slab exceeds the blocking upline slab.
+    assert.deepEqual(computeDifferentialAmount4('1000.0000', 20, 20), { appliedPct: 0, amountUsdt: '0.0000' });
+    assert.deepEqual(computeDifferentialAmount4('1000.0000', 10, 25), { appliedPct: 0, amountUsdt: '0.0000' });
+    assert.deepEqual(computeDifferentialAmount4('1000.0000', 25, 10), { appliedPct: 15, amountUsdt: '150.0000' });
+
+    // Differential rank slabs strictly increase with rank.
+    for (let i = 1; i < REV9_DIFFERENTIAL_RANKS.length; i += 1) {
+      assert.ok(REV9_DIFFERENTIAL_RANKS[i].roiSlabPct > REV9_DIFFERENTIAL_RANKS[i - 1].roiSlabPct);
+    }
+
+    // Team Business Reward: exactly 15 slabs, BV strictly ascending, 40% Power + 60% Other.
+    assert.equal(REV9_TEAM_REWARD_SLABS.length, 15);
+    for (const slab of REV9_TEAM_REWARD_SLABS) {
+      assert.equal(slab.powerLegBv + slab.otherLegsBv, slab.slabBv);
+      assert.equal(slab.powerLegBv, slab.slabBv * 0.4);
+    }
+    for (let i = 1; i < REV9_TEAM_REWARD_SLABS.length; i += 1) {
+      assert.ok(REV9_TEAM_REWARD_SLABS[i].slabBv > REV9_TEAM_REWARD_SLABS[i - 1].slabBv);
+      assert.ok(REV9_TEAM_REWARD_SLABS[i].rewardUsdt > REV9_TEAM_REWARD_SLABS[i - 1].rewardUsdt);
+    }
+
+    // Same Rank Extra is exactly 20% of the eligible base.
+    assert.equal(computeSameRankExtraAmount4('1000.0000'), '200.0000');
+    assert.equal(computeSameRankExtraAmount4('333.3333'), '66.6666');
+  });
 });
