@@ -22,8 +22,29 @@ describe('Leadership Champion Pool & Withdrawal Reject/Refund (PostgreSQL 16 Int
   let memberId = '';
   let day100WinnerId = '';
   let lateOvertakerId = '';
+  let planId = '';
+  let cycleId = '';
+  const createdWithdrawalIds: string[] = [];
+  let preExistingCycleIds: string[] = [];
+  let treasurySnapshot: Array<{ accountKey: string; balance: string | null }> = [];
+  let snapshotTaken = false;
 
   before(async () => {
+    // Snapshot pre-existing cycles + treasury balances so cleanup only ever
+    // touches records created by THIS suite (incl. auto-created next cycle).
+    const existingCycles = await prisma.championPoolCycle.findMany({ select: { id: true } });
+    preExistingCycleIds = existingCycles.map((c) => c.id);
+    for (const accountKey of [
+      'TREASURY:CHAMPION_POOL',
+      'TREASURY:WITHDRAWAL_ESCROW',
+      'TREASURY:HOT_WALLET',
+      'TREASURY:COMPANY_FEE',
+    ]) {
+      const row = await prisma.systemTreasuryWallet.findUnique({ where: { accountKey } });
+      treasurySnapshot.push({ accountKey, balance: row ? row.balance.toString() : null });
+    }
+    snapshotTaken = true;
+
     const [admin, member, winner, late] = await Promise.all([
       prisma.user.create({
         data: {
@@ -79,32 +100,46 @@ describe('Leadership Champion Pool & Withdrawal Reject/Refund (PostgreSQL 16 Int
       prisma.wallet.create({ data: { userId: lateOvertakerId, mainUsdtBalance: '0.0000' } }),
     ]);
 
-    const plan = await prisma.packagePlan.findFirst();
-    if (plan) {
+    // Own fixture plan (never depend on plans created by parallel suites).
+    const plan = await prisma.packagePlan.create({
+      data: {
+        name: `PoolFixture_${tag}`,
+        amountUsdt: '100.00',
+        bvValue: '100.00',
+        excellenceAward: '0.00',
+      },
+    });
+    planId = plan.id;
+    {
+      // Batches MUST carry journal entries: the deferred trigger requires
+      // >= 2 entries whose sums match the totals at COMMIT. Bare batch rows
+      // (0 entries) are rejected by fn_assert_double_entry_batch_balanced.
       const [batch1, batch2] = await Promise.all([
-        prisma.doubleEntryBatch.create({
-          data: {
-            batchType: 'PACKAGE_ACTIVATION',
-            referenceType: 'TEST',
-            referenceId: `${tag}-1`,
-            idempotencyKey: `${tag}-batch-1`,
-            totalDebit: '100.0000',
-            totalCredit: '100.0000',
-            isBalanced: true,
-          },
+        doubleEntry.recordBatch({
+          batchType: 'PACKAGE_ACTIVATION',
+          referenceType: 'TEST',
+          referenceId: `${tag}-1`,
+          idempotencyKey: `${tag}-batch-1`,
+          actorId: day100WinnerId,
+          entries: [
+            { debitAccount: `WALLET:${day100WinnerId}:MAIN_USDT`, amount: '100.0000' },
+            { creditAccount: 'SYSTEM:PACKAGE_REVENUE', amount: '100.0000' },
+          ],
         }),
-        prisma.doubleEntryBatch.create({
-          data: {
-            batchType: 'PACKAGE_ACTIVATION',
-            referenceType: 'TEST',
-            referenceId: `${tag}-2`,
-            idempotencyKey: `${tag}-batch-2`,
-            totalDebit: '100.0000',
-            totalCredit: '100.0000',
-            isBalanced: true,
-          },
+        doubleEntry.recordBatch({
+          batchType: 'PACKAGE_ACTIVATION',
+          referenceType: 'TEST',
+          referenceId: `${tag}-2`,
+          idempotencyKey: `${tag}-batch-2`,
+          actorId: lateOvertakerId,
+          entries: [
+            { debitAccount: `WALLET:${lateOvertakerId}:MAIN_USDT`, amount: '100.0000' },
+            { creditAccount: 'SYSTEM:PACKAGE_REVENUE', amount: '100.0000' },
+          ],
         }),
       ]);
+      const batch1Id = (batch1.batch as { id: string }).id;
+      const batch2Id = (batch2.batch as { id: string }).id;
       await prisma.memberPackage.createMany({
         data: [
           {
@@ -113,7 +148,7 @@ describe('Leadership Champion Pool & Withdrawal Reject/Refund (PostgreSQL 16 Int
             amountUsdt: '100.00',
             capMultiplier: '3.00',
             maxCapUsdt: '300.0000',
-            activationBatchId: batch1.id,
+            activationBatchId: batch1Id,
             idempotencyKey: `${tag}-pkg-1`,
             status: 'ACTIVE',
             nextSpinAt: new Date(Date.now() + 86_400_000),
@@ -124,7 +159,7 @@ describe('Leadership Champion Pool & Withdrawal Reject/Refund (PostgreSQL 16 Int
             amountUsdt: '100.00',
             capMultiplier: '3.00',
             maxCapUsdt: '300.0000',
-            activationBatchId: batch2.id,
+            activationBatchId: batch2Id,
             idempotencyKey: `${tag}-pkg-2`,
             status: 'ACTIVE',
             nextSpinAt: new Date(Date.now() + 86_400_000),
@@ -135,6 +170,58 @@ describe('Leadership Champion Pool & Withdrawal Reject/Refund (PostgreSQL 16 Int
   });
 
   after(async () => {
+    // Scoped cleanup of ONLY records created by this suite (FK-safe order).
+    // Cycle sweep uses the pre-test snapshot so the auto-created next cycle is
+    // included even when cycleId was never assigned (early failure path).
+    const ids = [adminId, memberId, day100WinnerId, lateOvertakerId].filter(Boolean);
+    const cycleIdsToClean = new Set<string>(cycleId ? [cycleId] : []);
+    if (snapshotTaken) {
+      const allCycles = await prisma.championPoolCycle.findMany({ select: { id: true } });
+      for (const c of allCycles) {
+        if (!preExistingCycleIds.includes(c.id)) cycleIdsToClean.add(c.id);
+      }
+    }
+    const cycleIdList = Array.from(cycleIdsToClean);
+    if (cycleIdList.length) {
+      await prisma.championPoolPayout.deleteMany({ where: { cycleId: { in: cycleIdList } } });
+      await prisma.championPoolContribution.deleteMany({ where: { cycleId: { in: cycleIdList } } });
+    }
+    await prisma.incomeLedger.deleteMany({ where: { memberId: { in: ids } } });
+    await prisma.auditLog.deleteMany({ where: { actorId: { in: ids } } });
+    await prisma.withdrawalRequest.deleteMany({ where: { id: { in: createdWithdrawalIds } } });
+    await prisma.memberPackage.deleteMany({ where: { userId: { in: ids } } });
+    await prisma.doubleEntryBatch.deleteMany({
+      where: {
+        OR: [
+          { idempotencyKey: { contains: tag } },
+          ...(cycleIdList.length ? [{ referenceId: { in: cycleIdList } }] : []),
+          ...(createdWithdrawalIds.length ? [{ referenceId: { in: createdWithdrawalIds } }] : []),
+        ],
+      },
+    });
+    if (cycleIdList.length) {
+      await prisma.championPoolCycle.deleteMany({ where: { id: { in: cycleIdList } } });
+    }
+    await prisma.wallet.deleteMany({ where: { userId: { in: ids } } });
+    if (planId) {
+      await prisma.packagePlan.deleteMany({ where: { id: planId } });
+    }
+    await prisma.user.deleteMany({ where: { id: { in: ids } } });
+    // Restore treasury balances to their pre-test snapshot (delete rows that
+    // did not exist before this suite ran).
+    if (snapshotTaken) {
+      for (const snap of treasurySnapshot) {
+        if (snap.balance === null) {
+          await prisma.systemTreasuryWallet.deleteMany({ where: { accountKey: snap.accountKey } });
+        } else {
+          await prisma.systemTreasuryWallet.upsert({
+            where: { accountKey: snap.accountKey },
+            update: { balance: snap.balance },
+            create: { accountKey: snap.accountKey, balance: snap.balance },
+          });
+        }
+      }
+    }
     await prisma.$disconnect();
   });
 
@@ -147,6 +234,7 @@ describe('Leadership Champion Pool & Withdrawal Reject/Refund (PostgreSQL 16 Int
       idempotencyKey: `${tag}-wd-rej`,
       actorId: memberId,
     });
+    createdWithdrawalIds.push(wdRejectReq.withdrawal.id);
     const rejRes = await withdrawalsService.rejectWithdrawal({
       withdrawalId: wdRejectReq.withdrawal.id,
       adminId,
@@ -171,6 +259,7 @@ describe('Leadership Champion Pool & Withdrawal Reject/Refund (PostgreSQL 16 Int
       idempotencyKey: `${tag}-wd-app`,
       actorId: memberId,
     });
+    createdWithdrawalIds.push(wdApproveReq.withdrawal.id);
     const t0 = new Date('2026-01-01T00:00:00Z');
     const appRes = await withdrawalsService.approveWithdrawal({
       withdrawalId: wdApproveReq.withdrawal.id,
@@ -185,6 +274,7 @@ describe('Leadership Champion Pool & Withdrawal Reject/Refund (PostgreSQL 16 Int
       orderBy: { cycleNumber: 'desc' },
     });
     assert.ok(activeCycle);
+    cycleId = activeCycle.id;
 
     // 3) Day-100 release restriction before endsAt
     await assert.rejects(

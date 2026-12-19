@@ -87,11 +87,9 @@ export class RankQualificationService {
     };
 
     if (typeof client.legBusinessUsdtLedger?.findMany !== 'function') {
-      const current = await client.user.findUnique({
-        where: { id: userId },
-        select: { differentialRankId: true },
-      });
-      return { rankId: current?.differentialRankId ?? 0, changed: false };
+      // Fail loud: a missing delegate is a programming error and must never
+      // silently skip rank recomputation.
+      throw new Error('LegBusinessUsdtLedger delegate is required to recompute rank.');
     }
 
     const rows = await client.legBusinessUsdtLedger.findMany({

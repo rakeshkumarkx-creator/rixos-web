@@ -202,9 +202,26 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
       packages: [] as Array<{ id: string; userId: string; status: string; amountUsdt: { toString: () => string } }>,
     };
 
-    const legBusinessRows: Array<{ businessAmountUsdt: string }> = [];
-    const bvLedgerRows: Array<{ bvAmount: string }> = [];
+    const legBusinessRows: Array<Record<string, unknown>> = [];
+    const bvLedgerRows: Array<Record<string, unknown>> = [];
     const txMock = {
+      legBusinessUsdtLedger: {
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          legBusinessRows.push(data);
+          return data;
+        },
+        findMany: async () =>
+          legBusinessRows.map((r) => ({
+            legRootDirectId: r.legRootDirectId as string,
+            businessAmountUsdt: r.businessAmountUsdt as string,
+          })),
+      },
+      teamBvLedger: {
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          bvLedgerRows.push(data);
+          return data;
+        },
+      },
       memberPackage: {
         findUnique: async () => null,
         create: async ({ data }: { data: { userId: string; status: string; amountUsdt: string } }) => {
@@ -305,6 +322,17 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
     });
     assert.equal(r2.capSummary.combinedInvestmentUsdt, '600.0000');
     assert.equal(state.sponsor.activeDirectCount, 1);
+    // Leg population: one LegBusiness + one TeamBV row per ancestor per package,
+    // each carrying its required idempotencyKey (regression: missing legbiz key
+    // broke real PostgreSQL activations while mocks skipped the path).
+    assert.equal(legBusinessRows.length, 2);
+    assert.equal(legBusinessRows[0].businessAmountUsdt, '100.00');
+    assert.equal(legBusinessRows[0].idempotencyKey, 'legbiz:pkg-1:sponsor-1');
+    assert.equal(legBusinessRows[1].businessAmountUsdt, '500.00');
+    assert.equal(legBusinessRows[1].idempotencyKey, 'legbiz:pkg-2:sponsor-1');
+    assert.equal(bvLedgerRows.length, 2);
+    assert.equal(bvLedgerRows[0].idempotencyKey, 'bv:pkg-1:sponsor-1');
+    assert.equal(bvLedgerRows[1].idempotencyKey, 'bv:pkg-2:sponsor-1');
   });
 
   it('performs Total Package Upgrade ($100 -> $500): charges only $400, closes old package, sets ROI base = $500', async () => {
@@ -330,8 +358,8 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
       chargedAmount: '',
     };
 
-    const legBusinessRows: Array<{ businessAmountUsdt: string }> = [];
-    const bvLedgerRows: Array<{ bvAmount: string }> = [];
+    const legBusinessRows: Array<Record<string, unknown>> = [];
+    const bvLedgerRows: Array<Record<string, unknown>> = [];
     const txMock = {
       memberPackage: {
         findUnique: async ({ where }: { where: { id?: string; idempotencyKey?: string } }) =>
@@ -422,14 +450,16 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
     assert.equal(res.capSummary.combinedInvestmentUsdt, '500.0000');
     assert.equal(legBusinessRows.length, 1);
     assert.equal(legBusinessRows[0].businessAmountUsdt, '400.00');
+    assert.equal(legBusinessRows[0].idempotencyKey, 'legbiz:pkg-500:sponsor-1');
     assert.equal(bvLedgerRows.length, 1);
     assert.equal(bvLedgerRows[0].bvAmount, '400.00');
+    assert.equal(bvLedgerRows[0].idempotencyKey, 'bv:pkg-500:sponsor-1');
   });
 
   it('logs CAPPED_OVERFLOW for both partial cap and 100% overflow cases', async () => {
     const ledgerRows: Array<Record<string, unknown>> = [];
-    const legBusinessRows: Array<{ businessAmountUsdt: string }> = [];
-    const bvLedgerRows: Array<{ bvAmount: string }> = [];
+    const legBusinessRows: Array<Record<string, unknown>> = [];
+    const bvLedgerRows: Array<Record<string, unknown>> = [];
     const txMock = {
       incomeLedger: {
         findUnique: async () => null,
@@ -495,8 +525,8 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
   });
 
   it('rejects package activation when Wallet.mainUsdtBalance is insufficient', async () => {
-    const legBusinessRows: Array<{ businessAmountUsdt: string }> = [];
-    const bvLedgerRows: Array<{ bvAmount: string }> = [];
+    const legBusinessRows: Array<Record<string, unknown>> = [];
+    const bvLedgerRows: Array<Record<string, unknown>> = [];
     const txMock = {
       memberPackage: { findUnique: async () => null },
       user: {
@@ -551,8 +581,8 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
   it('enforces overall 3X cap across all streams for non-working members (FINAL RULE)', async () => {
     const ledgerRows: Array<Record<string, unknown>> = [];
     let packageCappedCount = 0;
-    const legBusinessRows: Array<{ businessAmountUsdt: string }> = [];
-    const bvLedgerRows: Array<{ bvAmount: string }> = [];
+    const legBusinessRows: Array<Record<string, unknown>> = [];
+    const bvLedgerRows: Array<Record<string, unknown>> = [];
     const txMock = {
       incomeLedger: {
         findUnique: async () => null,
@@ -610,8 +640,8 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
   it('overall 3X cap already exceeded by working consumption blocks PERSONAL_ROI (FINAL RULE)', async () => {
     const ledgerRows: Array<Record<string, unknown>> = [];
     let packageCappedCount = 0;
-    const legBusinessRows: Array<{ businessAmountUsdt: string }> = [];
-    const bvLedgerRows: Array<{ bvAmount: string }> = [];
+    const legBusinessRows: Array<Record<string, unknown>> = [];
+    const bvLedgerRows: Array<Record<string, unknown>> = [];
     const txMock = {
       incomeLedger: {
         findUnique: async () => null,
@@ -711,5 +741,302 @@ describe('CappingService & PackagesService (Stage 2C-2 Unit Tests)', () => {
     assert.equal(kept.rankId, 5);
     assert.equal(kept.changed, false);
     assert.equal(updates, 1);
+  });
+
+  it('records leg business across a multi-hop chain (member -> sponsor -> grandparent) and ranks the sponsor', async () => {
+    const users = new Map<string, Record<string, unknown>>([
+      ['member-1', { id: 'member-1', isActive: true, isWorking: false, hasQualifiedSponsor: false, sponsorId: 'sponsor-1', combinedInvestmentUsdt: '0.0000', differentialRankId: 0 }],
+      ['member-2', { id: 'member-2', isActive: true, isWorking: false, hasQualifiedSponsor: false, sponsorId: 'sponsor-1', combinedInvestmentUsdt: '0.0000', differentialRankId: 0 }],
+      ['sponsor-1', { id: 'sponsor-1', isActive: true, isWorking: false, hasQualifiedSponsor: false, sponsorId: 'grandparent-1', combinedInvestmentUsdt: '0.0000', differentialRankId: 0, activeDirectCount: 0 }],
+      ['grandparent-1', { id: 'grandparent-1', isActive: true, isWorking: false, hasQualifiedSponsor: false, sponsorId: null, combinedInvestmentUsdt: '0.0000', differentialRankId: 0, activeDirectCount: 0 }],
+    ]);
+    const wallets = new Map<string, { mainUsdtBalance: string }>([
+      ['member-1', { mainUsdtBalance: '10000.0000' }],
+      ['member-2', { mainUsdtBalance: '10000.0000' }],
+    ]);
+    const plans = new Map([
+      ['plan-2500', { id: 'plan-2500', name: 'Gold', amountUsdt: { toString: () => '2500.00', toFixed: () => '2500.00' }, isActive: true }],
+      ['plan-625', { id: 'plan-625', name: 'Silver', amountUsdt: { toString: () => '625.00', toFixed: () => '625.00' }, isActive: true }],
+    ]);
+    const legRows: Array<Record<string, unknown>> = [];
+    const bvRows: Array<Record<string, unknown>> = [];
+    const createdPkgs: Array<Record<string, unknown>> = [];
+    const txMock = {
+      memberPackage: {
+        findUnique: async ({ where }: { where: { idempotencyKey?: string } }) =>
+          createdPkgs.find((p) => p.idempotencyKey === where.idempotencyKey) ?? null,
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          const pkg = { id: `pkg-${createdPkgs.length + 1}`, ...data };
+          createdPkgs.push(pkg);
+          return { ...pkg, plan: plans.get(data.planId as string) };
+        },
+      },
+      user: {
+        findUnique: async ({ where }: { where: { id: string } }) => {
+          const u = users.get(where.id);
+          return u
+            ? { roiCapConsumedUsdt: '0.0000', workingCapConsumedUsdt: '0.0000', ...u }
+            : null;
+        },
+        update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+          const u = users.get(where.id)!;
+          for (const [k, v] of Object.entries(data)) {
+            if (v && typeof v === 'object' && 'increment' in (v as Record<string, unknown>)) {
+              u[k] = Number(u[k] ?? 0) + Number((v as { increment: unknown }).increment);
+            } else {
+              u[k] = v;
+            }
+          }
+          return u;
+        },
+      },
+      packagePlan: { findUnique: async ({ where }: { where: { id: string } }) => plans.get(where.id) ?? null },
+      wallet: {
+        findUnique: async ({ where }: { where: { userId: string } }) => wallets.get(where.userId) ?? null,
+        update: async ({ where, data }: { where: { userId: string }; data: { mainUsdtBalance: { decrement: string } } }) => {
+          const w = wallets.get(where.userId)!;
+          w.mainUsdtBalance = (Number(w.mainUsdtBalance) - Number(data.mainUsdtBalance.decrement)).toFixed(4);
+          return w;
+        },
+      },
+      legBusinessUsdtLedger: {
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          legRows.push(data);
+          return data;
+        },
+        findMany: async ({ where }: { where: { userId: string } }) =>
+          legRows.filter((r) => r.userId === where.userId),
+      },
+      teamBvLedger: {
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          bvRows.push(data);
+          return data;
+        },
+      },
+      auditLog: { create: async () => ({ id: 'audit-x' }) },
+    };
+    const prismaMock = { $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock) };
+    const doubleEntryMock = { recordBatch: async () => ({ batch: { id: 'batch-x' }, deduplicated: false }) };
+    const capping = new CappingService(prismaMock as never, doubleEntryMock as never);
+    const service = new PackagesService(
+      prismaMock as never,
+      doubleEntryMock as never,
+      capping,
+      new RankQualificationService(prismaMock as never),
+      { creditDirectOnActivation: async () => ({ skipped: false }) } as never,
+      { evaluatePairMatchOnActivation: async () => ({ matched: false }) } as never,
+    );
+
+    await service.activatePackage({ userId: 'member-1', planId: 'plan-2500', idempotencyKey: 'mh-1', actorId: 'member-1' });
+    await service.activatePackage({ userId: 'member-2', planId: 'plan-625', idempotencyKey: 'mh-2', actorId: 'member-2' });
+
+    const sponsorLegs = legRows.filter((r) => r.userId === 'sponsor-1');
+    assert.equal(sponsorLegs.length, 2);
+    assert.equal(sponsorLegs[0].legRootDirectId, 'member-1');
+    assert.equal(sponsorLegs[0].businessAmountUsdt, '2500.00');
+    assert.equal(sponsorLegs[0].idempotencyKey, 'legbiz:pkg-1:sponsor-1');
+    assert.equal(sponsorLegs[1].legRootDirectId, 'member-2');
+    assert.equal(sponsorLegs[1].businessAmountUsdt, '625.00');
+    assert.equal(sponsorLegs[1].idempotencyKey, 'legbiz:pkg-2:sponsor-1');
+
+    const grandLegs = legRows.filter((r) => r.userId === 'grandparent-1');
+    assert.equal(grandLegs.length, 2);
+    assert.equal(grandLegs[0].legRootDirectId, 'sponsor-1');
+    assert.equal(grandLegs[0].idempotencyKey, 'legbiz:pkg-1:grandparent-1');
+    assert.equal(bvRows.filter((r) => r.userId === 'grandparent-1').length, 2);
+
+    // Sponsor: first $2500 + second $625 => Rank 1. Grandparent: one leg only => Rank 0.
+    assert.equal(users.get('sponsor-1')!.differentialRankId, 1);
+    assert.equal(users.get('grandparent-1')!.differentialRankId, 0);
+    // Two distinct directs qualified the sponsor (once per member) => count 2.
+    assert.equal(users.get('sponsor-1')!.activeDirectCount, 2);
+  });
+
+  it('idempotent activation retry does not duplicate packages, leg rows, or sponsor credits', async () => {
+    const createdPkgs: Array<Record<string, unknown>> = [];
+    const legRows: Array<Record<string, unknown>> = [];
+    const bvRows: Array<Record<string, unknown>> = [];
+    const state = {
+      user: { id: 'member-1', isActive: true, isWorking: false, hasQualifiedSponsor: false, sponsorId: 'sponsor-1', combinedInvestmentUsdt: '0.0000', differentialRankId: 0, roiCapConsumedUsdt: '0.0000', workingCapConsumedUsdt: '0.0000' },
+      sponsor: { id: 'sponsor-1', isActive: true, isWorking: false, activeDirectCount: 0, sponsorId: null, differentialRankId: 0, roiCapConsumedUsdt: '0.0000', workingCapConsumedUsdt: '0.0000' },
+      wallet: { mainUsdtBalance: '1000.0000' },
+    };
+    const txMock = {
+      memberPackage: {
+        findUnique: async ({ where }: { where: { idempotencyKey?: string } }) =>
+          createdPkgs.find((p) => p.idempotencyKey === where.idempotencyKey) ?? null,
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          const pkg = { id: 'pkg-1', ...data };
+          createdPkgs.push(pkg);
+          return pkg;
+        },
+      },
+      user: {
+        findUnique: async ({ where }: { where: { id: string } }) =>
+          where.id === 'member-1' ? state.user : state.sponsor,
+        update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+          const target = where.id === 'member-1' ? state.user : state.sponsor;
+          if (typeof data.combinedInvestmentUsdt === 'string') {
+            (target as Record<string, unknown>).combinedInvestmentUsdt = data.combinedInvestmentUsdt;
+          }
+          if (data.hasQualifiedSponsor) (target as Record<string, unknown>).hasQualifiedSponsor = true;
+          if (data.activeDirectCount && typeof data.activeDirectCount === 'object') {
+            (target as Record<string, unknown>).activeDirectCount = 1;
+            (target as Record<string, unknown>).isWorking = true;
+          }
+          return target;
+        },
+      },
+      packagePlan: {
+        findUnique: async () => ({
+          id: 'plan-100',
+          name: 'Starter',
+          amountUsdt: { toString: () => '100.00', toFixed: () => '100.00' },
+          isActive: true,
+        }),
+      },
+      wallet: {
+        findUnique: async () => state.wallet,
+        update: async ({ data }: { data: { mainUsdtBalance: { decrement: string } } }) => {
+          state.wallet.mainUsdtBalance = (Number(state.wallet.mainUsdtBalance) - Number(data.mainUsdtBalance.decrement)).toFixed(4);
+          return state.wallet;
+        },
+      },
+      legBusinessUsdtLedger: {
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          legRows.push(data);
+          return data;
+        },
+        findMany: async () => legRows,
+      },
+      teamBvLedger: {
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          bvRows.push(data);
+          return data;
+        },
+      },
+      auditLog: { create: async () => ({ id: 'audit-1' }) },
+    };
+    const prismaMock = { $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock) };
+    const doubleEntryMock = { recordBatch: async () => ({ batch: { id: 'batch-1' }, deduplicated: false }) };
+    const capping = new CappingService(prismaMock as never, doubleEntryMock as never);
+    const directCalls: Array<Record<string, unknown>> = [];
+    const service = new PackagesService(
+      prismaMock as never,
+      doubleEntryMock as never,
+      capping,
+      new RankQualificationService(prismaMock as never),
+      {
+        creditDirectOnActivation: async (input: Record<string, unknown>) => {
+          directCalls.push(input);
+          return { skipped: false };
+        },
+      } as never,
+      { evaluatePairMatchOnActivation: async () => ({ matched: false }) } as never,
+    );
+
+    const first = await service.activatePackage({ userId: 'member-1', planId: 'plan-100', idempotencyKey: 'retry-k1', actorId: 'member-1' });
+    assert.equal(first.deduplicated, false);
+    const second = await service.activatePackage({ userId: 'member-1', planId: 'plan-100', idempotencyKey: 'retry-k1', actorId: 'member-1' });
+    assert.equal(second.deduplicated, true);
+    assert.equal(createdPkgs.length, 1);
+    assert.equal(legRows.length, 1);
+    assert.equal(legRows[0].idempotencyKey, 'legbiz:pkg-1:sponsor-1');
+    assert.equal(bvRows.length, 1);
+    assert.equal(directCalls.length, 1);
+    assert.equal(state.wallet.mainUsdtBalance, '900.0000');
+    assert.equal(state.sponsor.activeDirectCount, 1);
+  });
+
+  it('idempotent upgrade retry does not re-charge wallet or duplicate leg rows', async () => {
+    const legRows: Array<Record<string, unknown>> = [];
+    const bvRows: Array<Record<string, unknown>> = [];
+    const state = {
+      user: { id: 'member-1', isActive: true, isWorking: false, sponsorId: 'sponsor-1', combinedInvestmentUsdt: '100.0000', differentialRankId: 0, roiCapConsumedUsdt: '0.0000', workingCapConsumedUsdt: '0.0000' },
+      wallet: { mainUsdtBalance: '500.0000' },
+      oldPkg: {
+        id: 'pkg-100',
+        userId: 'member-1',
+        status: 'ACTIVE',
+        amountUsdt: { toString: () => '100.00', toFixed: () => '100.00' },
+        plan: { id: 'plan-100', name: 'Starter' },
+      } as Record<string, unknown>,
+      newPkg: null as Record<string, unknown> | null,
+    };
+    const txMock = {
+      memberPackage: {
+        findUnique: async ({ where }: { where: { id?: string; idempotencyKey?: string } }) => {
+          if (where.idempotencyKey === 'upg-retry-1' && state.newPkg) return state.newPkg;
+          return where.id === 'pkg-100' ? state.oldPkg : null;
+        },
+        update: async ({ data }: { data: { status: string } }) => {
+          state.oldPkg.status = data.status;
+          return state.oldPkg;
+        },
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          state.newPkg = { id: 'pkg-500', ...data };
+          return state.newPkg;
+        },
+      },
+      user: {
+        findUnique: async () => ({ ...state.user }),
+        update: async ({ data }: { data: { combinedInvestmentUsdt?: string; differentialRankId?: number } }) => {
+          if (data.combinedInvestmentUsdt) state.user.combinedInvestmentUsdt = data.combinedInvestmentUsdt;
+          if (data.differentialRankId !== undefined) state.user.differentialRankId = data.differentialRankId;
+          return state.user;
+        },
+      },
+      legBusinessUsdtLedger: {
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          legRows.push(data);
+          return data;
+        },
+        findMany: async () => legRows,
+      },
+      teamBvLedger: {
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          bvRows.push(data);
+          return data;
+        },
+      },
+      packagePlan: {
+        findUnique: async () => ({
+          id: 'plan-500',
+          name: 'Bronze',
+          amountUsdt: { toString: () => '500.00', toFixed: () => '500.00' },
+          isActive: true,
+        }),
+      },
+      wallet: {
+        findUnique: async () => state.wallet,
+        update: async ({ data }: { data: { mainUsdtBalance: { decrement: string } } }) => {
+          state.wallet.mainUsdtBalance = (Number(state.wallet.mainUsdtBalance) - Number(data.mainUsdtBalance.decrement)).toFixed(4);
+          return state.wallet;
+        },
+      },
+      auditLog: { create: async () => ({ id: 'audit-upg' }) },
+    };
+    const prismaMock = { $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock) };
+    const doubleEntryMock = { recordBatch: async () => ({ batch: { id: 'batch-upg' }, deduplicated: false }) };
+    const capping = new CappingService(prismaMock as never, doubleEntryMock as never);
+    const service = new PackagesService(
+      prismaMock as never,
+      doubleEntryMock as never,
+      capping,
+      new RankQualificationService(prismaMock as never),
+      { creditDirectOnActivation: async () => ({ skipped: true }) } as never,
+      { evaluatePairMatchOnActivation: async () => ({ matched: false }) } as never,
+    );
+
+    const first = await service.upgradePackage({ userId: 'member-1', existingPackageId: 'pkg-100', targetPlanId: 'plan-500', idempotencyKey: 'upg-retry-1', actorId: 'member-1' });
+    assert.equal(first.deduplicated, false);
+    const second = await service.upgradePackage({ userId: 'member-1', existingPackageId: 'pkg-100', targetPlanId: 'plan-500', idempotencyKey: 'upg-retry-1', actorId: 'member-1' });
+    assert.equal(second.deduplicated, true);
+    assert.equal(legRows.length, 1);
+    assert.equal(legRows[0].idempotencyKey, 'legbiz:pkg-500:sponsor-1');
+    assert.equal(legRows[0].businessAmountUsdt, '400.00');
+    assert.equal(bvRows.length, 1);
+    assert.equal(state.wallet.mainUsdtBalance, '100.0000');
+    assert.equal(state.oldPkg.status, 'UPGRADED');
   });
 });

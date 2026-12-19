@@ -64,7 +64,11 @@ export class PackagesService {
       typeof legClient.legBusinessUsdtLedger?.create !== 'function' ||
       typeof legClient.teamBvLedger?.create !== 'function'
     ) {
-      return;
+      // Fail loud: silently skipping leg/rank recording would corrupt
+      // downstream Team BV and Differential qualification state.
+      throw new Error(
+        'LegBusinessUsdtLedger and TeamBvLedger delegates are required to record leg business.',
+      );
     }
 
     let childId: string | null = params.sourceUserId;
@@ -85,6 +89,7 @@ export class PackagesService {
           sourceUserId: params.sourceUserId,
           sourcePackageId: params.sourcePackageId,
           businessAmountUsdt: params.amountUsdt2dp,
+          idempotencyKey: `legbiz:${params.sourcePackageId}:${ancestorId}`,
         },
       });
       await legClient.teamBvLedger.create({
