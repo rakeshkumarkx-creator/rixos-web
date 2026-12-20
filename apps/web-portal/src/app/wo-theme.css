@@ -4,12 +4,11 @@
    sticky header. Additive only — does not override RIXOS glass styles. */
 
 .wo-grid-backdrop {
+  /* Grid itself now comes from the Wealth Orbit body backdrop below;
+     main keeps only the soft lighting glows to avoid double lines. */
   background-image:
     radial-gradient(760px 420px at 88% -6%, rgba(124, 58, 237, 0.16), transparent 62%),
-    radial-gradient(640px 360px at -12% 18%, rgba(34, 211, 238, 0.07), transparent 58%),
-    linear-gradient(rgba(167, 139, 250, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(167, 139, 250, 0.05) 1px, transparent 1px);
-  background-size: auto, auto, 44px 44px, 44px 44px;
+    radial-gradient(640px 360px at -12% 18%, rgba(34, 211, 238, 0.07), transparent 58%);
   border-radius: 24px;
 }
 
@@ -106,4 +105,130 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Light theme adjustments for Wealth Orbit layer */
+html[data-theme="light"] .wo-table-scroll thead th {
+  background: #ece7fa !important;
+  color: #372b5e !important;
+}
+html[data-theme="light"] .wo-grid-backdrop {
+  background-image:
+    radial-gradient(760px 420px at 88% -6%, rgba(124, 58, 237, 0.14), transparent 62%),
+    radial-gradient(640px 360px at -12% 18%, rgba(34, 211, 238, 0.1), transparent 58%);
+}
+
+/* ===== Wealth Orbit full background + theme colours (colours only, no layout) =====
+   Palette copied 1:1 from Wealth Orbit frontend/src/styles.css:
+   :root vars, body layered radial background, liquid-glass surfaces,
+   violet/gold gradient accents. Applied over RIXOS class hooks
+   (.rixos-cosmic-bg, .rixos-glass, .rixos-tile) which every portal
+   page already uses — so the whole portal re-themes without JSX changes. */
+:root {
+  --navy: #000000;
+  --navy2: #0a0a0a;
+  --panel: #111111;
+  --line: #262626;
+  --text: #eef4ff;
+  --muted: #a8a29e;
+  --wo-blue: #c084fc;
+  --wo-sky: #c4b5fd;
+  --wo-gold: #f5b921;
+  --wo-gold2: #ddd6fe;
+  --wo-green: #35d99a;
+  --wo-amber: #ffa726;
+  --wo-red: #ff6b6b;
+  --wo-gold-grad: linear-gradient(135deg, #c084fc 0%, #8b5cf6 45%, #6d28d9 100%);
+  --wo-glass-bg: linear-gradient(150deg, rgba(24, 24, 24, 0.62), rgba(5, 5, 5, 0.78));
+  --wo-glass-border: linear-gradient(135deg, rgba(255, 233, 168, 0.65), rgba(196, 181, 253, 0.35) 45%, rgba(245, 185, 33, 0.15));
+  /* RIXOS tokens remapped onto the Wealth Orbit palette */
+  --rixos-bg-deep: #000000;
+  --rixos-bg-panel: #0a0a0a;
+  --rixos-bg-card: #111111;
+  --rixos-purple: #8b5cf6;
+  --rixos-violet: #c084fc;
+  --rixos-magenta: #db2777;
+  --rixos-blue: #c4b5fd;
+  --rixos-cyan: #c084fc;
+  --rixos-emerald: #35d99a;
+  --rixos-amber: #ffa726;
+}
+
+/* Wealth Orbit body backdrop: warm top-right glow, violet bottom-left
+   glow, soft centre warmth over near-black — plus the fine grid. */
+body.rixos-cosmic-bg {
+  background:
+    radial-gradient(1100px 620px at 85% -10%, #2a1503 0, transparent 55%),
+    radial-gradient(900px 560px at -10% 110%, #241254 0, transparent 52%),
+    radial-gradient(700px 420px at 55% 45%, rgba(120, 53, 4, 0.20) 0, transparent 60%),
+    linear-gradient(rgba(167, 139, 250, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(167, 139, 250, 0.045) 1px, transparent 1px),
+    #000000;
+  background-size: auto, auto, auto, 44px 44px, 44px 44px, auto;
+  background-attachment: fixed;
+}
+
+/* Liquid-glass panels: Wealth Orbit glass recipe on RIXOS glass class */
+.rixos-glass {
+  background:
+    linear-gradient(150deg, rgba(24, 24, 24, 0.62), rgba(5, 5, 5, 0.78)),
+    linear-gradient(135deg, rgba(24, 19, 43, 0.98), rgba(8, 8, 14, 0.98) 72%);
+  border: 1px solid rgba(167, 139, 250, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(196, 181, 253, 0.08),
+    0 16px 44px rgba(0, 0, 12, 0.4);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+}
+.rixos-glass::before {
+  background: linear-gradient(90deg, transparent, rgba(255, 233, 168, 0.5), rgba(196, 181, 253, 0.35), transparent);
+}
+
+/* Hero-style panels (portfolio/dashboard cards reuse .rixos-glass):
+   Wealth Orbit snapshot gradient wash on hover-dark surfaces is kept
+   subtle so text stays readable everywhere. */
+
+/* Tiles: Wealth Orbit dark glass tiles */
+.rixos-tile {
+  background: linear-gradient(150deg, rgba(24, 24, 24, 0.62), rgba(5, 5, 5, 0.78));
+  border: 1px solid rgba(196, 181, 253, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 10px 24px rgba(0, 0, 10, 0.35);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+}
+
+/* Wealth Orbit light theme */
+html[data-theme="light"] {
+  --navy: #f4f6fb;
+  --navy2: #ffffff;
+  --panel: #ffffff;
+  --line: #d9cdf8;
+  --text: #172033;
+  --muted: #647089;
+  --rixos-bg-deep: #f4f6fb;
+  --rixos-bg-panel: #ffffff;
+  --rixos-bg-card: #ffffff;
+}
+html[data-theme="light"] body.rixos-cosmic-bg {
+  background:
+    radial-gradient(900px 500px at 90% -10%, #e9ddff 0, transparent 60%),
+    radial-gradient(700px 420px at -10% 110%, rgba(196, 181, 253, 0.35) 0, transparent 55%),
+    linear-gradient(rgba(124, 58, 237, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(124, 58, 237, 0.06) 1px, transparent 1px),
+    #f4f6fb;
+  background-size: auto, auto, 44px 44px, 44px 44px, auto;
+  background-attachment: fixed;
+}
+html[data-theme="light"] .rixos-glass {
+  background: linear-gradient(135deg, #ffffff, #f1edff);
+  border-color: #d9cdf8;
+  box-shadow: 0 18px 44px rgba(76, 29, 149, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+html[data-theme="light"] .rixos-tile {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.85), rgba(241, 237, 255, 0.75));
+  border-color: #d9cdf8;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 10px 24px rgba(76, 29, 149, 0.08);
 }
