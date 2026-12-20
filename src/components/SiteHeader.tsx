@@ -111,7 +111,7 @@ export default function SiteHeader() {
           ) : (
             <>
               <Link href="/login" className="btn btn-outline">
-                Login
+                Member Login
               </Link>
               <Link href="/register" className="btn btn-crimson">
                 Register
@@ -186,7 +186,7 @@ export default function SiteHeader() {
                 style={{ flex: 1 }}
                 onClick={() => setMobileOpen(false)}
               >
-                Login
+                Member Login
               </Link>
               <Link
                 href="/register"

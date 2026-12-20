@@ -29,6 +29,31 @@ export default function SiteFooter() {
           </div>
         </div>
 
+        <nav
+          aria-label="Account links"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "center",
+            gap: "0.75rem 1.5rem",
+            margin: "1.5rem 0 1rem",
+            fontSize: "0.9rem",
+          }}
+        >
+          <Link href="/login" style={{ color: "#e2e8f0", fontWeight: 600 }}>
+            Member Login
+          </Link>
+          <Link href="/register" style={{ color: "#e2e8f0", fontWeight: 600 }}>
+            Register
+          </Link>
+          <Link href="/login" style={{ color: "#fbbf24", fontWeight: 600 }}>
+            Admin Login
+          </Link>
+        </nav>
+        <p style={{ textAlign: "center", fontSize: "0.78rem", opacity: 0.7, marginBottom: "1rem" }}>
+          Admins sign in with the same secure login — your role opens the Admin Panel automatically.
+        </p>
+
         <div className="footer-bottom">
           <span>&copy; 2026 RIXOS GLOBAL DIGITAL ECOSYSTEM. All rights reserved.</span>
           <span>
