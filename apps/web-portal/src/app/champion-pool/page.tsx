@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActionMenu, AnimatedBar, AnimatedMoney, AnimatedNumber, ProgressRing, TrophySvg } from '@/components/viz';
+import PortalShell from '@/components/PortalShell';
 
 interface RankLeaderInfo {
   userId: string;
@@ -117,18 +118,21 @@ export default function ChampionPoolMemberPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto w-full max-w-4xl px-4 py-8">
-        <h1 className="text-2xl font-black tracking-tight text-white">LEADERSHIP CHAMPION POOL (100 DAYS)</h1>
-        <p className="mt-4 text-sm text-slate-300">Loading pool data…</p>
-      </main>
+      <PortalShell>
+        <main className="mx-auto w-full max-w-4xl px-4 py-8">
+          <h1 className="text-2xl font-black tracking-tight text-white">LEADERSHIP CHAMPION POOL (100 DAYS)</h1>
+          <p className="mt-4 text-sm text-slate-300">Loading pool data…</p>
+        </main>
+      </PortalShell>
     );
   }
 
   if (error) {
     return (
-      <main className="mx-auto w-full max-w-4xl px-4 py-8">
-        <h1 className="text-2xl font-black tracking-tight text-white">LEADERSHIP CHAMPION POOL (100 DAYS)</h1>
-        <div className="rixos-glass mt-4 rounded-2xl p-4 text-sm text-amber-200">
+      <PortalShell>
+        <main className="mx-auto w-full max-w-4xl px-4 py-8">
+          <h1 className="text-2xl font-black tracking-tight text-white">LEADERSHIP CHAMPION POOL (100 DAYS)</h1>
+          <div className="rixos-glass mt-4 rounded-2xl p-4 text-sm text-amber-200">
           <p>{error}</p>
           <button
             type="button"
@@ -137,8 +141,9 @@ export default function ChampionPoolMemberPage() {
           >
             Retry
           </button>
-        </div>
-      </main>
+          </div>
+        </main>
+      </PortalShell>
     );
   }
 
@@ -155,6 +160,7 @@ export default function ChampionPoolMemberPage() {
   const elapsedPct = Math.max(0, Math.min(100, ((100 - remainingDays) / 100) * 100));
 
   return (
+    <PortalShell>
     <main className="mx-auto w-full max-w-4xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
       {/* Trophy hero */}
       <section className="rixos-glass rixos-enter relative overflow-hidden rounded-3xl p-5 text-center sm:p-7" aria-label="Champion pool hero">
@@ -374,5 +380,6 @@ export default function ChampionPoolMemberPage() {
         )}
       </section>
     </main>
+    </PortalShell>
   );
 }

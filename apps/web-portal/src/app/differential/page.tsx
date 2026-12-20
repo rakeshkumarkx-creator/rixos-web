@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import PortalShell from '@/components/PortalShell';
 import { ActionMenu, AnimatedMoney, AnimatedBar, MedalSvg, ProgressRing } from '@/components/viz';
 
 interface DifferentialDashboard {
@@ -73,18 +74,22 @@ export default function DifferentialDashboardPage() {
 
   if (error) {
     return (
-      <main className="mx-auto w-full max-w-4xl px-4 py-8">
-        <h1 className="text-2xl font-black tracking-tight text-white">DIFFERENTIAL INCOME</h1>
-        <p className="rixos-glass mt-4 rounded-2xl px-4 py-3 text-sm text-amber-200">{error}</p>
-      </main>
+      <PortalShell>
+        <main className="mx-auto w-full max-w-4xl px-4 py-8">
+          <h1 className="text-2xl font-black tracking-tight text-white">DIFFERENTIAL INCOME</h1>
+          <p className="rixos-glass mt-4 rounded-2xl px-4 py-3 text-sm text-amber-200">{error}</p>
+        </main>
+      </PortalShell>
     );
   }
   if (!data) {
     return (
-      <main className="mx-auto w-full max-w-4xl px-4 py-8">
-        <h1 className="text-2xl font-black tracking-tight text-white">DIFFERENTIAL INCOME</h1>
-        <p className="mt-4 text-sm text-slate-300">Loading…</p>
-      </main>
+      <PortalShell>
+        <main className="mx-auto w-full max-w-4xl px-4 py-8">
+          <h1 className="text-2xl font-black tracking-tight text-white">DIFFERENTIAL INCOME</h1>
+          <p className="mt-4 text-sm text-slate-300">Loading…</p>
+        </main>
+      </PortalShell>
     );
   }
 
@@ -101,6 +106,7 @@ export default function DifferentialDashboardPage() {
   const barScale = Math.max(firstLeg, requiredSecond, secondLeg, 1);
 
   return (
+    <PortalShell>
     <main className="mx-auto w-full max-w-4xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
       {/* Hero: rank medal + slab + total differential */}
       <section className="rixos-glass rixos-enter overflow-hidden rounded-3xl p-5 sm:p-6" aria-label="Rank summary">
@@ -336,5 +342,6 @@ export default function DifferentialDashboardPage() {
         )}
       </section>
     </main>
+    </PortalShell>
   );
 }

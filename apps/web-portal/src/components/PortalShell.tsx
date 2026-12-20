@@ -24,17 +24,125 @@ interface NavItem {
   icon: string;
 }
 
-const MEMBER_NAV_ITEMS: NavItem[] = [
-  { href: '/dashboard', label: 'Dashboard', icon: 'grid' },
-  { href: '/dashboard/profile', label: 'Profile & Security', icon: 'user' },
-  { href: '/dashboard/wallets', label: 'Wallet & Finance', icon: 'wallet' },
-  { href: '/dashboard/team', label: 'Team & Genealogy', icon: 'users' },
-  { href: '/dashboard/income', label: 'Income Reports', icon: 'chart' },
-  { href: '/dashboard/packages', label: 'Packages & Upgrade', icon: 'target' },
-  { href: '/differential', label: 'Differential Rank', icon: 'layers' },
-  { href: '/dashboard/team-rewards', label: 'Team Business Reward', icon: 'award' },
-  { href: '/champion-pool', label: 'Champion Pool (100D)', icon: 'trophy' },
-  { href: '/dashboard/game-zone', label: 'Game Zone', icon: 'game' },
+interface NavGroup {
+  id: string;
+  label: string;
+  icon: string;
+  items: NavItem[];
+}
+
+const MEMBER_GROUPS: NavGroup[] = [
+  {
+    id: 'dashboard',
+    label: 'Dashboard',
+    icon: 'grid',
+    items: [{ href: '/dashboard', label: 'Home Dashboard', icon: 'home' }],
+  },
+  {
+    id: 'account',
+    label: 'Account',
+    icon: 'user',
+    items: [
+      { href: '/dashboard/profile', label: 'My Profile', icon: 'user' },
+      { href: '/dashboard/profile', label: 'KYC Verification', icon: 'idcard' },
+      { href: '/dashboard/profile#change-password', label: 'Security (Password & 2FA)', icon: 'lock' },
+      { href: '/dashboard/profile#edit-profile', label: 'Account Settings', icon: 'sliders' },
+    ],
+  },
+  {
+    id: 'wallet',
+    label: 'Wallet',
+    icon: 'wallet',
+    items: [
+      { href: '/dashboard/wallets#wallet-deposit', label: 'Deposit', icon: 'up' },
+      { href: '/dashboard/wallets#wallet-withdraw', label: 'Withdrawal', icon: 'down' },
+      { href: '/dashboard/wallets', label: 'Wallet Balance', icon: 'wallet' },
+      { href: '/dashboard/wallets#wallet-history', label: 'Transaction History', icon: 'clock' },
+      { href: '/dashboard/wallets#wallet-history', label: 'Deposit History', icon: 'up' },
+      { href: '/dashboard/wallets#wallet-history', label: 'Withdrawal History', icon: 'down' },
+    ],
+  },
+  {
+    id: 'investment',
+    label: 'Investment',
+    icon: 'target',
+    items: [
+      { href: '/dashboard/packages', label: 'Buy Package', icon: 'target' },
+      { href: '/dashboard/packages', label: 'My Investments', icon: 'layers' },
+      { href: '/dashboard/income?type=PERSONAL_ROI', label: 'ROI Earnings', icon: 'chart' },
+      { href: '/dashboard/packages', label: 'Upgrade Package', icon: 'up' },
+    ],
+  },
+  {
+    id: 'network',
+    label: 'My Network',
+    icon: 'users',
+    items: [
+      { href: '/dashboard', label: 'Invite & Refer', icon: 'share' },
+      { href: '/dashboard/team', label: 'Direct Referrals', icon: 'user' },
+      { href: '/dashboard/team', label: 'Team / Downline', icon: 'users' },
+      { href: '/dashboard/team', label: 'Level Team', icon: 'layers' },
+      { href: '/dashboard/team', label: 'Genealogy (Tree View)', icon: 'share' },
+      { href: '/dashboard/team', label: 'Team Business', icon: 'briefcase' },
+      { href: '/dashboard/team', label: "Today's Business", icon: 'chart' },
+      { href: '/dashboard/team', label: 'Total Business', icon: 'chart' },
+    ],
+  },
+  {
+    id: 'income',
+    label: 'Income',
+    icon: 'chart',
+    items: [
+      { href: '/dashboard/income', label: 'Income Overview', icon: 'chart' },
+      { href: '/dashboard/income?type=DIRECT_REFERRAL', label: 'Direct Income', icon: 'user' },
+      { href: '/dashboard/income?type=GENERATION_LEVEL', label: 'Generation Income', icon: 'layers' },
+      { href: '/differential', label: 'Differential Income', icon: 'target' },
+      { href: '/dashboard/income?type=SAME_RANK_EXTRA_20', label: 'Same Rank Extra', icon: 'award' },
+      { href: '/dashboard/income?type=EXCELLENCE_AWARD', label: 'Excellence Income', icon: 'trophy' },
+      { href: '/dashboard/team-rewards', label: 'Team Business Reward', icon: 'briefcase' },
+      { href: '/dashboard/income?type=PERSONAL_ROI', label: 'Daily ROI Income', icon: 'clock' },
+      { href: '/champion-pool', label: 'Leadership Champion Pool', icon: 'trophy' },
+    ],
+  },
+  {
+    id: 'rank',
+    label: 'Rank & Rewards',
+    icon: 'award',
+    items: [
+      { href: '/dashboard/profile', label: 'My Rank', icon: 'award' },
+      { href: '/differential', label: 'Rank Progress', icon: 'target' },
+      { href: '/dashboard/team-rewards', label: 'Rewards', icon: 'trophy' },
+    ],
+  },
+  {
+    id: 'game',
+    label: 'Game Zone',
+    icon: 'game',
+    items: [
+      { href: '/dashboard/game-zone', label: 'All Games', icon: 'game' },
+      { href: '/dashboard/game-zone', label: 'Game History', icon: 'clock' },
+    ],
+  },
+  {
+    id: 'reports',
+    label: 'Reports',
+    icon: 'reports',
+    items: [
+      { href: '/dashboard/income', label: 'Income Report', icon: 'reports' },
+      { href: '/dashboard/packages', label: 'Investment Report', icon: 'target' },
+      { href: '/dashboard/wallets#wallet-history', label: 'Withdrawal Report', icon: 'down' },
+      { href: '/dashboard/team', label: 'Business Report', icon: 'briefcase' },
+    ],
+  },
+  {
+    id: 'support',
+    label: 'Support',
+    icon: 'shield',
+    items: [
+      { href: '/dashboard/profile', label: 'Help & Support', icon: 'headset' },
+      { href: '/dashboard/profile', label: 'Contact Support', icon: 'share' },
+    ],
+  },
 ];
 
 const ADMIN_NAV_ITEMS: NavItem[] = [
@@ -45,6 +153,10 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: '/admin/champion-pool', label: 'Champion Pool (100D)', icon: 'trophy' },
   { href: '/admin/settings', label: 'Plan, Rates & Banner', icon: 'sliders' },
   { href: '/admin/audit-logs', label: 'Audit Logs', icon: 'shield' },
+];
+
+const ADMIN_GROUPS: NavGroup[] = [
+  { id: 'admin', label: 'Control Room', icon: 'shield', items: ADMIN_NAV_ITEMS },
 ];
 
 const ICONS: Record<string, string> = {
@@ -62,6 +174,14 @@ const ICONS: Record<string, string> = {
   trophy: 'M6 9H4.5a2.5 2.5 0 0 1 0-5H6m12 5h1.5a2.5 2.5 0 0 0 0-5H18M6 4h12v6a6 6 0 0 1-12 0V4Zm6 12v4m-4 0h8',
   shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z',
   sliders: 'M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 8h6',
+  idcard: 'M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm4 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm-2 5c.6-1.6 2-2.5 4-2.5s3.4.9 4 2.5m4-5.5h4m-4 3h4m-4 3h2.5',
+  lock: 'M7 11V8a5 5 0 0 1 10 0v3m-12 0h14v10H5V11Zm7 4v3',
+  clock: 'M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2',
+  up: 'M12 19V5m-6 6 6-6 6 6',
+  down: 'M12 5v14m6-6-6 6-6-6',
+  share: 'M12 3v7m0 0-3.5-3.5M12 10l3.5-3.5M5 12v8h14v-8',
+  briefcase: 'M3 8h18v12H3zM9 8V5h6v3m-9 5h12',
+  headset: 'M4 13a8 8 0 0 1 16 0m-12 0v3a2 2 0 0 0 2 2h1m6-5v3a2 2 0 0 1-2 2h-1m-9-6v6m6-6v6',
 };
 
 function Icon({ name, size = 18 }: { name: string; size?: number }) {
@@ -82,46 +202,122 @@ function Icon({ name, size = 18 }: { name: string; size?: number }) {
   );
 }
 
-function SidebarNavList({
-  items,
+function NavAccordion({
+  groups,
   pathname,
   onNavigate,
 }: {
-  items: NavItem[];
+  groups: NavGroup[];
   pathname: string;
   onNavigate?: () => void;
 }) {
+  const baseOf = (href: string) => href.split('#')[0].split('?')[0];
+  const flat = groups.flatMap((g) => g.items);
+  const activeItem = flat.find((i) => i.href === pathname) ?? flat.find((i) => baseOf(i.href) === pathname);
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!activeItem) return;
+    const group = groups.find((g) => g.items.some((i) => i.href === activeItem.href));
+    if (group) {
+      setOpenIds((prev) => {
+        if (prev.has(group.id)) return prev;
+        const next = new Set(prev);
+        next.add(group.id);
+        return next;
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
+
+  const toggle = (id: string) =>
+    setOpenIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
   return (
-    <nav className="flex-1 space-y-2 overflow-y-auto pr-1">
-      {items.map((item) => {
-        const active = pathname === item.href;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            className={`group flex items-center justify-between rounded-full border px-2.5 py-2 text-xs font-semibold transition ${
-              active
-                ? 'border-fuchsia-400/60 bg-gradient-to-r from-violet-600/90 via-purple-600/80 to-fuchsia-600/75 text-white shadow-lg shadow-purple-500/30'
-                : 'border-purple-500/20 bg-[#100b22]/85 text-slate-200 hover:border-purple-400/45 hover:bg-[#171030]'
-            }`}
-          >
-            <span className="flex items-center gap-3 min-w-0">
-              <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-md transition ${
-                  active
-                    ? 'bg-white/20 text-white shadow-fuchsia-400/30'
-                    : 'bg-gradient-to-br from-violet-500/80 to-purple-700/90 text-white shadow-purple-600/30 group-hover:brightness-110'
-                }`}
-              >
-                <Icon name={item.icon} size={15} />
+    <nav className="nav-scroll min-h-0 flex-1 space-y-2 overflow-y-auto pb-1 pr-1" aria-label="Portal navigation">
+      {groups.map((group) => {
+        const single = group.items.length === 1;
+        const open = single || openIds.has(group.id);
+        const groupActive = group.items.some((i) => i === activeItem);
+        const headerCls = `flex w-full items-center justify-between gap-2 rounded-full border px-2.5 py-2 text-left transition ${
+          groupActive && !open
+            ? 'border-fuchsia-400/60 bg-gradient-to-r from-violet-600/80 to-fuchsia-600/70 text-white shadow-lg shadow-purple-500/30'
+            : 'border-white/10 bg-[#0d0d13] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:border-purple-400/40'
+        }`;
+        const headerInner = (
+          <>
+            <span className="flex min-w-0 items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white shadow-md shadow-purple-600/40">
+                <Icon name={group.icon} size={16} />
               </span>
-              <span className="truncate">{item.label}</span>
+              <span className="truncate text-[13px] font-bold">{group.label}</span>
             </span>
-            <span className={`pr-1.5 text-sm ${active ? 'text-white' : 'text-slate-400'}`}>
-              &rsaquo;
-            </span>
-          </Link>
+            {!single && (
+              <svg
+                viewBox="0 0 24 24"
+                className={`h-4 w-4 shrink-0 text-fuchsia-300 transition-transform duration-300 ${open ? 'rotate-180' : ''}`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            )}
+          </>
+        );
+
+        return (
+          <div key={group.id}>
+            {single ? (
+              <Link href={group.items[0].href} onClick={onNavigate} className={headerCls} aria-current={groupActive ? 'page' : undefined}>
+                {headerInner}
+              </Link>
+            ) : (
+              <button type="button" onClick={() => toggle(group.id)} aria-expanded={open} className={headerCls}>
+                {headerInner}
+              </button>
+            )}
+            {!single && (
+              <div
+                className={`grid transition-all duration-300 ease-out ${open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+              >
+                <div className="overflow-hidden">
+                  <div className="relative ml-5 space-y-1 border-l border-dashed border-purple-400/30 py-2 pl-4">
+                    {group.items.map((item) => {
+                      const active = item === activeItem;
+                      return (
+                        <Link
+                          key={`${item.href}-${item.label}`}
+                          href={item.href}
+                          onClick={onNavigate}
+                          aria-current={active ? 'page' : undefined}
+                          className={`group flex items-center gap-2.5 rounded-full px-2.5 py-2 text-xs font-semibold transition active:scale-[0.99] ${
+                            active
+                              ? 'bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 text-white shadow-lg shadow-purple-500/35'
+                              : 'text-slate-300 hover:bg-purple-500/15 hover:text-white'
+                          }`}
+                        >
+                          <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${active ? 'bg-white/20 text-white' : 'bg-purple-500/20 text-fuchsia-300'}`}>
+                            <Icon name={item.icon} size={12} />
+                          </span>
+                          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                          <span className={active ? 'text-white' : 'text-slate-500'}>&rsaquo;</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         );
       })}
     </nav>
@@ -137,6 +333,59 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
   const [authChecked, setAuthChecked] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [notifAnnouncement, setNotifAnnouncement] = useState<string | null>(null);
+  const [notifSpin, setNotifSpin] = useState<{ roiDate: string; roiPct: string; roiAmount: string } | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('rixos-theme');
+      if (saved === 'light' || saved === 'dark') setTheme(saved);
+    } catch {
+      // storage unavailable — dark default
+    }
+  }, []);
+
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    document.documentElement.dataset.theme = next === 'light' ? 'light' : '';
+    try {
+      window.localStorage.setItem('rixos-theme', next);
+    } catch {
+      // ignore storage failures
+    }
+  };
+
+  useEffect(() => {
+    if (!authChecked || !user) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const overview = await apiFetch<{
+          user?: { profilePhotoUrl?: string | null };
+          announcementBanner?: string | null;
+        }>('/members/overview');
+        if (cancelled) return;
+        setPhotoUrl(overview.user?.profilePhotoUrl ?? null);
+        setNotifAnnouncement(overview.announcementBanner ?? null);
+      } catch {
+        // notifications are best-effort; silence keeps shell usable offline
+      }
+      try {
+        const spins = await apiFetch<Array<{ roiDate: string; roiPct: string; roiAmount: string }>>(
+          '/daily-spin/history',
+        );
+        if (!cancelled && Array.isArray(spins) && spins.length > 0) setNotifSpin(spins[0]);
+      } catch {
+        // best-effort
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authChecked, user]);
 
   useEffect(() => {
     const token = getAccessToken();
@@ -190,14 +439,14 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
 
   const adminUser = isAdminRole(user.role);
   const inAdminSpace = adminUser && (requireAdmin || pathname.startsWith('/admin'));
-  const navItems = inAdminSpace ? ADMIN_NAV_ITEMS : MEMBER_NAV_ITEMS;
+  const navGroups = inAdminSpace ? ADMIN_GROUPS : MEMBER_GROUPS;
   const spaceLabel = inAdminSpace ? 'CONTROL ROOM' : 'MEMBER SPACE';
   const homeHref = inAdminSpace ? '/admin' : '/dashboard';
 
   return (
     <div className="min-h-screen pb-24 lg:flex lg:pb-0">
       {/* Desktop Sidebar (Glowing Pill Navigation) */}
-      <aside className="hidden lg:flex lg:w-72 lg:flex-col lg:border-r lg:border-purple-500/20 lg:bg-[#070511]/95 lg:p-4">
+      <aside className="hidden lg:flex lg:w-72 lg:flex-col lg:border-r lg:border-purple-500/20 lg:bg-[#050505] lg:p-4">
         <Link href={homeHref} className="mb-4 flex items-center gap-3 px-1">
           <img
             src="/portal/assets/rixos-logo-official.png"
@@ -214,8 +463,13 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
 
         {/* User Profile Pill Card */}
         <div className="mb-4 flex items-center gap-3 rounded-2xl border border-purple-500/30 bg-[#100b22]/90 p-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-600 text-xs font-black text-white shadow-md shadow-purple-500/40">
-            {user.username.slice(0, 2).toUpperCase()}
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-600 text-xs font-black text-white shadow-md shadow-purple-500/40">
+            {user.profilePhotoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={user.profilePhotoUrl} alt="" className="h-full w-full rounded-full object-cover" />
+              ) : (
+                user.username.slice(0, 2).toUpperCase()
+              )}
           </div>
           <div className="min-w-0">
             <div className="truncate text-xs font-extrabold uppercase text-white">{user.username}</div>
@@ -229,7 +483,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
           {spaceLabel}
         </div>
 
-        <SidebarNavList items={navItems} pathname={pathname} />
+        <NavAccordion groups={navGroups} pathname={pathname} />
 
         <div className="mt-4 space-y-2.5 border-t border-purple-500/20 pt-4">
           {adminUser && !inAdminSpace && (
@@ -249,9 +503,9 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full rounded-full border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-200 hover:bg-rose-500/20"
+            className="w-full rounded-full border border-rose-500/50 bg-gradient-to-r from-rose-600/25 to-rose-900/20 px-3 py-2.5 text-xs font-bold text-rose-100 shadow-md shadow-rose-950/40 transition hover:brightness-125 active:scale-[0.99]"
           >
-            Sign Out
+            Logout
           </button>
         </div>
       </aside>
@@ -295,33 +549,81 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
             <div className="relative flex items-center gap-2.5">
               <button
                 type="button"
+                onClick={toggleTheme}
+                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to night mode'}
+                title={theme === 'dark' ? 'Light mode' : 'Night mode'}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-purple-500/30 bg-purple-950/50 text-amber-200 transition hover:bg-purple-800/50"
+              >
+                {theme === 'dark' ? (
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+                  </svg>
+                ) : (
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+                  </svg>
+                )}
+              </button>
+              <button
+                type="button"
                 onClick={() => setBellOpen((v) => !v)}
-                aria-label="System Status"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-purple-500/30 bg-purple-950/50 text-slate-200"
+                aria-label="Notifications"
+                className="relative flex h-9 w-9 items-center justify-center rounded-full border border-purple-500/30 bg-purple-950/50 text-slate-200 transition hover:bg-purple-800/50"
               >
                 <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
                   <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                 </svg>
+                {(notifAnnouncement || notifSpin) && (
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-fuchsia-400 shadow-[0_0_6px_rgba(217,70,239,0.9)]" aria-hidden="true" />
+                )}
               </button>
 
               <Link
                 href={inAdminSpace ? '/admin/settings' : '/dashboard/profile'}
                 aria-label={inAdminSpace ? 'Admin Settings' : 'Member Profile'}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-fuchsia-400/50 bg-gradient-to-br from-violet-600/70 to-fuchsia-600/70 text-xs font-bold text-white"
+                className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-fuchsia-400/50 bg-gradient-to-br from-violet-600/70 to-fuchsia-600/70 text-xs font-bold text-white"
               >
-                {user.username.slice(0, 2).toUpperCase()}
+                {photoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={photoUrl} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  user.username.slice(0, 2).toUpperCase()
+                )}
               </Link>
 
               {bellOpen && (
-                <div className="rixos-glass absolute right-0 top-11 z-40 w-64 rounded-2xl p-3 text-xs text-slate-200">
-                  <div className="font-semibold text-purple-200">System Status</div>
-                  <p className="mt-1 text-[11px] text-slate-300">
-                    Safety Gate: <code>REAL_MONEY_OPERATIONS_ENABLED={String(realMoneyEnabled)}</code>
-                  </p>
-                  <p className="mt-1 text-[11px] text-slate-400">
-                    Signed in as <strong>{user.username}</strong> ({user.role}).
-                  </p>
+                <div className="rixos-glass rixos-popup-in fixed right-4 top-16 z-50 w-[min(18rem,calc(100vw-2rem))] rounded-2xl p-3 text-xs text-slate-200">
+                  <div className="font-bold text-white">Notifications</div>
+                  <div className="mt-2 space-y-2">
+                    {notifAnnouncement && (
+                      <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2">
+                        <div className="text-[10px] font-bold uppercase tracking-widest text-amber-300">Announcement</div>
+                        <p className="mt-0.5 text-[11px] text-amber-100">{notifAnnouncement}</p>
+                      </div>
+                    )}
+                    {notifSpin && (
+                      <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3 py-2">
+                        <div className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">Latest Daily ROI · {notifSpin.roiDate}</div>
+                        <p className="mt-0.5 text-[11px] text-emerald-100">
+                          Spin credited <strong>{Number.parseFloat(notifSpin.roiPct).toFixed(2)}%</strong> ROI · ${Number(notifSpin.roiAmount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT
+                        </p>
+                      </div>
+                    )}
+                    {!notifAnnouncement && !notifSpin && (
+                      <p className="text-[11px] text-slate-400">No new notifications.</p>
+                    )}
+                  </div>
+                  <div className="mt-3 border-t border-purple-400/20 pt-2">
+                    <div className="font-semibold text-purple-200">System Status</div>
+                    <p className="mt-1 text-[11px] text-slate-300">
+                      Safety Gate: <code>REAL_MONEY_OPERATIONS_ENABLED={String(realMoneyEnabled)}</code>
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      Signed in as <strong>{user.username}</strong> ({user.role}).
+                    </p>
+                  </div>
                 </div>
               )}
             </div>
@@ -348,7 +650,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
         )}
 
         {/* Page Content */}
-        <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">{children}</main>
+        <main className="wo-grid-backdrop mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">{children}</main>
       </div>
 
       {/* Mobile Slide-Over Drawer (Image 1 Glowing Icon Pills) */}
@@ -358,7 +660,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
             className="fixed inset-0 bg-black/75 backdrop-blur-sm"
             onClick={() => setDrawerOpen(false)}
           />
-          <div className="relative z-10 flex w-72 flex-col border-r border-purple-500/30 bg-[#070511] p-4">
+          <div className="relative z-10 flex w-72 flex-col border-r border-purple-500/30 bg-[#050505] p-4">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <img
@@ -381,8 +683,13 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
             </div>
 
             <div className="mb-4 flex items-center gap-3 rounded-2xl border border-purple-500/30 bg-[#100b22] p-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-600 text-xs font-black text-white">
-                {user.username.slice(0, 2).toUpperCase()}
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-600 text-xs font-black text-white">
+                {user.profilePhotoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={user.profilePhotoUrl} alt="" className="h-full w-full rounded-full object-cover" />
+              ) : (
+                user.username.slice(0, 2).toUpperCase()
+              )}
               </div>
               <div className="min-w-0">
                 <div className="truncate text-xs font-extrabold uppercase text-white">{user.username}</div>
@@ -396,7 +703,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               {spaceLabel}
             </div>
 
-            <SidebarNavList items={navItems} pathname={pathname} onNavigate={() => setDrawerOpen(false)} />
+            <NavAccordion groups={navGroups} pathname={pathname} onNavigate={() => setDrawerOpen(false)} />
 
             <div className="mt-4 space-y-2 border-t border-purple-500/20 pt-3">
               <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-[#0d141d] px-3 py-2 text-[11px] text-slate-200">
@@ -406,9 +713,9 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               <button
                 type="button"
                 onClick={handleLogout}
-                className="w-full rounded-full border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-200"
+                className="mt-1 w-full rounded-full border border-rose-500/50 bg-gradient-to-r from-rose-600/25 to-rose-900/20 px-3 py-2.5 text-xs font-bold text-rose-100 shadow-md shadow-rose-950/40 transition hover:brightness-125 active:scale-[0.99]"
               >
-                Sign out
+                Logout
               </button>
             </div>
           </div>

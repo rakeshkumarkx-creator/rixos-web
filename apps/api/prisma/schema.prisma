@@ -87,6 +87,8 @@ model User {
   sponsor             User?     @relation("SponsorTree", fields: [sponsorId], references: [id])
   directs             User[]    @relation("SponsorTree")
   bep20WalletAddress  String?
+  phone               String?
+  profilePhotoUrl     String?  @db.Text
   activeDirectCount      Int       @default(0)
   isWorking              Boolean   @default(false)
   hasQualifiedSponsor    Boolean   @default(false)

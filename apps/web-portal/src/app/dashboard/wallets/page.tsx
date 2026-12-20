@@ -3,7 +3,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { isRealMoneyOperationsEnabled } from '@rixos/shared-config';
 import PortalShell from '@/components/PortalShell';
+import Link from 'next/link';
 import { apiFetch, formatUsdtDisplay } from '@/lib/api';
+import { AnimatedMoney } from '@/components/viz';
 
 interface WalletSummaryResponse {
   mainUsdtBalance: string;
@@ -91,6 +93,7 @@ export default function MemberWalletsPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(null);
 
+  const [hideBalance, setHideBalance] = useState(false);
   const [txHash, setTxHash] = useState('');
   const [wdAmount, setWdAmount] = useState('10');
   const [wdAddress, setWdAddress] = useState('');
@@ -268,8 +271,62 @@ export default function MemberWalletsPage() {
           </div>
         )}
 
+        {/* Available balance hero: purple gradient accent on black */}
+        <section className="wallet-hero rixos-enter relative overflow-hidden rounded-3xl p-5 sm:p-6" aria-label="Available balance">
+          <img
+            src="/portal/assets/rixos-logo-official.png"
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-4 -top-4 h-32 w-32 rounded-[28px] object-cover opacity-25"
+          />
+          <div className="relative flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-purple-100/90">
+                Available Balance
+                <button
+                  type="button"
+                  onClick={() => setHideBalance((v) => !v)}
+                  aria-label={hideBalance ? 'Show balance' : 'Hide balance'}
+                  className="rounded-full border border-white/30 bg-white/10 px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-white backdrop-blur transition hover:bg-white/20"
+                >
+                  {hideBalance ? 'Show' : 'Hide'}
+                </button>
+              </div>
+              <div className="mt-1.5 text-4xl font-black tracking-tight text-white sm:text-5xl">
+                {hideBalance ? '••••••' : <AnimatedMoney value={wallets?.mainUsdtBalance ?? '0'} />}
+              </div>
+              <div className="mt-1 text-xs text-purple-100/85">
+                Overall deposited{' '}
+                <strong className="text-white">${formatUsdtDisplay(wallets?.totalDeposited ?? '0')}</strong>
+                {' '}· Withdrawn{' '}
+                <strong className="text-white">${formatUsdtDisplay(wallets?.totalWithdrawn ?? '0')}</strong>
+              </div>
+            </div>
+          </div>
+          <div className="relative mt-5 grid grid-cols-3 gap-2">
+            <a
+              href="#wallet-deposit"
+              className="rounded-2xl bg-white px-3 py-3 text-center text-xs font-black text-purple-950 shadow-lg shadow-black/30 transition hover:brightness-110 active:scale-[0.98]"
+            >
+              ↑ Deposit
+            </a>
+            <a
+              href="#wallet-withdraw"
+              className="rounded-2xl border border-white/35 bg-white/10 px-3 py-3 text-center text-xs font-bold text-white backdrop-blur transition hover:bg-white/20 active:scale-[0.98]"
+            >
+              ↓ Withdraw
+            </a>
+            <Link
+              href="/dashboard/packages"
+              className="rounded-2xl border border-white/35 bg-black/25 px-3 py-3 text-center text-xs font-bold text-white backdrop-blur transition hover:bg-black/40 active:scale-[0.98]"
+            >
+              Invest
+            </Link>
+          </div>
+        </section>
+
         {/* 1. Wallet Overview */}
-        <section className="rixos-glass rounded-2xl p-4">
+        <section className="wallet-panel rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '70ms' }}>
           <h1 className="text-lg font-extrabold text-white sm:text-xl">My Wallets (USDT)</h1>
           <p className="mt-0.5 text-xs text-slate-400">
             Live balances from PostgreSQL Wallet &amp; Double-Entry Ledger.
@@ -279,11 +336,11 @@ export default function MemberWalletsPage() {
             {walletCards.map((card) => (
               <div
                 key={card.label}
-                className={`rounded-xl border bg-gradient-to-br p-3.5 ${card.tone}`}
+                className={`rounded-2xl border bg-[#0a0a12] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ${card.tone}`}
               >
                 <div className="text-xs font-semibold text-slate-200">{card.label}</div>
                 <div className="mt-1 text-lg font-black text-white">
-                  ${formatUsdtDisplay(card.amount, 4)} <span className="text-xs">USDT</span>
+                  <AnimatedMoney value={card.amount} />
                 </div>
                 <div className="mt-1 text-[10px] text-slate-300/80">{card.sub}</div>
               </div>
@@ -309,14 +366,14 @@ export default function MemberWalletsPage() {
         {/* 2. Deposit & Withdrawal Interfaces */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* BEP-20 Deposit Interface */}
-          <section className="rixos-glass rounded-2xl p-4">
+          <section className="wallet-panel rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5" style={{ animationDelay: '140ms' }} id="wallet-deposit">
             <h2 className="text-base font-bold text-white">BEP-20 USDT Deposit</h2>
             <p className="mt-1 text-xs text-slate-400">
               Network: BSC (BEP-20 USDT only) · Minimum Deposit:{' '}
               <strong>{depositConfig?.minDepositUsdt ?? '100'} USDT</strong>
             </p>
 
-            <div className="mt-3 space-y-1.5 rounded-xl border border-purple-500/25 bg-[#120d24] p-3 text-xs text-slate-300">
+            <div className="mt-3 space-y-1.5 rounded-xl border border-white/10 bg-black/60 p-3 text-xs text-slate-300">
               <div>
                 <span className="text-slate-400">Company Deposit Address: </span>
                 <code className="break-all text-purple-200">
@@ -351,7 +408,7 @@ export default function MemberWalletsPage() {
               <button
                 type="submit"
                 disabled={!realMoneyEnabled || submitting}
-                className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-4 py-2.5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                className="w-full rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-xs font-bold text-white shadow-lg shadow-fuchsia-600/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {realMoneyEnabled ? 'Submit BEP-20 Deposit' : 'Disabled (REAL_MONEY_OPERATIONS_ENABLED=false)'}
               </button>
@@ -359,7 +416,7 @@ export default function MemberWalletsPage() {
           </section>
 
           {/* 90/5/5 Withdrawal Interface */}
-          <section className="rixos-glass rounded-2xl p-4">
+          <section className="wallet-panel rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5" style={{ animationDelay: '200ms' }} id="wallet-withdraw">
             <h2 className="text-base font-bold text-white">Request Withdrawal (90 / 5 / 5)</h2>
             <p className="mt-1 text-xs text-slate-400">
               Min: <strong>10 USDT</strong> · Max: <strong>Not Configured</strong> · Total Deduction:{' '}
@@ -380,7 +437,7 @@ export default function MemberWalletsPage() {
               </div>
 
               {/* Live Deduction Breakdown */}
-              <div className="rounded-xl border border-purple-500/25 bg-[#120d24] p-3 text-xs">
+              <div className="rounded-xl border border-white/10 bg-black/60 p-3 text-xs">
                 <div className="flex justify-between text-slate-300">
                   <span>Member Receives (90%):</span>
                   <strong className="text-emerald-300">${wdPreview.net90} USDT</strong>
@@ -411,7 +468,7 @@ export default function MemberWalletsPage() {
               <button
                 type="submit"
                 disabled={!realMoneyEnabled || !wdPreview.valid || submitting}
-                className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2.5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                className="w-full rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-xs font-bold text-white shadow-lg shadow-fuchsia-600/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {realMoneyEnabled ? 'Request Withdrawal' : 'Disabled (REAL_MONEY_OPERATIONS_ENABLED=false)'}
               </button>
@@ -420,7 +477,7 @@ export default function MemberWalletsPage() {
         </div>
 
         {/* 3. Transaction History */}
-        <section className="rixos-glass rounded-2xl p-4">
+        <section className="wallet-panel rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5" style={{ animationDelay: '260ms' }} id="wallet-history">
           <h2 className="mb-3 text-sm font-bold text-white sm:text-base">
             Deposits, Withdrawals &amp; Refund History
           </h2>
@@ -428,7 +485,7 @@ export default function MemberWalletsPage() {
           {loading ? (
             <p className="py-6 text-center text-xs text-slate-300">Loading wallet transactions…</p>
           ) : combinedHistory.length === 0 ? (
-            <div className="rounded-xl border border-purple-500/20 bg-[#120d24]/70 p-6 text-center text-xs text-slate-400">
+            <div className="rounded-xl border border-purple-500/20 bg-black/60/70 p-6 text-center text-xs text-slate-400">
               No deposit or withdrawal transactions recorded yet.
             </div>
           ) : (
@@ -436,7 +493,7 @@ export default function MemberWalletsPage() {
               {combinedHistory.map((item) => (
                 <div
                   key={item.id}
-                  className="flex flex-col justify-between gap-2 rounded-xl border border-purple-500/25 bg-[#110c23]/90 p-3 sm:flex-row sm:items-center"
+                  className="flex flex-col justify-between gap-2 rounded-xl border border-purple-500/25 bg-[#0a0a12] p-3 sm:flex-row sm:items-center"
                 >
                   <div>
                     <div className="flex flex-wrap items-center gap-2">

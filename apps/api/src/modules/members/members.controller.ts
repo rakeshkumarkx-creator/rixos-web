@@ -1,4 +1,4 @@
-import { Controller, Get, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { AuthenticatedUser } from '../auth/auth.types';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -15,6 +15,24 @@ export class MembersController {
   @Roles(Role.MEMBER, Role.SUPER_ADMIN)
   getOverview(@Req() req: { user: AuthenticatedUser }) {
     return this.membersService.getMemberOverview(req.user.userId);
+  }
+
+  @Patch('me')
+  @Roles(Role.MEMBER, Role.SUPER_ADMIN)
+  updateMyProfile(
+    @Req() req: { user: AuthenticatedUser },
+    @Body() body: { username?: string; bep20WalletAddress?: string | null; phone?: string | null },
+  ) {
+    return this.membersService.updateMyProfile(req.user.userId, body ?? {});
+  }
+
+  @Post('me/photo')
+  @Roles(Role.MEMBER, Role.SUPER_ADMIN)
+  updateMyPhoto(
+    @Req() req: { user: AuthenticatedUser },
+    @Body() body: { photoDataUrl?: string },
+  ) {
+    return this.membersService.updateMyPhoto(req.user.userId, body?.photoDataUrl ?? '');
   }
 
   @Get('team')

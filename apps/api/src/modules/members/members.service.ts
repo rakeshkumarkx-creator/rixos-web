@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { formatUsdt4 } from '../double-entry/double-entry.types';
 import { getDifferentialRankDef } from '../differential-income/differential-income.service';
@@ -14,6 +14,73 @@ export class MembersService {
     @Optional() private readonly settingsService?: SystemSettingsService,
   ) {}
 
+  async updateMyProfile(
+    userId: string,
+    input: { username?: string; bep20WalletAddress?: string | null; phone?: string | null },
+  ) {
+    const data: { username?: string; bep20WalletAddress?: string | null; phone?: string | null } = {};
+
+    if (input.username !== undefined) {
+      const username = input.username.trim();
+      if (!/^[a-zA-Z0-9_]{3,30}$/.test(username)) {
+        throw new BadRequestException('Username must be 3-30 characters (letters, numbers, underscore).');
+      }
+      const clash = await this.prisma.user.findFirst({
+        where: { username, NOT: { id: userId } },
+        select: { id: true },
+      });
+      if (clash) throw new BadRequestException('Username already taken.');
+      data.username = username;
+    }
+
+    if (input.bep20WalletAddress !== undefined) {
+      const wallet = input.bep20WalletAddress?.trim() || null;
+      if (wallet && !/^0x[0-9a-fA-F]{40}$/.test(wallet)) {
+        throw new BadRequestException('Invalid BEP-20 wallet address.');
+      }
+      data.bep20WalletAddress = wallet;
+    }
+
+    if (input.phone !== undefined) {
+      const phone = input.phone?.trim() || null;
+      if (phone && !/^\+?[0-9\s-]{7,20}$/.test(phone)) {
+        throw new BadRequestException('Invalid phone number.');
+      }
+      data.phone = phone;
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data,
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        phone: true,
+        profilePhotoUrl: true,
+        bep20WalletAddress: true,
+        referralCode: true,
+      },
+    });
+    return updated;
+  }
+
+  async updateMyPhoto(userId: string, photoDataUrl: string) {
+    const value = photoDataUrl?.trim() ?? '';
+    if (!/^data:image\/(png|jpeg|webp);base64,/.test(value)) {
+      throw new BadRequestException('Profile photo must be a PNG, JPG or WEBP image.');
+    }
+    if (value.length > 700_000) {
+      throw new BadRequestException('Profile photo is too large (max about 512 KB).');
+    }
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: { profilePhotoUrl: value },
+      select: { id: true, username: true, profilePhotoUrl: true },
+    });
+    return updated;
+  }
+
   async getMemberOverview(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -25,6 +92,8 @@ export class MembersService {
         referralCode: true,
         sponsorId: true,
         bep20WalletAddress: true,
+        phone: true,
+        profilePhotoUrl: true,
         isActive: true,
         isWorking: true,
         activeDirectCount: true,

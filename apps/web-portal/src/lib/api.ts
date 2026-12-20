@@ -6,6 +6,7 @@ export interface AuthUser {
   userId: string;
   username: string;
   role: UserRole;
+  profilePhotoUrl?: string | null;
   impersonatedByAdminId?: string;
 }
 

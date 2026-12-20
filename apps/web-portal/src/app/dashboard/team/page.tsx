@@ -1,13 +1,15 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import PortalShell from '@/components/PortalShell';
-import { apiFetch, formatUsdtDisplay } from '@/lib/api';
+import { AnimatedBar, AnimatedMoney, AnimatedNumber } from '@/components/viz';
+import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
 
 interface TeamMember {
   id: string;
   username: string;
   referralCode: string;
+  sponsorId: string | null;
   isActive: boolean;
   isWorking: boolean;
   activeDirectCount: number;
@@ -17,7 +19,10 @@ interface TeamMember {
   createdAt: string;
 }
 
+type EnrichedMember = TeamMember & { level: number };
+
 interface TeamTreeResponse {
+  rootUserId: string;
   totalMembers: number;
   truncated: boolean;
   unlockedGenerationLevels: number;
@@ -30,49 +35,317 @@ interface TeamTreeResponse {
   }>;
 }
 
+interface OverviewResponse {
+  user: {
+    id: string;
+    username: string;
+    referralCode: string;
+  };
+}
+
+type FilterKey = 'all' | 'direct' | 'indirect' | 'active' | 'inactive' | 'left' | 'right';
+
+const FILTERS: Array<{ key: FilterKey; label: string }> = [
+  { key: 'all', label: 'All Members' },
+  { key: 'direct', label: 'Direct Members' },
+  { key: 'indirect', label: 'Indirect Members' },
+  { key: 'active', label: 'Active Members' },
+  { key: 'inactive', label: 'Inactive Members' },
+  { key: 'left', label: 'Left Leg' },
+  { key: 'right', label: 'Right Leg' },
+];
+
+const iconProps = {
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.8,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true,
+};
+
+function MetricIcon({ d, className }: { d: string; className: string }) {
+  return (
+    <svg {...iconProps} className={`h-6 w-6 ${className}`}>
+      <path d={d} />
+    </svg>
+  );
+}
+
 export default function MemberTeamPage() {
   const [data, setData] = useState<TeamTreeResponse | null>(null);
+  const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<FilterKey>('all');
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState<EnrichedMember | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    apiFetch<TeamTreeResponse>('/members/team')
-      .then(setData)
-      .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : 'Unable to load team.'),
-      )
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    Promise.allSettled([
+      apiFetch<TeamTreeResponse>('/members/team'),
+      apiFetch<OverviewResponse>('/members/overview'),
+    ]).then(([teamRes, ovRes]) => {
+      if (cancelled) return;
+      if (ovRes.status === 'fulfilled') setOverview(ovRes.value);
+      if (teamRes.status === 'fulfilled') {
+        setData(teamRes.value);
+      } else {
+        setError(teamRes.reason instanceof Error ? teamRes.reason.message : 'Unable to load team.');
+      }
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const model = useMemo(() => {
+    if (!data) return null;
+    const all: EnrichedMember[] = data.levels.flatMap((lvl) =>
+      lvl.members.map((m) => ({ ...m, level: lvl.level })),
+    );
+    const byId = new Map(all.map((m) => [m.id, m]));
+    const children = new Map<string, EnrichedMember[]>();
+    for (const m of all) {
+      if (!m.sponsorId) continue;
+      const list = children.get(m.sponsorId) ?? [];
+      list.push(m);
+      children.set(m.sponsorId, list);
+    }
+    const subtreeIds = (rootId: string): Set<string> => {
+      const seen = new Set<string>();
+      const stack = [rootId];
+      while (stack.length > 0) {
+        const id = stack.pop() as string;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        for (const c of children.get(id) ?? []) stack.push(c.id);
+      }
+      return seen;
+    };
+    const legBusiness = (rootId: string): string => {
+      const ids = subtreeIds(rootId);
+      return sumUsdt4(all.filter((m) => ids.has(m.id)).map((m) => m.combinedInvestmentUsdt));
+    };
+
+    const directs = all.filter((m) => m.level === 1);
+    const leftRoot = directs[0] ?? null;
+    const rightRoot = directs[1] ?? null;
+    const leftIds = leftRoot ? subtreeIds(leftRoot.id) : new Set<string>();
+    const rightIds = rightRoot ? subtreeIds(rightRoot.id) : new Set<string>();
+    const leftBusiness = leftRoot ? legBusiness(leftRoot.id) : '0';
+    const rightBusiness = rightRoot ? legBusiness(rightRoot.id) : '0';
+    const totalBusiness = sumUsdt4(all.map((m) => m.combinedInvestmentUsdt));
+    const matchingBusiness = sumUsdt4([
+      Number(leftBusiness) <= Number(rightBusiness) ? leftBusiness : rightBusiness,
+    ]);
+
+    return {
+      all,
+      byId,
+      children,
+      directs,
+      leftRoot,
+      rightRoot,
+      leftIds,
+      rightIds,
+      leftBusiness,
+      rightBusiness,
+      totalBusiness,
+      matchingBusiness,
+      activeCount: all.filter((m) => m.isActive).length,
+      descendantCount: (rootId: string) => subtreeIds(rootId).size - 1,
+      subtreeBusiness: (rootId: string) => legBusiness(rootId),
+    };
+  }, [data]);
+
+  // Expand the two leg roots by default once data arrives.
+  useEffect(() => {
+    if (!model) return;
+    setExpanded((prev) => {
+      if (prev.size > 0) return prev;
+      const next = new Set<string>([data?.rootUserId ?? '']);
+      if (model.leftRoot) next.add(model.leftRoot.id);
+      if (model.rightRoot) next.add(model.rightRoot.id);
+      return next;
+    });
+  }, [model, data]);
+
+  const filteredMembers = useMemo(() => {
+    if (!model) return [];
+    const q = query.trim().toLowerCase();
+    return model.all.filter((m) => {
+      if (q && !m.username.toLowerCase().includes(q) && !m.referralCode.toLowerCase().includes(q) && !m.id.toLowerCase().includes(q)) {
+        return false;
+      }
+      switch (filter) {
+        case 'direct':
+          return m.level === 1;
+        case 'indirect':
+          return m.level > 1;
+        case 'active':
+          return m.isActive;
+        case 'inactive':
+          return !m.isActive;
+        case 'left':
+          return model.leftIds.has(m.id);
+        case 'right':
+          return model.rightIds.has(m.id);
+        default:
+          return true;
+      }
+    });
+  }, [model, filter, query]);
+
+  const toggleNode = (id: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const sponsorOf = (m: EnrichedMember): EnrichedMember | null =>
+    m.sponsorId ? (model?.byId.get(m.sponsorId) ?? null) : null;
+
+  const renderNode = (member: EnrichedMember, depth: number): React.ReactNode => {
+    if (!model) return null;
+    const kids = model.children.get(member.id) ?? [];
+    const isOpen = expanded.has(member.id);
+    const hiddenCount = isOpen ? 0 : model.descendantCount(member.id);
+    const legLabel = model.leftIds.has(member.id) ? 'L' : model.rightIds.has(member.id) ? 'R' : null;
+
+    return (
+      <div key={member.id} className="relative">
+        <div
+          className="rixos-tile flex items-center gap-2.5 rounded-2xl px-3 py-2.5"
+          style={{ marginLeft: depth > 0 ? depth * 14 : 0 }}
+        >
+          <button
+            type="button"
+            onClick={() => setSelected(member)}
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+            aria-label={`View ${member.username} details`}
+          >
+            <span
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[11px] font-black text-white ${
+                member.isActive
+                  ? 'border-emerald-400/60 bg-gradient-to-br from-violet-600 to-fuchsia-600 shadow-[0_0_12px_rgba(52,211,153,0.45)]'
+                  : 'border-slate-500/50 bg-slate-700/60'
+              }`}
+            >
+              {member.username.slice(0, 2).toUpperCase()}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-bold text-white">{member.username}</span>
+                <span className={`h-2 w-2 shrink-0 rounded-full ${member.isActive ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-slate-500'}`} aria-label={member.isActive ? 'Active' : 'Inactive'} />
+                {legLabel && (
+                  <span className={`rounded px-1 py-px text-[9px] font-black ${legLabel === 'L' ? 'bg-sky-500/25 text-sky-200' : 'bg-fuchsia-500/25 text-fuchsia-200'}`}>
+                    {legLabel}
+                  </span>
+                )}
+              </span>
+              <span className="block truncate text-[10px] text-slate-400">
+                ID {member.referralCode} · L{member.level}
+                {member.rankName ? ` · ${member.rankName}` : ''}
+              </span>
+            </span>
+          </button>
+          {kids.length > 0 && (
+            <button
+              type="button"
+              onClick={() => toggleNode(member.id)}
+              aria-expanded={isOpen}
+              aria-label={isOpen ? `Collapse ${member.username} branch` : `Expand ${member.username} branch`}
+              className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full border border-purple-400/40 bg-purple-950/50 px-1.5 text-[10px] font-bold text-fuchsia-200 transition hover:bg-purple-800/50"
+            >
+              {isOpen ? '−' : `+${hiddenCount}`}
+            </button>
+          )}
+        </div>
+        {isOpen &&
+          kids.map((kid) => (
+            <div key={kid.id} className="relative mt-2">
+              <span className="absolute -top-2 left-4 h-2 w-px bg-gradient-to-b from-fuchsia-400/70 to-transparent" aria-hidden="true" />
+              {renderNode(kid, depth + 1)}
+            </div>
+          ))}
+      </div>
+    );
+  };
+
+  const rootLabel = overview?.user.username ?? (data ? data.rootUserId.slice(0, 8) : 'You');
 
   return (
     <PortalShell>
-      <div className="space-y-4">
-        <section className="rixos-glass rounded-2xl p-4">
-          <h1 className="text-lg font-extrabold text-white sm:text-xl">My Team &amp; Genealogy</h1>
-          <p className="mt-0.5 text-xs text-slate-400">
-            Downline tree by generation level (up to 21 levels). Generation income unlocks 2
-            levels per active direct, all 21 at 10+ active directs.
-          </p>
-          {data && (
-            <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl bg-[#120d24]/90 p-3">
-                <div className="text-[10px] text-slate-400">Total Team Members</div>
-                <div className="text-base font-extrabold text-white">{data.totalMembers}</div>
-              </div>
-              <div className="rounded-xl bg-[#120d24]/90 p-3">
-                <div className="text-[10px] text-slate-400">Active Directs</div>
-                <div className="text-base font-extrabold text-fuchsia-300">
-                  {data.activeDirectCount}
-                </div>
-              </div>
-              <div className="rounded-xl bg-[#120d24]/90 p-3">
-                <div className="text-[10px] text-slate-400">Unlocked Generation Levels</div>
-                <div className="text-base font-extrabold text-sky-300">
-                  {data.unlockedGenerationLevels} / 21
-                </div>
-              </div>
+      <div className="space-y-5">
+        {/* Header */}
+        <section className="rixos-glass portfolio-glow rixos-enter overflow-hidden rounded-3xl p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-fuchsia-300">Team Network</div>
+              <h1 className="mt-1 text-xl font-black tracking-tight text-white sm:text-2xl">My Team &amp; Genealogy</h1>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Binary sponsor tree with leg business — tap any member to view details.
+              </p>
             </div>
-          )}
+            {data && (
+              <span className="rounded-full border border-emerald-400/40 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold text-emerald-200">
+                {data.unlockedGenerationLevels} / 21 levels unlocked
+              </span>
+            )}
+          </div>
+
+          {loading ? (
+            <div className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4" aria-label="Loading team metrics">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="rixos-tile h-[92px] animate-pulse rounded-2xl" />
+              ))}
+            </div>
+          ) : model ? (
+            <div className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              {[
+                {
+                  label: 'Total Team Members',
+                  value: <AnimatedNumber value={data?.totalMembers ?? 0} />,
+                  icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+                  tone: 'text-fuchsia-300 border-fuchsia-400/40 bg-fuchsia-500/10',
+                },
+                {
+                  label: 'Active Members',
+                  value: <AnimatedNumber value={model.activeCount} />,
+                  icon: 'M3 12h4l3-8 4 16 3-8h4',
+                  tone: 'text-emerald-300 border-emerald-400/40 bg-emerald-500/10',
+                },
+                {
+                  label: 'Inactive Members',
+                  value: <AnimatedNumber value={(data?.totalMembers ?? 0) - model.activeCount} />,
+                  icon: 'M12 21s-7-4.6-7-11a7 7 0 0 1 14 0c0 6.4-7 11-7 11zM9 10h6',
+                  tone: 'text-slate-300 border-slate-400/30 bg-slate-500/10',
+                },
+                {
+                  label: 'Direct Referrals',
+                  value: <AnimatedNumber value={model.directs.length} />,
+                  icon: 'M16 3.13a4 4 0 0 1 0 7.75M21 21v-2a4 4 0 0 0-3-3.87M3 21v-2a4 4 0 0 1 4-4h4',
+                  tone: 'text-sky-300 border-sky-400/40 bg-sky-500/10',
+                },
+              ].map((card) => (
+                <div key={card.label} className="rixos-tile rounded-2xl p-3.5">
+                  <span className={`inline-flex rounded-xl border p-2 ${card.tone}`}>
+                    <MetricIcon d={card.icon} className="h-5 w-5" />
+                  </span>
+                  <div className="mt-2 text-2xl font-black text-white">{card.value}</div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{card.label}</div>
+                </div>
+              ))}
+            </div>
+          ) : null}
           {data?.truncated && (
             <p className="mt-2 text-[11px] text-amber-300">
               Showing first 1000 team members; deeper members are truncated in this view.
@@ -80,90 +353,306 @@ export default function MemberTeamPage() {
           )}
         </section>
 
-        {/* 21-level gating strip */}
-        {data && (
-          <section className="rixos-glass rounded-2xl p-4">
-            <h2 className="text-sm font-bold text-white">Generation Level Unlocks</h2>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {Array.from({ length: 21 }, (_, i) => i + 1).map((lvl) => (
-                <span
-                  key={lvl}
-                  className={`rounded-lg px-2 py-1 text-[10px] font-bold ${
-                    lvl <= data.unlockedGenerationLevels
-                      ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white'
-                      : 'border border-purple-500/30 bg-[#120d24] text-slate-500'
-                  }`}
-                >
-                  L{lvl}
-                </span>
-              ))}
-            </div>
-            <p className="mt-2 text-[11px] text-slate-400">
-              Levels up to {data.unlockedGenerationLevels} are unlocked by your{' '}
-              {data.activeDirectCount} active direct(s).
-            </p>
-          </section>
-        )}
-
         {error && (
-          <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
-            {error}
-          </div>
+          <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">{error}</div>
         )}
 
         {loading ? (
-          <p className="py-6 text-center text-xs text-slate-300">Loading team tree…</p>
-        ) : !data || data.levels.length === 0 ? (
-          <div className="rounded-xl border border-purple-500/20 bg-[#120d24]/70 p-6 text-center text-xs text-slate-400">
-            No downline members yet. Share your referral code to grow your team.
-          </div>
+          <section className="rixos-glass rounded-3xl p-5" aria-label="Loading genealogy">
+            <div className="space-y-3">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="rixos-tile h-14 animate-pulse rounded-2xl" style={{ marginLeft: i * 18 }} />
+              ))}
+            </div>
+          </section>
+        ) : !model || model.all.length === 0 ? (
+          <section className="rixos-glass rixos-enter rounded-3xl p-8 text-center" aria-label="No team members">
+            <svg {...iconProps} className="mx-auto h-14 w-14 text-fuchsia-300/70">
+              <path d="M12 21s-7-4.6-7-11a7 7 0 0 1 14 0c0 6.4-7 11-7 11zM12 12h.01" />
+            </svg>
+            <h2 className="mt-3 text-base font-bold text-white">No team members yet</h2>
+            <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-slate-400">
+              Share your referral code{overview?.user.referralCode ? ` (${overview.user.referralCode})` : ''} to grow your
+              network — your directs will appear here as Left &amp; Right legs.
+            </p>
+          </section>
         ) : (
-          data.levels.map((lvl) => (
-            <section key={lvl.level} className="rixos-glass rounded-2xl p-4">
+          <>
+            {/* Binary genealogy */}
+            <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '90ms' }} aria-label="Binary genealogy">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-white">
-                  Level {lvl.level}
-                  <span
-                    className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                      lvl.level <= data.unlockedGenerationLevels
-                        ? 'bg-emerald-500/20 text-emerald-300'
-                        : 'bg-slate-600/30 text-slate-300'
-                    }`}
-                  >
-                    {lvl.level <= data.unlockedGenerationLevels ? 'UNLOCKED' : 'LOCKED'}
-                  </span>
-                </h2>
-                <span className="text-xs text-slate-400">
-                  {lvl.count} member(s) · ${formatUsdtDisplay(lvl.combinedInvestmentUsdt)} combined
-                </span>
+                <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">Binary Genealogy</h2>
+                <span className="text-[11px] text-slate-400">Tap a member card for details · +N expands branch</span>
               </div>
-              <div className="mt-3 space-y-2">
-                {lvl.members.map((m) => (
-                  <div
-                    key={m.id}
-                    className="flex flex-col justify-between gap-1 rounded-xl border border-purple-500/25 bg-[#110c23]/90 p-3 sm:flex-row sm:items-center"
-                  >
-                    <div>
-                      <span className="text-xs font-bold text-white">{m.username}</span>
-                      <span className="ml-2 text-[10px] text-slate-400">ID: {m.id.slice(0, 8)}…</span>
-                      <span
-                        className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                          m.isActive ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
-                        }`}
-                      >
-                        {m.isActive ? 'ACTIVE' : 'INACTIVE'}
+
+              {/* Root */}
+              <div className="mx-auto mt-4 max-w-xs">
+                <div className="rounded-2xl border border-amber-400/50 bg-gradient-to-b from-amber-500/20 to-purple-950/40 px-4 py-3 text-center shadow-[0_0_24px_rgba(245,158,11,0.25)]">
+                  <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-amber-600 text-xs font-black text-amber-950">
+                    {rootLabel.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="mt-1.5 truncate text-sm font-black text-white">{rootLabel}</div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-amber-200">You · Root</div>
+                </div>
+                <div className="mx-auto h-5 w-px bg-gradient-to-b from-amber-400/70 to-fuchsia-400/70" aria-hidden="true" />
+                <div className="relative mx-6 h-px bg-gradient-to-r from-sky-400/70 via-fuchsia-400/70 to-fuchsia-400/70" aria-hidden="true">
+                  <span className="absolute left-0 top-0 h-4 w-px bg-sky-400/70" />
+                  <span className="absolute right-0 top-0 h-4 w-px bg-fuchsia-400/70" />
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                {[
+                  { label: 'Left Leg', root: model.leftRoot, tone: 'text-sky-300 border-sky-400/40 bg-sky-500/10' },
+                  { label: 'Right Leg', root: model.rightRoot, tone: 'text-fuchsia-300 border-fuchsia-400/40 bg-fuchsia-500/10' },
+                ].map((leg) => (
+                  <div key={leg.label} className="min-w-0">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest ${leg.tone}`}>
+                        {leg.label}
                       </span>
-                      {m.rankName && <span className="ml-2 text-[10px] text-purple-300">{m.rankName}</span>}
+                      <span className="text-[11px] text-slate-400">
+                        {leg.root
+                          ? `${model.descendantCount(leg.root.id) + 1} member(s) · $${formatUsdtDisplay(leg.root.id === model.leftRoot?.id ? model.leftBusiness : model.rightBusiness)}`
+                          : 'No direct here yet'}
+                      </span>
                     </div>
-                    <div className="text-[11px] text-slate-400">
-                      Combined: ${formatUsdtDisplay(m.combinedInvestmentUsdt)} · Directs:{' '}
-                      {m.activeDirectCount}
+                    {leg.root ? (
+                      <div className="overflow-x-auto pb-1">
+                        <div className="min-w-[260px]">{renderNode(leg.root, 0)}</div>
+                      </div>
+                    ) : (
+                      <div className="rixos-tile rounded-2xl border-dashed px-4 py-5 text-center text-xs text-slate-500">
+                        No {leg.label.toLowerCase()} direct yet — share your referral link to place one.
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {model.directs.length > 2 && (
+                <p className="mt-3 text-[11px] text-slate-500">
+                  {model.directs.length - 2} additional direct(s) below the first two are listed in Direct Members.
+                </p>
+              )}
+            </section>
+
+            {/* Left / Right business analytics */}
+            <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '180ms' }} aria-label="Leg business analytics">
+              <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">Left vs Right Business</h2>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                Binary team business from sponsor tree — separate from Differential First/Second leg qualification.
+              </p>
+              <div className="mt-4 space-y-4">
+                {[
+                  { label: 'Left Leg Business', value: model.leftBusiness, bar: 'bg-gradient-to-r from-sky-500 to-blue-500', text: 'text-sky-300' },
+                  { label: 'Right Leg Business', value: model.rightBusiness, bar: 'bg-gradient-to-r from-fuchsia-500 to-pink-500', text: 'text-fuchsia-300' },
+                ].map((row, i) => (
+                  <div key={row.label}>
+                    <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                      <span className="text-xs font-bold uppercase tracking-widest text-slate-300">{row.label}</span>
+                      <AnimatedMoney value={row.value} />
+                    </div>
+                    <div className="h-3.5 overflow-hidden rounded-full bg-purple-950/70">
+                      <AnimatedBar
+                        pct={(Number(row.value) / Math.max(Number(model.leftBusiness), Number(model.rightBusiness), Number(model.totalBusiness) * 0.5, 1)) * 100}
+                        className={row.bar}
+                        delayMs={i * 140}
+                      />
                     </div>
                   </div>
                 ))}
               </div>
+              <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
+                <div className="rixos-tile rounded-2xl px-3 py-2.5">
+                  <div className="text-[10px] uppercase tracking-wide text-slate-400">Total Team Business</div>
+                  <div className="mt-0.5 text-sm font-extrabold text-white">
+                    <AnimatedMoney value={model.totalBusiness} />
+                  </div>
+                </div>
+                <div className="rixos-tile rounded-2xl px-3 py-2.5">
+                  <div className="text-[10px] uppercase tracking-wide text-slate-400">Matching Business</div>
+                  <div className="mt-0.5 text-sm font-extrabold text-amber-300">
+                    <AnimatedMoney value={model.matchingBusiness} />
+                  </div>
+                </div>
+                <div className="rixos-tile rounded-2xl px-3 py-2.5">
+                  <div className="text-[10px] uppercase tracking-wide text-slate-400">Balance Gap</div>
+                  <div className="mt-0.5 text-sm font-extrabold text-sky-300">
+                    <AnimatedMoney value={String(Math.abs(Number(model.leftBusiness) - Number(model.rightBusiness)))} />
+                  </div>
+                </div>
+              </div>
             </section>
-          ))
+
+            {/* Search + filters */}
+            <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '270ms' }} aria-label="Members list">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">Team Members</h2>
+                <span className="text-[11px] text-slate-400">
+                  {filteredMembers.length} shown
+                </span>
+              </div>
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search by username, member ID or referral code…"
+                aria-label="Search members"
+                className="mt-3 w-full rounded-2xl border border-purple-400/30 bg-[#120d26] px-4 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-fuchsia-400"
+              />
+              <div className="mt-3 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Member filters">
+                {FILTERS.map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === f.key}
+                    onClick={() => setFilter(f.key)}
+                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                      filter === f.key
+                        ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-fuchsia-600/30'
+                        : 'border border-purple-400/30 bg-purple-950/40 text-slate-300 hover:bg-purple-800/40'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              {filteredMembers.length === 0 ? (
+                <div className="rixos-tile mt-4 rounded-2xl px-4 py-6 text-center">
+                  <p className="text-sm font-bold text-white">No members match this filter</p>
+                  <p className="mt-1 text-xs text-slate-400">Try a different search or clear the filter.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilter('all');
+                      setQuery('');
+                    }}
+                    className="mt-3 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-fuchsia-600/30 transition hover:brightness-110"
+                  >
+                    Show All Members
+                  </button>
+                </div>
+              ) : (
+                <ul className="mt-4 space-y-2.5">
+                  {filteredMembers.map((m) => (
+                    <li key={m.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelected(m)}
+                        className="rixos-tile flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition hover:border-fuchsia-400/50 active:scale-[0.995]"
+                        aria-label={`View ${m.username} details`}
+                      >
+                        <span
+                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border text-xs font-black text-white ${
+                            m.isActive
+                              ? 'border-emerald-400/60 bg-gradient-to-br from-violet-600 to-fuchsia-600 shadow-[0_0_12px_rgba(52,211,153,0.4)]'
+                              : 'border-slate-500/50 bg-slate-700/60'
+                          }`}
+                        >
+                          {m.username.slice(0, 2).toUpperCase()}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-2">
+                            <span className="truncate text-sm font-bold text-white">{m.username}</span>
+                            <span className={`rounded px-1.5 py-px text-[9px] font-black ${m.isActive ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-500/25 text-slate-300'}`}>
+                              {m.isActive ? 'ACTIVE' : 'INACTIVE'}
+                            </span>
+                            <span className="rounded bg-purple-500/20 px-1.5 py-px text-[9px] font-bold text-purple-200">L{m.level}</span>
+                          </span>
+                          <span className="mt-0.5 block truncate text-[11px] text-slate-400">
+                            ID {m.referralCode} · Joined {new Date(m.createdAt).toLocaleDateString()}
+                            {m.level === 1 ? ' · Direct' : ''}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className="block text-xs font-extrabold text-white">${formatUsdtDisplay(m.combinedInvestmentUsdt)}</span>
+                          <span className="block text-[10px] text-slate-400">investment</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {/* Generation unlock strip */}
+            {data && (
+              <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '360ms' }} aria-label="Generation unlocks">
+                <h2 className="text-sm font-bold text-white">Generation Level Unlocks</h2>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {Array.from({ length: 21 }, (_, i) => i + 1).map((lvl) => (
+                    <span
+                      key={lvl}
+                      className={`rounded-lg px-2 py-1 text-[10px] font-bold ${
+                        lvl <= data.unlockedGenerationLevels
+                          ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-md shadow-purple-500/30'
+                          : 'border border-purple-500/30 bg-purple-950/40 text-slate-500'
+                      }`}
+                    >
+                      L{lvl}
+                    </span>
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] text-slate-400">
+                  Levels up to {data.unlockedGenerationLevels} are unlocked by your {data.activeDirectCount} active direct(s) — 2
+                  levels per active direct, all 21 at 10+.
+                </p>
+              </section>
+            )}
+          </>
+        )}
+
+        {/* Member detail sheet */}
+        {selected && (
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#060312]/80 backdrop-blur-md sm:items-center" role="dialog" aria-modal="true" aria-label={`${selected.username} details`}>
+            <div className="rixos-popup-in max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-fuchsia-400/40 bg-gradient-to-b from-[#1d1136] to-[#0b071a] p-5 shadow-2xl shadow-fuchsia-500/25 sm:rounded-3xl">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full border border-fuchsia-400/50 bg-gradient-to-br from-violet-600 to-fuchsia-600 text-sm font-black text-white">
+                    {selected.username.slice(0, 2).toUpperCase()}
+                  </span>
+                  <div>
+                    <div className="text-base font-black text-white">{selected.username}</div>
+                    <div className="text-[11px] text-slate-400">ID {selected.referralCode} · Level {selected.level}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelected(null)}
+                  aria-label="Close member details"
+                  className="rounded-full border border-purple-400/40 bg-purple-950/60 px-2.5 py-1 text-xs font-bold text-white transition hover:bg-purple-800/60"
+                >
+                  ✕
+                </button>
+              </div>
+              <dl className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
+                {[
+                  ['Status', selected.isActive ? 'Active' : 'Inactive'],
+                  ['Working', selected.isWorking ? 'Working' : 'Non-Working'],
+                  ['Rank', selected.rankName ? `${selected.rankName} (#${selected.differentialRankId})` : `Rank #${selected.differentialRankId}`],
+                  ['Sponsor', sponsorOf(selected)?.username ?? (selected.sponsorId === data?.rootUserId ? rootLabel : '—')],
+                  ['Joined', new Date(selected.createdAt).toLocaleDateString()],
+                  ['Active Directs', String(selected.activeDirectCount)],
+                  ['Investment', `$${formatUsdtDisplay(selected.combinedInvestmentUsdt)} USDT`],
+                  ['Team Business (subtree)', `$${formatUsdtDisplay((model?.subtreeBusiness(selected.id) ?? '0'))} USDT`],
+                ].map(([k, v]) => (
+                  <div key={k} className="rixos-tile rounded-xl px-3 py-2.5">
+                    <dt className="text-[10px] uppercase tracking-wide text-slate-400">{k}</dt>
+                    <dd className="mt-0.5 break-all font-semibold text-white">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                className="mt-4 w-full rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-fuchsia-600/30 transition hover:brightness-110"
+              >
+                Close
+              </button>
+            </div>
+          </div>
         )}
       </div>
     </PortalShell>

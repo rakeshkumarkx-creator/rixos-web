@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
-import { AnimatedMoney } from '@/components/viz';
+import { AnimatedBar, AnimatedMoney } from '@/components/viz';
 import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
 
 interface MemberOverviewResponse {
@@ -48,6 +48,8 @@ interface WalletSummaryResponse {
   sameRankExtraWallet: string;
   rewardPoolWallet: string;
   blockedDifferential: string;
+  totalDeposited?: string;
+  totalWithdrawn?: string;
 }
 
 interface SpinCycleItem {
@@ -556,7 +558,7 @@ export default function MemberDashboardHomePage() {
                 Statistics
               </Link>
               <Link
-                href="/dashboard/profile"
+                href="/dashboard/profile#change-password"
                 className="rounded-xl border border-purple-400/35 rixos-tile px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-purple-900/30"
               >
                 Edit Profile
@@ -565,15 +567,144 @@ export default function MemberDashboardHomePage() {
           </div>
         </section>
 
-        {/* 2. Wealth Orbit-Style Current Holding + Wallet Tabs + Quick Actions */}
-        <section className="rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '70ms' }}>
+        {/* 2. Casino Banner (Member Space Only) — top of dashboard */}
+        <Link
+          href="/dashboard/game-zone"
+          aria-label="Open Game Zone"
+          className="wo-casino-banner block w-full overflow-hidden rounded-2xl border border-fuchsia-400/40 shadow-lg shadow-purple-900/40"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={overview?.promoBannerImageUrl?.trim() || '/portal/assets/casino/rixos-casino-banner.png'}
+            alt="RIXOS Casino — Play Casino, Win Big, Anytime. Enter Game."
+            className="block h-auto w-full object-contain"
+          />
+        </Link>
+
+{/* 3. Daily ROI Spin Wheel + 3X Income Capping (Side by Side on Desktop) */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* Daily ROI Spin Wheel */}
+          <section id="daily-roi-spin" className="wo-roi-panel rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '210ms' }}>
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
+                  DAILY SPIN ROI
+                </div>
+                <h2 className="text-sm font-bold text-white sm:text-base">24-Hour Daily ROI Spin Wheel</h2>
+              </div>
+              <span className="rounded-lg border border-purple-400/30 rixos-tile px-2.5 py-1 text-[11px] text-purple-200">
+                {latestSpin ? `Last: ${latestSpin.roiDate}` : 'Ready'}
+              </span>
+            </div>
+
+            <div className="flex flex-col items-center gap-5 sm:flex-row">
+              <div className="wo-roi-wheel-wrap relative h-40 w-40 shrink-0 sm:h-44 sm:w-44" aria-hidden="true">
+                <SpinWheelSvg
+                  rotation={wheelRotation}
+                  highlightedIndex={highlightedIndex}
+                  spinning={spinning}
+                  className="h-full w-full drop-shadow-[0_0_14px_rgba(168,85,247,0.45)]"
+                />
+              </div>
+
+              <div className="flex-1 text-center sm:text-left">
+                <div className="text-[11px] text-slate-300">Next Spin In</div>
+                <div className="mt-1 flex items-center justify-center gap-1.5 sm:justify-start">
+                  {[
+                    { val: countdown.hh, unit: 'HH' },
+                    { val: countdown.mm, unit: 'MM' },
+                    { val: countdown.ss, unit: 'SS' },
+                  ].map((box, idx) => (
+                    <React.Fragment key={box.unit}>
+                      <div className="wo-roi-count-box min-w-[44px] rounded-lg border border-purple-400/35 rixos-tile px-2 py-1 text-center">
+                        <div className="font-mono text-base font-extrabold text-white">{box.val}</div>
+                        <div className="text-[9px] text-slate-400">{box.unit}</div>
+                      </div>
+                      {idx < 2 && <span className="font-bold text-purple-300">:</span>}
+                    </React.Fragment>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={spinning}
+                  onClick={handleSpinNow}
+                  className="wo-roi-spin-btn mt-3 w-full rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-blue-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-purple-500/30 hover:brightness-110 disabled:opacity-50"
+                >
+                  {spinning ? 'Spinning…' : 'Spin Now'}
+                </button>
+                <p className="mt-1.5 text-[10px] text-slate-400">
+                  0.40% – 0.70% Daily Spin | Auto ROI: 0.50%
+                </p>
+              </div>
+            </div>
+
+            {spinResult && (
+              <div className="mt-3 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                Spin Rate: <strong>{formatRoiDisplay(spinResult.spinCycle.roiPct)}%</strong> · Credited:{' '}
+                <strong>${formatUsdtTrimmed(spinResult.capResult.creditedUsdt)} USDT</strong>
+              </div>
+            )}
+            {spinError && (
+              <div className="mt-3 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                {spinError}
+              </div>
+            )}
+          </section>
+
+          {/* 3X Income Capping Journey */}
+          <section className="wo-roi-panel rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '280ms' }}>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
+                  EARNING CYCLE
+                </div>
+                <h2 className="text-sm font-bold text-white sm:text-base">
+                  {overview?.capSummary.capMultiplier ?? 3}X Income Capping Progress
+                </h2>
+              </div>
+              <span className="text-sm font-black text-fuchsia-300">
+                {capProgressPct.toFixed(1)}%
+              </span>
+            </div>
+
+            <div className="mt-3 flex items-baseline justify-between text-xs text-slate-300">
+              <span>Consumed: <strong className="text-white">${formatUsdtDisplay(capConsumedUsdt)}</strong></span>
+              <span>Max Cap: <strong className="text-white">${formatUsdtDisplay(capTotalUsdt)}</strong></span>
+            </div>
+
+            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-purple-950/70">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-sky-400 transition-all duration-500"
+                style={{ width: `${capProgressPct}%` }}
+              />
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
+              <div className="rounded-xl border border-purple-400/20 rixos-tile p-3">
+                <div className="text-[10px] text-slate-400">Total Investment</div>
+                <div className="mt-0.5 text-sm font-extrabold text-white">
+                  ${formatUsdtDisplay(overview?.capSummary.combinedInvestmentUsdt ?? '0')}
+                </div>
+              </div>
+              <div className="rounded-xl border border-purple-400/20 rixos-tile p-3">
+                <div className="text-[10px] text-slate-400">Remaining Cap</div>
+                <div className="mt-0.5 text-sm font-extrabold text-emerald-300">
+                  ${formatUsdtDisplay(overview?.capSummary.remainingCapUsdt ?? '0')}
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+{/* 4. Wealth Orbit-Style Current Holding + Wallet Tabs + Quick Actions */}
+        <section className="rixos-glass portfolio-glow rounded-3xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '70ms' }} aria-label="Portfolio">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 CURRENT HOLDING
               </div>
               <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-2xl font-black text-white sm:text-3xl">
+                <span className="text-4xl font-black tracking-tight text-white sm:text-5xl">
                   {hideBalance ? '••••••' : <AnimatedMoney value={selectedHoldingUsdt} suffix="" />}
                 </span>
                 <span className="text-xs font-semibold text-fuchsia-300">USDT</span>
@@ -582,6 +713,18 @@ export default function MemberDashboardHomePage() {
                 Member ID · {overview?.user.referralCode ?? '—'} · Mode:{' '}
                 {overview?.user.isWorking ? 'Working' : 'Non-Working'}
               </div>
+              {wallets?.totalDeposited && (
+                <div className="mt-1 text-[11px] text-slate-300">
+                  Overall deposited{' '}
+                  <strong className="text-emerald-300">${formatUsdtDisplay(wallets.totalDeposited)}</strong>
+                  {wallets.totalWithdrawn && (
+                    <>
+                      {' '}· Withdrawn{' '}
+                      <strong className="text-sky-300">${formatUsdtDisplay(wallets.totalWithdrawn)}</strong>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             <button
@@ -626,9 +769,9 @@ export default function MemberDashboardHomePage() {
             <div className="grid grid-cols-4 gap-2">
               <Link
                 href="/dashboard/wallets"
-                className="rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-2 text-center text-xs font-bold text-sky-200 hover:bg-sky-500/25"
+                className="rounded-xl bg-gradient-to-r from-white via-fuchsia-100 to-fuchsia-300 px-3 py-2.5 text-center text-xs font-black text-purple-950 shadow-lg shadow-fuchsia-500/40 transition hover:brightness-110 active:scale-[0.98]"
               >
-                Deposit
+                ↑ Deposit
               </Link>
               <Link
                 href="/dashboard/wallets"
@@ -678,7 +821,7 @@ export default function MemberDashboardHomePage() {
           </div>
         </section>
 
-        {/* 3. Wealth Orbit-Style Earnings Breakdown (8 RIXOS Income Streams) */}
+                {/* 3. Wealth Orbit-Style Earnings Breakdown (8 RIXOS Income Streams) */}
         <section className="rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" aria-label="Earnings breakdown" style={{ animationDelay: '140ms' }}>
           <div className="mb-3 flex items-center justify-between">
             <div>
@@ -713,121 +856,6 @@ export default function MemberDashboardHomePage() {
             ))}
           </div>
         </section>
-
-        {/* 4. Daily ROI Spin Wheel + 3X Income Capping (Side by Side on Desktop) */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {/* Daily ROI Spin Wheel */}
-          <section id="daily-roi-spin" className="rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '210ms' }}>
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
-                  DAILY SPIN ROI
-                </div>
-                <h2 className="text-sm font-bold text-white sm:text-base">24-Hour Daily ROI Spin Wheel</h2>
-              </div>
-              <span className="rounded-lg border border-purple-400/30 rixos-tile px-2.5 py-1 text-[11px] text-purple-200">
-                {latestSpin ? `Last: ${latestSpin.roiDate}` : 'Ready'}
-              </span>
-            </div>
-
-            <div className="flex flex-col items-center gap-5 sm:flex-row">
-              <div className="relative h-40 w-40 shrink-0 sm:h-44 sm:w-44" aria-hidden="true">
-                <SpinWheelSvg
-                  rotation={wheelRotation}
-                  highlightedIndex={highlightedIndex}
-                  spinning={spinning}
-                  className="h-full w-full drop-shadow-[0_0_14px_rgba(168,85,247,0.45)]"
-                />
-              </div>
-
-              <div className="flex-1 text-center sm:text-left">
-                <div className="text-[11px] text-slate-300">Next Spin In</div>
-                <div className="mt-1 flex items-center justify-center gap-1.5 sm:justify-start">
-                  {[
-                    { val: countdown.hh, unit: 'HH' },
-                    { val: countdown.mm, unit: 'MM' },
-                    { val: countdown.ss, unit: 'SS' },
-                  ].map((box, idx) => (
-                    <React.Fragment key={box.unit}>
-                      <div className="min-w-[44px] rounded-lg border border-purple-400/35 rixos-tile px-2 py-1 text-center">
-                        <div className="font-mono text-base font-extrabold text-white">{box.val}</div>
-                        <div className="text-[9px] text-slate-400">{box.unit}</div>
-                      </div>
-                      {idx < 2 && <span className="font-bold text-purple-300">:</span>}
-                    </React.Fragment>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  disabled={spinning}
-                  onClick={handleSpinNow}
-                  className="mt-3 w-full rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-blue-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-purple-500/30 hover:brightness-110 disabled:opacity-50"
-                >
-                  {spinning ? 'Spinning…' : 'Spin Now'}
-                </button>
-                <p className="mt-1.5 text-[10px] text-slate-400">
-                  0.40% – 0.70% Daily Spin | Auto ROI: 0.50%
-                </p>
-              </div>
-            </div>
-
-            {spinResult && (
-              <div className="mt-3 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
-                Spin Rate: <strong>{formatRoiDisplay(spinResult.spinCycle.roiPct)}%</strong> · Credited:{' '}
-                <strong>${formatUsdtTrimmed(spinResult.capResult.creditedUsdt)} USDT</strong>
-              </div>
-            )}
-            {spinError && (
-              <div className="mt-3 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                {spinError}
-              </div>
-            )}
-          </section>
-
-          {/* 3X Income Capping Journey */}
-          <section className="rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '280ms' }}>
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
-                  EARNING CYCLE
-                </div>
-                <h2 className="text-sm font-bold text-white sm:text-base">
-                  {overview?.capSummary.capMultiplier ?? 3}X Income Capping Progress
-                </h2>
-              </div>
-              <span className="text-sm font-black text-fuchsia-300">
-                {capProgressPct.toFixed(1)}%
-              </span>
-            </div>
-
-            <div className="mt-3 flex items-baseline justify-between text-xs text-slate-300">
-              <span>Consumed: <strong className="text-white">${formatUsdtDisplay(capConsumedUsdt)}</strong></span>
-              <span>Max Cap: <strong className="text-white">${formatUsdtDisplay(capTotalUsdt)}</strong></span>
-            </div>
-
-            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-purple-950/70">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-sky-400 transition-all duration-500"
-                style={{ width: `${capProgressPct}%` }}
-              />
-            </div>
-
-            <div className="mt-4 grid grid-cols-2 gap-2.5">
-              <div className="rounded-xl border border-purple-400/20 rixos-tile p-3">
-                <div className="text-[10px] text-slate-400">Total Investment</div>
-                <div className="mt-0.5 text-sm font-extrabold text-white">
-                  ${formatUsdtDisplay(overview?.capSummary.combinedInvestmentUsdt ?? '0')}
-                </div>
-              </div>
-              <div className="rounded-xl border border-purple-400/20 rixos-tile p-3">
-                <div className="text-[10px] text-slate-400">Remaining Cap</div>
-                <div className="mt-0.5 text-sm font-extrabold text-emerald-300">
-                  ${formatUsdtDisplay(overview?.capSummary.remainingCapUsdt ?? '0')}
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
 
         {/* 5. Dedicated Plan Sections (Generation, Differential, Excellence & Team Reward, Champion Pool) */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -873,6 +901,21 @@ export default function MemberDashboardHomePage() {
                 <div className="text-[10px] text-slate-400">Same Rank 20%</div>
                 <div className="mt-0.5 font-bold text-amber-300">${formatUsdtDisplay(lifetimeTotals.sameRankExtra)}</div>
               </div>
+            </div>
+            <div className="mt-3">
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                <span>Rank {overview?.user.differentialRankId ?? 0} progress</span>
+                <span className="text-fuchsia-300">{overview?.user.differentialRankId ?? 0} / 9</span>
+              </div>
+              <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-purple-950/70">
+                <AnimatedBar pct={((overview?.user.differentialRankId ?? 0) / 9) * 100} className="bg-gradient-to-r from-violet-500 via-fuchsia-500 to-amber-400" />
+              </div>
+              <Link
+                href="/differential"
+                className="mt-3 block rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3 py-2.5 text-center text-xs font-bold text-white shadow-lg shadow-fuchsia-600/30 transition hover:brightness-110 active:scale-[0.99]"
+              >
+                Open Differential Dashboard →
+              </Link>
             </div>
           </section>
 
@@ -1051,20 +1094,6 @@ export default function MemberDashboardHomePage() {
             )}
           </section>
         </div>
-
-        {/* 9. Casino Banner (Member Space Only) */}
-        <Link
-          href="/dashboard/game-zone"
-          aria-label="Open Game Zone"
-          className="block w-full overflow-hidden rounded-2xl border border-fuchsia-400/40 shadow-lg shadow-purple-900/40"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={overview?.promoBannerImageUrl?.trim() || '/portal/assets/casino/rixos-casino-banner.png'}
-            alt="RIXOS Casino — Play Casino, Win Big, Anytime. Enter Game."
-            className="block h-auto w-full object-contain"
-          />
-        </Link>
 
         {overview?.announcementBanner && (
           <div className="rounded-2xl border border-fuchsia-400/35 bg-fuchsia-500/10 px-4 py-2.5 text-xs font-medium text-fuchsia-100">

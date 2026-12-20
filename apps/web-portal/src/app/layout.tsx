@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import './wo-theme.css';
 
 export const metadata: Metadata = {
   title: 'RIXOS GLOBAL — Unified Member & Admin Portal',
@@ -13,7 +14,15 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="rixos-cosmic-bg text-slate-100 antialiased">{children}</body>
+      <body className="rixos-cosmic-bg text-slate-100 antialiased">
+        <div className="rixos-particles" aria-hidden="true" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem('rixos-theme')==='light'){document.documentElement.dataset.theme='light'}}catch(e){}`,
+          }}
+        />
+        {children}
+      </body>
     </html>
   );
 }
