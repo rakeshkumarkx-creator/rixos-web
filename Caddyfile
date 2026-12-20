@@ -1,0 +1,22 @@
+# RIXOS single-domain routing.
+# DOMAIN empty  -> plain HTTP on :80 (IP-only access).
+# DOMAIN=x.com  -> automatic HTTPS for that domain (DNS must point A record here).
+{$DOMAIN::80} {
+	handle_path /api/* {
+		reverse_proxy api:4000
+	}
+
+	handle /portal* {
+		reverse_proxy web-portal:3001
+	}
+
+	handle {
+		reverse_proxy web-public:8080
+	}
+
+	encode gzip
+	log {
+		output stdout
+		format console
+	}
+}

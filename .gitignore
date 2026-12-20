@@ -12,3 +12,6 @@ data/*.db-shm
 .env
 .env.local
 next-env.d.ts
+
+# VPS production secrets (never commit)
+.env.production
