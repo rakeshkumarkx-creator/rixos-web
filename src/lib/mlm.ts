@@ -10,7 +10,7 @@ export const PACKAGE_TIERS: PackageTier[] = [
   { name: "Bronze", amount: 500, dailyRoiPct: 0.45, excellenceReward: 100 },
   { name: "Silver", amount: 1000, dailyRoiPct: 0.5, excellenceReward: 200 },
   { name: "Platinum", amount: 2500, dailyRoiPct: 0.6, excellenceReward: 500 },
-  { name: "Diamond", amount: 6000, dailyRoiPct: 0.7, excellenceReward: 1000 },
+  { name: "Diamond", amount: 5000, dailyRoiPct: 0.7, excellenceReward: 1000 },
 ];
 
 export const SUBSCRIPTION_PRICE = 30;

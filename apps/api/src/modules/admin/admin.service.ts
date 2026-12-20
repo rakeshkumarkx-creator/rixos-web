@@ -305,7 +305,13 @@ export class AdminService {
     return { ok: true, userId: user.id, username: user.username };
   }
 
-  async startViewAs(params: { memberId: string; actorId: string }) {
+  async startViewAs(params: {
+    memberId: string;
+    actorId: string;
+    actorSessionId?: string | null;
+    userAgent?: string | null;
+    ipAddress?: string | null;
+  }) {
     if (params.memberId === params.actorId) {
       throw new BadRequestException('Cannot View-As your own admin account.');
     }
@@ -322,13 +328,12 @@ export class AdminService {
       throw new BadRequestException('View-As is restricted to MEMBER accounts.');
     }
 
-    const accessToken = this.authService.signViewAsToken({
-      targetUser: {
-        userId: target.id,
-        username: target.username,
-        role: target.role,
-      },
-      adminUserId: params.actorId,
+    const session = await this.authService.createSession(target.id, {
+      remember: true,
+      impersonatedByAdminId: params.actorId,
+      impersonatorSessionId: params.actorSessionId ?? null,
+      userAgent: params.userAgent ?? null,
+      ipAddress: params.ipAddress ?? null,
     });
 
     await this.prisma.auditLog.create({
@@ -337,13 +342,14 @@ export class AdminService {
         action: 'ADMIN_VIEW_AS_STARTED',
         targetType: 'User',
         targetId: target.id,
-        afterState: { targetUsername: target.username, readOnly: true },
+        afterState: { targetUsername: target.username, readOnly: false, fullAccess: true },
       },
     });
 
     return {
-      accessToken,
-      readOnly: true,
+      sessionToken: session.sessionToken,
+      expiresAt: session.expiresAt,
+      readOnly: false,
       targetUser: {
         id: target.id,
         username: target.username,

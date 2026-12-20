@@ -14,6 +14,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"
     rel="stylesheet"
   />
+  <link rel="icon" type="image/x-icon" href="favicon.ico" />
   <link rel="stylesheet" href="styles/main.css" />
 </head>
 <body>
@@ -26,7 +27,6 @@
         class="video-bg-media"
         style="opacity: 0.68;"
         data-smart-video
-        autoplay
         muted
         loop
         playsinline
@@ -42,7 +42,7 @@
       <div class="container hero-editorial-grid reveal is-visible" style="position: relative; z-index: 2;">
         <div class="hero-content">
           <div class="hero-brand-lockup">
-            <img src="assets/rixos-logo.jpg" alt="RIXOS Crowned Lion Logo" />
+            <img src="assets/rixos-logo-official.png" alt="RIXOS Crowned Lion Logo" />
             <span>RIXOS GLOBAL DIGITAL ECOSYSTEM</span>
           </div>
 
@@ -59,13 +59,7 @@
 
           <div class="hero-actions">
             <a href="ecosystem.html" class="btn btn-crimson">Explore Ecosystem &rarr;</a>
-            <a href="business-plan.html" class="btn btn-web3">Join RIXOS</a>
-          </div>
-
-          <div class="hero-quick-access" style="margin-top: 1.5rem; display: flex; gap: 0.85rem; justify-content: center; flex-wrap: wrap;">
-            <a href="login.html" class="btn btn-outline">Login</a>
-            <a href="member.html" class="btn btn-outline">Member Panel</a>
-            <a href="admin.html" class="btn btn-outline">Admin Panel</a>
+            <a href="/register" data-auth-open="register" class="btn btn-web3">Join RIXOS</a>
           </div>
         </div>
 
@@ -345,9 +339,6 @@
           </div>
           <div class="eco-media-box" style="border-radius: 16px; border: 1px solid rgba(255,36,61,0.35);">
             <img src="assets/posters/pin15.jpg" alt="RIXOS Casino Roulette" class="video-poster-layer" />
-            <video data-smart-video muted loop playsinline preload="none" poster="assets/posters/pin15.jpg">
-              <source src="assets/videos/pinterest/pin15.mp4" type="video/mp4" />
-            </video>
           </div>
         </div>
       </div>

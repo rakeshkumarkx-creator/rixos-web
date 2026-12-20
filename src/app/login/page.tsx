@@ -19,19 +19,40 @@ export default function LoginPage() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ username, password }),
       });
-      const data = await res.json();
+      let data: any;
+      try {
+        data = await res.json();
+      } catch {
+        const txt = await res.text().catch(() => "");
+        throw new Error(txt || `Server error ${res.status}`);
+      }
       if (!res.ok) {
         setStatus({ text: data.error || "Login failed", isError: true });
         setLoading(false);
         return;
       }
       setStatus({ text: "Login successful! Redirecting..." });
-      router.push(data.user.role === "admin" ? "/admin" : "/member");
-      router.refresh();
-    } catch {
-      setStatus({ text: "Network error. Please try again.", isError: true });
+      // slight delay to ensure cookie is saved
+      setTimeout(() => {
+        if (data.user?.role === "admin") {
+          router.push("/admin");
+        } else {
+          router.push("/member");
+        }
+        router.refresh();
+        // fallback hard redirect if next router fails
+        setTimeout(() => {
+          if (window.location.pathname === "/login") {
+            window.location.href = data.user?.role === "admin" ? "/admin" : "/member";
+          }
+        }, 800);
+      }, 100);
+    } catch (err: any) {
+      console.error("Login fetch error:", err);
+      setStatus({ text: err?.message || "Network error. Please try again.", isError: true });
       setLoading(false);
     }
   };

@@ -20,7 +20,6 @@ export class ApiError extends Error {
   }
 }
 
-let inMemoryToken: string | null = null;
 
 export function getApiBaseUrl(): string {
   const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
@@ -33,58 +32,61 @@ export function getApiBaseUrl(): string {
   throw new Error('NEXT_PUBLIC_API_URL is not configured for production.');
 }
 
+// Cookie-session auth: the httpOnly `rixos_session` cookie carries the
+// session; the browser stores no tokens. Legacy keys are cleaned up on sight.
+function clearLegacyTokenStorage(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem('accessToken');
+    window.sessionStorage.removeItem('adminRestoreToken');
+    window.sessionStorage.removeItem('rixosRefreshToken');
+    window.localStorage.removeItem('accessToken');
+    window.localStorage.removeItem('rixosAccessToken');
+    window.localStorage.removeItem('rixosRefreshToken');
+  } catch {
+    // storage unavailable
+  }
+}
+
+/** @deprecated Cookie sessions replaced bearer tokens; kept for import compatibility. */
 export function getAccessToken(): string | null {
-  if (inMemoryToken) return inMemoryToken;
-  if (typeof window === 'undefined') return null;
-
-  const fromSession = window.sessionStorage.getItem('accessToken');
-  if (fromSession) {
-    inMemoryToken = fromSession;
-    return fromSession;
-  }
-
-  const fromLocal =
-    window.localStorage.getItem('accessToken') ??
-    window.localStorage.getItem('rixosAccessToken');
-  if (fromLocal) {
-    inMemoryToken = fromLocal;
-    return fromLocal;
-  }
   return null;
 }
 
-export function setAccessToken(token: string): void {
-  inMemoryToken = token;
-  if (typeof window === 'undefined') return;
-  window.sessionStorage.setItem('accessToken', token);
-  // Keep compatibility with existing /differential and /champion-pool pages
-  window.localStorage.setItem('accessToken', token);
+/** @deprecated Cookie sessions replaced bearer tokens; kept for import compatibility. */
+export function setAccessToken(_token: string): void {
+  clearLegacyTokenStorage();
 }
 
 export function clearAccessToken(): void {
-  inMemoryToken = null;
-  if (typeof window === 'undefined') return;
-  window.sessionStorage.removeItem('accessToken');
-  window.sessionStorage.removeItem('adminRestoreToken');
-  window.localStorage.removeItem('accessToken');
-  window.localStorage.removeItem('rixosAccessToken');
+  clearLegacyTokenStorage();
 }
 
-export function enterViewAsSession(viewAsToken: string): void {
-  const current = getAccessToken();
-  if (typeof window !== 'undefined' && current && !window.sessionStorage.getItem('adminRestoreToken')) {
-    window.sessionStorage.setItem('adminRestoreToken', current);
+/** Best-effort server-side revoke, then local cleanup. */
+export async function logoutSession(): Promise<void> {
+  clearLegacyTokenStorage();
+  try {
+    await fetch(`${getApiBaseUrl()}/auth/logout`, { method: 'POST', credentials: 'include' });
+  } catch {
+    // network unavailable — local session already cleared
   }
-  setAccessToken(viewAsToken);
 }
 
-export function exitViewAsSession(): boolean {
-  if (typeof window === 'undefined') return false;
-  const restore = window.sessionStorage.getItem('adminRestoreToken');
-  if (!restore) return false;
-  window.sessionStorage.removeItem('adminRestoreToken');
-  setAccessToken(restore);
-  return true;
+/** Cookie is set by the backend View-As response; nothing to store client-side. */
+export function enterViewAsSession(_viewAsToken?: string): void {
+  // no-op: backend sets the impersonated session cookie
+}
+
+export async function exitViewAsSession(): Promise<boolean> {
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/auth/view-as/exit`, {
+      method: 'POST',
+      credentials: 'include',
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 export function isAdminRole(role?: string | null): boolean {
@@ -93,25 +95,28 @@ export function isAdminRole(role?: string | null): boolean {
 
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const baseUrl = getApiBaseUrl();
-  const token = getAccessToken();
 
   const headers = new Headers(init?.headers);
   if (!headers.has('Content-Type') && init?.body) {
     headers.set('Content-Type', 'application/json');
   }
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
 
   const res = await fetch(`${baseUrl}${path}`, {
     ...init,
     headers,
+    credentials: 'include',
     cache: 'no-store',
   });
 
   if (res.status === 401) {
-    clearAccessToken();
-    throw new ApiError(401, 'Session expired or unauthorized. Please sign in again.');
+    const isAuthPath =
+      path.startsWith('/auth/login') || path.startsWith('/auth/register') ||
+      path.startsWith('/auth/logout') || path.startsWith('/auth/view-as/exit');
+    if (!isAuthPath) {
+      clearAccessToken();
+      throw new ApiError(401, 'Session expired or unauthorized. Please sign in again.');
+    }
+    // Auth endpoints: fall through so the real error message (e.g. invalid credentials) surfaces.
   }
 
   const text = await res.text();

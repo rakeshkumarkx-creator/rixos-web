@@ -1,17 +1,26 @@
 import {
   CanActivate,
   ExecutionContext,
-  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthService } from './auth.service';
+import {
+  AuthService,
+  SESSION_COOKIE_NAME,
+  sessionCookieAttributes,
+} from './auth.service';
 import { AuthenticatedUser } from './auth.types';
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+/**
+ * Cookie-session guard (legacy class name kept for import compatibility).
+ * Authenticates via the httpOnly `rixos_session` cookie, slides expiry, and
+ * audit-logs every mutating request made inside an admin View-As session.
+ * View-As sessions have FULL member access; writes are attributed to the admin.
+ */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
@@ -20,54 +29,71 @@ export class JwtAuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const req = context.switchToHttp().getRequest<{
+    const http = context.switchToHttp();
+    const req = http.getRequest<{
       method?: string;
+      url?: string;
+      originalUrl?: string;
       headers: Record<string, string | undefined>;
       user?: AuthenticatedUser;
     }>();
 
-    const authHeader = req.headers['authorization'] ?? req.headers['Authorization'];
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Missing Bearer authorization token.');
+    const token = this.readSessionCookie(req.headers.cookie);
+    if (!token) {
+      throw new UnauthorizedException('Missing session cookie. Please sign in again.');
     }
 
-    const token = authHeader.slice('Bearer '.length).trim();
-    const payload = this.authService.verifyAccessToken(token);
+    const validated = await this.authService.validateSession(token);
+    req.user = validated.user;
 
-    if (payload.impersonatedByAdminId) {
-      const method = (req.method ?? 'GET').toUpperCase();
-      if (WRITE_METHODS.has(method)) {
-        throw new ForbiddenException('Read-only View-As session: mutations are disabled.');
-      }
-
+    if (validated.user.impersonatedByAdminId) {
       const admin = await this.prisma.user.findUnique({
-        where: { id: payload.impersonatedByAdminId },
+        where: { id: validated.user.impersonatedByAdminId },
         select: { id: true, role: true, isActive: true },
       });
       if (!admin || !admin.isActive || admin.role !== Role.SUPER_ADMIN) {
         throw new UnauthorizedException('View-As admin session is no longer valid.');
       }
+
+      const method = (req.method ?? 'GET').toUpperCase();
+      if (WRITE_METHODS.has(method)) {
+        try {
+          await this.prisma.auditLog.create({
+            data: {
+              actorId: validated.user.impersonatedByAdminId,
+              action: 'VIEW_AS_WRITE',
+              targetType: 'User',
+              targetId: validated.user.userId,
+              afterState: { method, path: req.originalUrl ?? req.url ?? '' },
+            },
+          });
+        } catch {
+          // Audit is best-effort: never break the underlying member action.
+        }
+      }
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
-      select: { id: true, username: true, role: true, isActive: true, profilePhotoUrl: true },
-    });
-
-    if (!user || (!user.isActive && !payload.impersonatedByAdminId)) {
-      throw new UnauthorizedException('Authenticated user is inactive or not found.');
+    if (validated.renew) {
+      const res = http.getResponse<{ cookie?: (name: string, value: string, options: unknown) => void }>();
+      res?.cookie?.(SESSION_COOKIE_NAME, token, sessionCookieAttributes(validated.expiresAt));
     }
-
-    req.user = {
-      userId: user.id,
-      username: user.username,
-      role: user.role,
-      profilePhotoUrl: user.profilePhotoUrl ?? null,
-      ...(payload.impersonatedByAdminId
-        ? { impersonatedByAdminId: payload.impersonatedByAdminId }
-        : {}),
-    };
 
     return true;
+  }
+
+  private readSessionCookie(cookieHeader: string | undefined): string | null {
+    if (!cookieHeader) return null;
+    for (const part of cookieHeader.split(';')) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith(`${SESSION_COOKIE_NAME}=`)) {
+        const value = trimmed.slice(SESSION_COOKIE_NAME.length + 1);
+        try {
+          return decodeURIComponent(value) || null;
+        } catch {
+          return value || null;
+        }
+      }
+    }
+    return null;
   }
 }

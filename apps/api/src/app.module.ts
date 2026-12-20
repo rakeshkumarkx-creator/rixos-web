@@ -23,6 +23,7 @@ import { AdminModule } from './modules/admin/admin.module';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 import { SystemSettingsModule } from './modules/system-settings/system-settings.module';
 import { DoubleEntryModule } from './modules/double-entry/double-entry.module';
+import { SupportModule } from './modules/support/support.module';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { DoubleEntryModule } from './modules/double-entry/double-entry.module';
     AuditLogsModule,
     SystemSettingsModule,
     DoubleEntryModule,
+    SupportModule,
   ],
 })
 export class AppModule {}

@@ -52,18 +52,8 @@ export default function DifferentialDashboardPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const token =
-      typeof window !== 'undefined'
-        ? window.localStorage.getItem('accessToken') ?? window.localStorage.getItem('rixosAccessToken')
-        : null;
-    if (!token) {
-      setError('Login required to view Differential Income dashboard.');
-      return;
-    }
     const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
-    fetch(`${apiUrl}/differential/dashboard`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
+    fetch(`${apiUrl}/differential/dashboard`, { credentials: 'include' })
       .then(async (res) => {
         if (!res.ok) throw new Error(`Dashboard request failed (${res.status})`);
         return (await res.json()) as DifferentialDashboard;

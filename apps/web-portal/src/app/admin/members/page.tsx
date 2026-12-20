@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import PortalShell from '@/components/PortalShell';
-import { apiFetch, enterViewAsSession, formatUsdtDisplay } from '@/lib/api';
+import { apiFetch, formatUsdtDisplay } from '@/lib/api';
 
 interface AdminMemberRow {
   id: string;
@@ -84,14 +84,12 @@ export default function AdminMembersPage() {
   };
 
   const handleViewAs = async (m: AdminMemberRow) => {
-    if (!window.confirm(`Start read-only View-As session as ${m.username} (${m.referralCode})? Your actions will be audit-logged.`)) return;
+    if (!window.confirm(`Start full-access View-As session as ${m.username} (${m.referralCode})? Your actions will be audit-logged under your admin account.`)) return;
     setBusyId(m.id);
     setError(null);
     try {
-      const res = await apiFetch<{ accessToken: string }>(`/admin/members/${m.id}/view-as`, {
-        method: 'POST',
-      });
-      enterViewAsSession(res.accessToken);
+      await apiFetch(`/admin/members/${m.id}/view-as`, { method: 'POST' });
+      // Impersonated session cookie is set by the backend — reload as the member.
       window.location.href = '/portal/dashboard';
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to start View-As session.');
@@ -160,7 +158,7 @@ export default function AdminMembersPage() {
             <div>
               <h1 className="text-lg font-extrabold text-white">Member Control Center</h1>
               <p className="mt-0.5 text-xs text-slate-300">
-                Search members, freeze/activate accounts, inspect dashboards in read-only View-As mode, adjust wallets, or reset passwords.
+                Search members, freeze/activate accounts, operate dashboards in full-access audited View-As mode, adjust wallets, or reset passwords.
               </p>
             </div>
             <button

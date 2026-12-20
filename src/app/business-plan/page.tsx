@@ -25,7 +25,7 @@ export default function BusinessPlanPage() {
             RIXOS <span className="gradient-text">Compensation &amp; ROI</span> Plan
           </h1>
           <p className="hero-tagline">
-            $30 optional subscription, $100–$6,000 packages, 0.4%–0.7% daily ROI, 24h Excellence
+            $30 optional subscription, $100–$5,000 packages, 0.4%–0.7% daily ROI, 24h Excellence
             Awards, 21-level generation bonuses, and 15 ranks settled in BEP-20 USDT.
           </p>
         </div>

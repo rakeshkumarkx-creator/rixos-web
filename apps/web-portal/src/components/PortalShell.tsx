@@ -9,7 +9,7 @@ import {
   AuthUser,
   clearAccessToken,
   exitViewAsSession,
-  getAccessToken,
+  logoutSession,
   isAdminRole,
 } from '@/lib/api';
 
@@ -388,12 +388,6 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
   }, [authChecked, user]);
 
   useEffect(() => {
-    const token = getAccessToken();
-    if (!token) {
-      router.replace('/login');
-      return;
-    }
-
     let cancelled = false;
     apiFetch<AuthUser>('/auth/me')
       .then((me) => {
@@ -417,12 +411,13 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
   }, [requireAdmin, router]);
 
   const handleLogout = () => {
-    clearAccessToken();
+    void logoutSession();
     router.replace('/login');
   };
 
-  const handleExitViewAs = () => {
-    if (exitViewAsSession()) {
+  const handleExitViewAs = async () => {
+    const ok = await exitViewAsSession();
+    if (ok) {
       window.location.href = '/portal/admin/members';
     } else {
       handleLogout();
@@ -451,7 +446,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
           <img
             src="/portal/assets/rixos-logo-official.png"
             alt="RIXOS GLOBAL"
-            className="h-10 w-10 rounded-xl border border-fuchsia-400/50 object-cover shadow-md shadow-purple-500/30"
+            className="h-10 w-10 object-contain drop-shadow-[0_0_14px_rgba(139,92,246,0.4)]"
           />
           <div>
             <div className="text-base font-black tracking-wider text-white">
@@ -635,8 +630,8 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
           <div className="border-b border-amber-400/40 bg-amber-500/15 px-4 py-2 text-xs text-amber-200">
             <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
               <span>
-                <strong>View-As Mode (Read-Only):</strong> Inspecting member{' '}
-                <strong>{user.username}</strong>. All write actions are disabled.
+                <strong>View-As Mode (Full Access · Audited):</strong> Operating as member{' '}
+                <strong>{user.username}</strong>. Your actions are audit-logged under your admin account.
               </span>
               <button
                 type="button"

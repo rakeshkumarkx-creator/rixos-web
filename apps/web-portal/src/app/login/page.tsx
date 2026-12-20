@@ -4,12 +4,12 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { isRealMoneyOperationsEnabled } from '@rixos/shared-config';
-import { apiFetch, isAdminRole, setAccessToken, UserRole } from '@/lib/api';
+import { apiFetch, isAdminRole, UserRole } from '@/lib/api';
 
 interface LoginResponse {
-  accessToken: string;
   user: {
-    userId: string;
+    id?: string;
+    userId?: string;
     username: string;
     role: UserRole;
   };
@@ -32,9 +32,9 @@ export default function PortalLoginPage() {
     try {
       const data = await apiFetch<LoginResponse>('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ usernameOrEmail, password }),
+        body: JSON.stringify({ usernameOrEmail, password, rememberMe }),
       });
-      setAccessToken(data.accessToken);
+      // Session cookie is set by the backend; nothing to persist client-side.
       router.push(isAdminRole(data.user.role) ? '/admin' : '/dashboard');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
@@ -51,17 +51,16 @@ export default function PortalLoginPage() {
         <div className="absolute bottom-0 left-1/3 h-80 w-80 rounded-full bg-violet-600/30 blur-[120px]" />
       </div>
 
-      <div className="relative z-10 w-full max-w-md rounded-3xl border border-white/20 bg-white/[0.07] p-7 shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl sm:p-9">
+      <div className="auth-dark-card relative z-10 w-full max-w-md rounded-3xl border border-white/20 bg-white/[0.07] p-7 shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl sm:p-9">
         <div className="mb-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
-              src="/portal/assets/rixos-logo.jpg"
+              src="/portal/assets/rixos-logo-official.png"
               alt="RIXOS GLOBAL"
-              className="h-10 w-10 rounded-xl border border-white/25 object-cover"
+              className="h-16 w-36 object-contain"
             />
             <div>
-              <div className="text-sm font-black tracking-wider text-white">RIXOS GLOBAL</div>
-              <div className="text-[10px] font-medium text-slate-300">Member &amp; Admin Portal</div>
+              <div className="text-[10px] font-semibold tracking-[0.18em] text-slate-300">MEMBER &amp; ADMIN PORTAL</div>
             </div>
           </div>
           <span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">

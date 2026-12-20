@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/x-icon" href="favicon.ico" />
   <link rel="stylesheet" href="styles/main.css" />
   <style>
     .auth-stage {
@@ -74,37 +75,93 @@
   <div id="site-header-mount"></div>
 
   <main class="auth-stage video-bg-wrapper">
-    <video class="video-bg-media" style="opacity:0.75;" data-smart-video autoplay muted loop playsinline preload="metadata" poster="assets/posters/pin11.jpg">
+    <video class="video-bg-media" style="opacity:0.75;" data-smart-video muted loop playsinline preload="metadata" poster="assets/posters/pin11.jpg">
       <source src="assets/videos/pinterest/pin11.mp4" type="video/mp4" />
     </video>
     <div class="video-bg-overlay" aria-hidden="true"></div>
 
-    <form class="auth-glass-card" onsubmit="event.preventDefault(); document.getElementById('reg-note').textContent='Registration UI preview ready — Backend Phase 2 connecting next.';">
+    <form class="auth-glass-card" id="regForm">
       <h1 class="auth-title">Signup</h1>
       <p class="auth-sub">Create your RIXOS account</p>
 
       <div class="auth-input-wrap">
-        <input type="text" placeholder="Sponsor / Referral Code (Optional)" />
+        <input id="regSponsor" type="text" placeholder="Sponsor / Referral Code (Optional)" />
       </div>
       <div class="auth-input-wrap">
-        <input type="text" placeholder="User Name" required />
+        <input id="regUser" type="text" placeholder="User Name" required />
       </div>
       <div class="auth-input-wrap">
-        <input type="email" placeholder="Email Address" required />
+        <input id="regEmail" type="email" placeholder="Email Address" required />
       </div>
       <div class="auth-input-wrap">
-        <input type="password" placeholder="Password" required />
+        <input id="regPass" type="password" placeholder="Password (6+ chars)" required />
       </div>
 
-      <button type="submit" class="auth-submit">Create Account</button>
+      <button type="submit" class="auth-submit" id="regBtn">Create Account</button>
       <p id="reg-note" style="margin:0.75rem 0 0;font-size:0.82rem;color:#38bdf8;text-align:center;"></p>
 
       <p class="auth-foot">
-        Already have an account? <a href="login.html">Login</a>
+        Already have an account? <a href="/login">Login</a> | <a href="login.html">Legacy Login</a>
       </p>
     </form>
   </main>
 
   <script src="scripts/main.js"></script>
+  <script>
+    const form = document.getElementById('regForm');
+    const note = document.getElementById('reg-note');
+    const btn = document.getElementById('regBtn');
+    // auto-fill ref from query
+    const params = new URLSearchParams(location.search);
+    const ref = params.get('ref');
+    if (ref) document.getElementById('regSponsor').value = ref;
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const sponsorCode = document.getElementById('regSponsor').value.trim();
+      const username = document.getElementById('regUser').value.trim();
+      const email = document.getElementById('regEmail').value.trim();
+      const password = document.getElementById('regPass').value;
+      if (username.length < 3 || !email.includes('@') || password.length < 6) {
+        note.style.color = '#f87171';
+        note.textContent = 'Username 3+, valid email, password 6+ required';
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Creating...';
+      note.style.color = '#38bdf8';
+      note.textContent = 'Connecting...';
+      try {
+        const res = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ sponsorCode, username, email, password, side: 'left' })
+        });
+        let data;
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) data = await res.json();
+        else {
+          const txt = await res.text();
+          try { data = JSON.parse(txt); } catch { throw new Error(txt.slice(0,200) || 'Server error '+res.status); }
+        }
+        if (!res.ok) {
+          note.style.color = '#f87171';
+          note.textContent = data.error || 'Registration failed';
+          btn.disabled = false;
+          btn.textContent = 'Create Account';
+          return;
+        }
+        note.style.color = '#4ade80';
+        note.textContent = 'Account created! Redirecting...';
+        setTimeout(()=>{ window.location.href = '/member'; }, 400);
+      } catch (err) {
+        console.error(err);
+        note.style.color = '#f87171';
+        note.textContent = err.message || 'Network error';
+        btn.disabled = false;
+        btn.textContent = 'Create Account';
+      }
+    });
+  </script>
 </body>
 </html>

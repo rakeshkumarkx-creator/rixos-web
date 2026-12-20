@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
+import { apiFetch } from '@/lib/api';
 
 interface SupportTicket {
   id: string;
@@ -10,11 +11,10 @@ interface SupportTicket {
   category: string;
   priority: string;
   message: string;
-  status: 'OPEN';
+  status: string;
+  adminReply?: string | null;
   createdAt: string;
 }
-
-const STORAGE_KEY = 'rixos-support-tickets';
 const CATEGORIES = ['Account', 'Wallet & Payments', 'Investment', 'Team & Referral', 'Technical'] as const;
 const PRIORITIES = ['Low', 'Normal', 'High'] as const;
 
@@ -28,40 +28,37 @@ export default function MemberSupportPage() {
   const [priority, setPriority] = useState<string>('Normal');
   const [message, setMessage] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) setTickets(JSON.parse(raw) as SupportTicket[]);
-    } catch {
-      // storage unavailable — tickets stay empty
-    }
+    let cancelled = false;
+    apiFetch<SupportTicket[]>('/support/tickets')
+      .then((list) => {
+        if (!cancelled && Array.isArray(list)) setTickets(list);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadErr('Unable to load your tickets right now.');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const persist = (next: SupportTicket[]) => {
-    setTickets(next);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // storage unavailable — keep in-memory only
-    }
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const ticket: SupportTicket = {
-      id: `TKT-${Date.now().toString(36).toUpperCase()}`,
-      subject: subject.trim(),
-      category,
-      priority,
-      message: message.trim(),
-      status: 'OPEN',
-      createdAt: new Date().toISOString(),
-    };
-    persist([ticket, ...tickets]);
-    setSubject('');
-    setMessage('');
-    setNotice(`Ticket ${ticket.id} created. Our team will respond on your registered email.`);
+    setNotice(null);
+    try {
+      const ticket = await apiFetch<SupportTicket>('/support/tickets', {
+        method: 'POST',
+        body: JSON.stringify({ subject: subject.trim(), category, priority, message: message.trim() }),
+      });
+      setTickets((prev) => [ticket, ...prev]);
+      setSubject('');
+      setMessage('');
+      setNotice(`Ticket ${ticket.id} created. Our team will respond on your registered email.`);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Unable to create ticket.');
+    }
   };
 
   return (
@@ -74,8 +71,8 @@ export default function MemberSupportPage() {
             Raise a ticket for account, wallet, investment or technical issues — we usually respond within 24 hours on
             working days.
           </p>
-          <p className="mt-2 text-[11px] text-amber-200/90">
-            Demo note: tickets are currently saved on this device. Backend ticketing API will be connected next.
+          <p className="mt-2 text-[11px] text-purple-200/80">
+            Tickets are saved securely to your account — track replies in My Tickets below.
           </p>
         </section>
 
@@ -138,6 +135,7 @@ export default function MemberSupportPage() {
 
         <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '180ms' }} aria-label="My tickets">
           <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">My Tickets</h2>
+          {loadErr && <p className="mt-3 text-xs text-rose-300">{loadErr}</p>}
           {tickets.length === 0 ? (
             <div className="rixos-tile mt-3 rounded-2xl px-4 py-6 text-center">
               <p className="text-sm font-bold text-white">No support tickets yet</p>
@@ -149,14 +147,27 @@ export default function MemberSupportPage() {
                 <li key={tk.id} className="rixos-tile rounded-2xl px-4 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-white">{tk.subject}</span>
-                    <span className="rounded-full border border-amber-400/50 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-200">
-                      {tk.status}
+                    <span
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                        tk.status === 'RESOLVED' || tk.status === 'CLOSED'
+                          ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
+                          : tk.status === 'IN_REVIEW'
+                            ? 'border-sky-400/50 bg-sky-500/15 text-sky-200'
+                            : 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+                      }`}
+                    >
+                      {tk.status.replace('_', ' ')}
                     </span>
                   </div>
                   <div className="mt-1 text-[11px] text-slate-400">
                     {tk.id} · {tk.category} · {tk.priority} priority · {new Date(tk.createdAt).toLocaleString()}
                   </div>
                   <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-300">{tk.message}</p>
+                  {tk.adminReply && (
+                    <p className="mt-2 rounded-xl border border-fuchsia-400/30 bg-fuchsia-500/10 px-3 py-2 text-xs leading-relaxed text-fuchsia-100">
+                      <strong>Support:</strong> {tk.adminReply}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>

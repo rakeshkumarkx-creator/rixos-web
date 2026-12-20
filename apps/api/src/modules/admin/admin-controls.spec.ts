@@ -37,58 +37,88 @@ function withEnv(vars: Record<string, string | undefined>, fn: () => Promise<voi
 }
 
 describe('Super Admin Controls & View-As Read-Only Mode', () => {
-  it('JwtAuthGuard allows GET in View-As mode and blocks POST/PATCH/DELETE mutations', async () => {
-    await withEnv({ JWT_SECRET: 'test_super_secret_key_for_unit_specs_only' }, async () => {
-      const prismaMock = {
-        user: {
-          findUnique: async ({ where }: { where: { id: string } }) => {
-            if (where.id === 'admin-1') {
-              return { id: 'admin-1', username: 'superadmin', role: Role.SUPER_ADMIN, isActive: true };
-            }
-            if (where.id === 'member-1') {
-              return { id: 'member-1', username: 'alice', role: Role.MEMBER, isActive: false };
-            }
-            return null;
-          },
+  it('JwtAuthGuard allows GET and writes in View-As mode (full access) and audit-logs each write', async () => {
+    const auditActs: Array<Record<string, unknown>> = [];
+    const sessions = new Map<string, Record<string, unknown>>();
+    const prismaMock = {
+      user: {
+        findUnique: async ({ where }: { where: { id: string } }) => {
+          if (where.id === 'admin-1') {
+            return { id: 'admin-1', username: 'superadmin', role: Role.SUPER_ADMIN, isActive: true, profilePhotoUrl: null };
+          }
+          if (where.id === 'member-1') {
+            return { id: 'member-1', username: 'alice', role: Role.MEMBER, isActive: false, profilePhotoUrl: null };
+          }
+          return null;
+        },
+      },
+      refreshSession: {
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          const row = {
+            id: 'session-viewas',
+            userId: data.userId as string,
+            refreshTokenHash: data.refreshTokenHash as string,
+            expiresAt: data.expiresAt as Date,
+            createdAt: new Date(),
+            revokedAt: null,
+            impersonatedByAdminId: (data.impersonatedByAdminId as string | null) ?? null,
+            impersonatorSessionId: (data.impersonatorSessionId as string | null) ?? null,
+          };
+          sessions.set(row.refreshTokenHash, row);
+          return row;
+        },
+        findUnique: async ({ where }: { where: { refreshTokenHash: string } }) =>
+          sessions.get(where.refreshTokenHash) ?? null,
+        update: async () => ({}),
+        updateMany: async () => ({ count: 0 }),
+      },
+      auditLog: {
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          auditActs.push(data);
+          return data;
+        },
+      },
+    };
+    const authService = new AuthService(prismaMock as never);
+    const guard = new JwtAuthGuard(authService, prismaMock as never);
+
+    const { sessionToken } = await authService.createSession('member-1', {
+      impersonatedByAdminId: 'admin-1',
+    });
+
+    const makeCtx = (method: string) => {
+      const req: Record<string, unknown> = {
+        method,
+        url: '/test',
+        headers: { cookie: `rixos_session=${sessionToken}` },
+      };
+      return {
+        req,
+        ctx: {
+          switchToHttp: () => ({
+            getRequest: () => req,
+            getResponse: () => ({ cookie: () => undefined }),
+          }),
         },
       };
-      const authService = new AuthService(prismaMock as never);
-      const guard = new JwtAuthGuard(authService, prismaMock as never);
+    };
 
-      const viewAsToken = authService.signViewAsToken({
-        targetUser: { userId: 'member-1', username: 'alice', role: Role.MEMBER },
-        adminUserId: 'admin-1',
-      });
+    const getCall = makeCtx('GET');
+    assert.equal(await guard.canActivate(getCall.ctx as never), true);
+    assert.equal((getCall.req.user as { impersonatedByAdminId?: string }).impersonatedByAdminId, 'admin-1');
+    assert.equal(auditActs.length, 0);
 
-      const makeCtx = (method: string) => {
-        const req: Record<string, unknown> = {
-          method,
-          headers: { authorization: `Bearer ${viewAsToken}` },
-        };
-        return {
-          req,
-          ctx: {
-            switchToHttp: () => ({ getRequest: () => req }),
-          },
-        };
-      };
-
-      const getCall = makeCtx('GET');
-      const ok = await guard.canActivate(getCall.ctx as never);
-      assert.equal(ok, true);
-      assert.equal((getCall.req.user as { impersonatedByAdminId?: string }).impersonatedByAdminId, 'admin-1');
-
-      for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
-        const writeCall = makeCtx(method);
-        await assert.rejects(
-          () => guard.canActivate(writeCall.ctx as never),
-          ForbiddenException,
-        );
-      }
-    });
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const writeCall = makeCtx(method);
+      assert.equal(await guard.canActivate(writeCall.ctx as never), true);
+    }
+    const writeAudits = auditActs.filter((a) => a.action === 'VIEW_AS_WRITE');
+    assert.equal(writeAudits.length, 4);
+    assert.equal(writeAudits[0].actorId, 'admin-1');
+    assert.equal(writeAudits[0].targetId, 'member-1');
   });
 
-  it('AdminService.startViewAs issues token for MEMBER, blocks SUPER_ADMIN/self, and writes AuditLog', async () => {
+  it('AdminService.startViewAs issues impersonated session for MEMBER, blocks SUPER_ADMIN/self, and writes AuditLog', async () => {
     await withEnv({ JWT_SECRET: 'test_super_secret_key_for_unit_specs_only' }, async () => {
       const auditLogs: Array<Record<string, unknown>> = [];
       const prismaMock = {
@@ -110,6 +140,18 @@ describe('Super Admin Controls & View-As Read-Only Mode', () => {
           },
         },
       };
+      const sessionRows: Array<Record<string, unknown>> = [];
+      (prismaMock as unknown as { __sessions: Array<Record<string, unknown>> }).__sessions = sessionRows;
+      (prismaMock as unknown as Record<string, unknown>).refreshSession = {
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          const row = { id: 'session-viewas', ...data, createdAt: new Date(), revokedAt: null };
+          sessionRows.push(row);
+          return row;
+        },
+        findUnique: async () => null,
+        update: async () => ({}),
+        updateMany: async () => ({ count: 0 }),
+      };
       const authService = new AuthService(prismaMock as never);
       const service = new AdminService(prismaMock as never, authService, {} as never);
 
@@ -123,11 +165,12 @@ describe('Super Admin Controls & View-As Read-Only Mode', () => {
       );
 
       const res = await service.startViewAs({ memberId: 'member-1', actorId: 'admin-1' });
-      assert.equal(res.readOnly, true);
+      assert.equal(res.readOnly, false);
       assert.equal(res.targetUser.username, 'alice');
-      const verified = authService.verifyAccessToken(res.accessToken);
-      assert.equal(verified.sub, 'member-1');
-      assert.equal(verified.impersonatedByAdminId, 'admin-1');
+      assert.ok(res.sessionToken.length > 10);
+      const created = (prismaMock as unknown as { __sessions: Array<Record<string, unknown>> }).__sessions;
+      assert.equal(created.length, 1);
+      assert.equal(created[0].impersonatedByAdminId, 'admin-1');
       assert.equal(auditLogs.length, 1);
       assert.equal(auditLogs[0].action, 'ADMIN_VIEW_AS_STARTED');
     });
@@ -271,6 +314,9 @@ describe('Super Admin Controls & View-As Read-Only Mode', () => {
           auditLogs.push(data);
           return data;
         },
+      },
+      refreshSession: {
+        updateMany: async () => ({ count: 0 }),
       },
       $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(prismaMock),
     };

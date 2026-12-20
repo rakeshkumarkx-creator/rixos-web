@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://rixos-web.vercel.app/sitemap.xml

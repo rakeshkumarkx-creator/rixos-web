@@ -582,70 +582,112 @@ export default function MemberDashboardHomePage() {
         </Link>
 
 {/* 3. Daily ROI Spin Wheel + 3X Income Capping (Side by Side on Desktop) */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {/* Daily ROI Spin Wheel */}
-          <section id="daily-roi-spin" className="wo-roi-panel rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '210ms' }}>
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
-                  DAILY SPIN ROI
+        <div className="space-y-4">
+          {/* Daily ROI Spin Wheel — full-width banner (Phase A presentation) */}
+          <section id="daily-roi-spin" className="wo-roi-panel rixos-glass rounded-3xl p-4 sm:p-6 rixos-enter" style={{ animationDelay: '210ms' }} aria-label="Daily ROI Spin">
+            <div className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+              {/* Left: title + range + auto-roi note */}
+              <div className="order-1">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-fuchsia-400/40 bg-fuchsia-600/20 text-fuchsia-200">
+                    <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /><path d="m9 16 2 2 4-4" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h2 className="text-xl font-black italic tracking-tight text-white sm:text-2xl">
+                      Daily ROI <span className="bg-gradient-to-r from-fuchsia-300 to-violet-400 bg-clip-text text-transparent">Spin</span>
+                    </h2>
+                    <p className="text-xs text-slate-300">Spin Daily &amp; Earn Your ROI</p>
+                  </div>
                 </div>
-                <h2 className="text-sm font-bold text-white sm:text-base">24-Hour Daily ROI Spin Wheel</h2>
-              </div>
-              <span className="rounded-lg border border-purple-400/30 rixos-tile px-2.5 py-1 text-[11px] text-purple-200">
-                {latestSpin ? `Last: ${latestSpin.roiDate}` : 'Ready'}
-              </span>
-            </div>
 
-            <div className="flex flex-col items-center gap-5 sm:flex-row">
-              <div className="wo-roi-wheel-wrap relative h-40 w-40 shrink-0 sm:h-44 sm:w-44" aria-hidden="true">
-                <SpinWheelSvg
-                  rotation={wheelRotation}
-                  highlightedIndex={highlightedIndex}
-                  spinning={spinning}
-                  className="h-full w-full drop-shadow-[0_0_14px_rgba(168,85,247,0.45)]"
-                />
-              </div>
-
-              <div className="flex-1 text-center sm:text-left">
-                <div className="text-[11px] text-slate-300">Next Spin In</div>
-                <div className="mt-1 flex items-center justify-center gap-1.5 sm:justify-start">
-                  {[
-                    { val: countdown.hh, unit: 'HH' },
-                    { val: countdown.mm, unit: 'MM' },
-                    { val: countdown.ss, unit: 'SS' },
-                  ].map((box, idx) => (
-                    <React.Fragment key={box.unit}>
-                      <div className="wo-roi-count-box min-w-[44px] rounded-lg border border-purple-400/35 rixos-tile px-2 py-1 text-center">
-                        <div className="font-mono text-base font-extrabold text-white">{box.val}</div>
-                        <div className="text-[9px] text-slate-400">{box.unit}</div>
-                      </div>
-                      {idx < 2 && <span className="font-bold text-purple-300">:</span>}
-                    </React.Fragment>
-                  ))}
+                <div className="mt-4 flex items-center gap-3 rounded-2xl border border-purple-400/25 rixos-tile px-4 py-3">
+                  <svg viewBox="0 0 24 24" className="h-8 w-8 shrink-0 text-fuchsia-300" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                    <path d="M6 20v-6M12 20V10M18 20v-10" />
+                  </svg>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">ROI Range</div>
+                    <div className="font-black text-amber-300 sm:text-lg">0.40% – 0.70%</div>
+                  </div>
                 </div>
+
+                <div className="mt-3 flex items-start gap-3 rounded-2xl border border-purple-400/25 rixos-tile px-4 py-3">
+                  <svg viewBox="0 0 24 24" className="mt-0.5 h-5 w-5 shrink-0 text-fuchsia-200" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" />
+                  </svg>
+                  <p className="text-xs leading-relaxed text-slate-300">
+                    If you don’t spin today, you will receive a default <strong className="text-amber-300">0.50% ROI</strong> for the day.
+                  </p>
+                </div>
+              </div>
+
+              {/* Center: wheel + pedestal + spin button */}
+              <div className="order-2 mx-auto w-full max-w-xs text-center">
+                <div className="wo-roi-wheel-wrap relative mx-auto h-56 w-56 sm:h-64 sm:w-64" aria-hidden="true">
+                  <span className="wo-spin-pointer" />
+                  <SpinWheelSvg
+                    rotation={wheelRotation}
+                    highlightedIndex={highlightedIndex}
+                    spinning={spinning}
+                    className="h-full w-full drop-shadow-[0_0_18px_rgba(168,85,247,0.5)]"
+                  />
+                </div>
+                <div className="wo-spin-pedestal" aria-hidden="true" />
                 <button
                   type="button"
                   disabled={spinning}
                   onClick={handleSpinNow}
-                  className="wo-roi-spin-btn mt-3 w-full rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-blue-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-purple-500/30 hover:brightness-110 disabled:opacity-50"
+                  className="wo-roi-spin-btn mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-violet-600 via-fuchsia-600 to-purple-600 px-6 py-3.5 text-sm font-black uppercase tracking-widest text-white shadow-[0_10px_30px_rgba(217,70,239,0.4)] transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
                 >
+                  <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current" aria-hidden="true"><path d="M6 4.5v15l13-7.5-13-7.5z" /></svg>
                   {spinning ? 'Spinning…' : 'Spin Now'}
                 </button>
-                <p className="mt-1.5 text-[10px] text-slate-400">
-                  0.40% – 0.70% Daily Spin | Auto ROI: 0.50%
-                </p>
+                <p className="mt-2 text-[10px] text-slate-500">{latestSpin ? `Last spin ${latestSpin.roiDate}` : 'Ready to spin'}</p>
+              </div>
+
+              {/* Right: today's result + countdown */}
+              <div className="order-3">
+                <div className="rounded-3xl border border-purple-400/30 rixos-tile px-5 py-4 text-center">
+                  <div className="text-sm font-bold text-white">Today’s ROI Result</div>
+                  {spinResult || latestSpin ? (
+                    <>
+                      <div className="mt-1 text-5xl font-black tracking-tight text-emerald-400" style={{ textShadow: '0 0 26px rgba(52,211,153,0.45)' }}>
+                        {formatRoiDisplay((spinResult?.spinCycle ?? latestSpin)?.roiPct ?? '0')}%
+                      </div>
+                      <div className="mt-1 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-200">
+                        <svg viewBox="0 0 24 24" className="h-4 w-4 text-emerald-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="12" r="10" /><path d="m8 12.5 2.5 2.5L16 9.5" />
+                        </svg>
+                        {spinResult ? `ROI Credited · $${formatUsdtTrimmed(spinResult.capResult.creditedUsdt)} USDT` : 'ROI Credited for Today'}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="mt-1 text-4xl font-black tracking-tight text-amber-300">Ready</div>
+                      <div className="mt-1 text-xs font-semibold text-slate-300">Spin now to reveal today’s ROI</div>
+                    </>
+                  )}
+                  <div className="my-4 border-t border-purple-400/20" />
+                  <div className="text-[11px] font-bold uppercase tracking-widest text-slate-400">Next Spin In</div>
+                  <div className="mx-auto mt-2 flex w-fit items-center gap-2 rounded-full border border-fuchsia-400/40 bg-gradient-to-r from-violet-700/70 to-fuchsia-700/70 px-5 py-2 shadow-[0_8px_22px_rgba(168,85,247,0.35)]">
+                    <svg viewBox="0 0 24 24" className="h-5 w-5 text-white" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" />
+                    </svg>
+                    <span className="font-mono text-lg font-black text-white">{countdown.hh}:{countdown.mm}:{countdown.ss}</span>
+                  </div>
+                </div>
               </div>
             </div>
 
             {spinResult && (
-              <div className="mt-3 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+              <div className="mt-4 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
                 Spin Rate: <strong>{formatRoiDisplay(spinResult.spinCycle.roiPct)}%</strong> · Credited:{' '}
                 <strong>${formatUsdtTrimmed(spinResult.capResult.creditedUsdt)} USDT</strong>
               </div>
             )}
             {spinError && (
-              <div className="mt-3 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+              <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
                 {spinError}
               </div>
             )}

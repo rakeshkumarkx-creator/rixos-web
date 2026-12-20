@@ -75,6 +75,11 @@ enum BvLegBucket {
   OTHER_LEGS
 }
 
+enum BinaryPlacementSide {
+  LEFT
+  RIGHT
+}
+
 // ==================== 1. User ====================
 model User {
   id                  String    @id @default(uuid())
@@ -86,6 +91,8 @@ model User {
   sponsorId           String?
   sponsor             User?     @relation("SponsorTree", fields: [sponsorId], references: [id])
   directs             User[]    @relation("SponsorTree")
+  // Binary placement chosen at registration; null = no side chosen (additional direct).
+  placementSide       BinaryPlacementSide?
   bep20WalletAddress  String?
   phone               String?
   profilePhotoUrl     String?  @db.Text
@@ -130,9 +137,12 @@ model User {
   casinoTransactions  CasinoTransaction[]      @relation("CasinoWalletOwner")
   settingChanges      SystemSettingHistory[]   @relation("SettingChanger")
   auditLogs           AuditLog[]
+  supportTickets      SupportTicket[]
 
   @@index([sponsorId])
   @@index([differentialRankId])
+  // One LEFT and one RIGHT direct per sponsor; NULL placements stay unrestricted in Postgres.
+  @@unique([sponsorId, placementSide])
 }
 
 // ==================== 2. RefreshSession ====================
@@ -143,11 +153,14 @@ model RefreshSession {
   refreshTokenHash String    @unique
   userAgent        String?
   ipAddress        String?
-  revokedAt        DateTime?
-  expiresAt        DateTime
-  createdAt        DateTime  @default(now())
+  revokedAt            DateTime?
+  expiresAt            DateTime
+  impersonatedByAdminId String?
+  impersonatorSessionId String?
+  createdAt            DateTime  @default(now())
 
   @@index([userId])
+  @@index([impersonatedByAdminId])
 }
 
 // ==================== 3. Wallet ====================
@@ -637,4 +650,22 @@ model AuditLog {
 
   @@index([actorId, createdAt])
   @@index([targetType, targetId])
+}
+
+// ==================== Support Tickets ====================
+model SupportTicket {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject    String
+  category   String
+  priority   String   @default("Normal")
+  message    String   @db.Text
+  status     String   @default("OPEN")
+  adminReply String?  @db.Text
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status])
 }

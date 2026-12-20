@@ -22,7 +22,7 @@ export default function SiteHeader() {
     setTheme(saved);
     document.documentElement.setAttribute("data-theme", saved);
 
-    fetch("/api/auth/me")
+    fetch("/api/auth/me", { credentials: "include" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.user) setUser(data.user);
@@ -39,7 +39,7 @@ export default function SiteHeader() {
   };
 
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
     setUser(null);
     router.push("/login");
     router.refresh();
@@ -58,7 +58,7 @@ export default function SiteHeader() {
       <div className="header-inner">
         <Link href="/" className="brand-mark" aria-label="RIXOS Home">
           <img
-            src="/assets/rixos-logo.jpg"
+            src="/assets/rixos-logo-official.png"
             alt="RIXOS Crowned Lion Logo"
             className="brand-logo-img"
           />
@@ -110,10 +110,10 @@ export default function SiteHeader() {
             </>
           ) : (
             <>
-              <Link href="/login" className="btn btn-outline">
+              <Link href="/login" data-auth-open="login" className="btn btn-outline">
                 Login
               </Link>
-              <Link href="/register" className="btn btn-crimson">
+              <Link href="/register" data-auth-open="register" className="btn btn-crimson">
                 Register
               </Link>
             </>
@@ -182,6 +182,7 @@ export default function SiteHeader() {
             <>
               <Link
                 href="/login"
+                data-auth-open="login"
                 className="btn btn-outline"
                 style={{ flex: 1 }}
                 onClick={() => setMobileOpen(false)}
@@ -190,6 +191,7 @@ export default function SiteHeader() {
               </Link>
               <Link
                 href="/register"
+                data-auth-open="register"
                 className="btn btn-crimson"
                 style={{ flex: 1 }}
                 onClick={() => setMobileOpen(false)}

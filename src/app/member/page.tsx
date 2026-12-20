@@ -66,14 +66,21 @@ export default function MemberPanelPage() {
   const [casinoGame, setCasinoGame] = useState("RIXOS Roulette");
 
   const loadDashboard = useCallback(async () => {
-    const res = await fetch("/api/member/dashboard");
-    if (res.status === 401) {
-      setAuthError(true);
-      return;
-    }
-    if (res.ok) {
-      const json = await res.json();
-      setData(json);
+    try {
+      const res = await fetch("/api/member/dashboard", { credentials: "include" });
+      if (res.status === 401) {
+        setAuthError(true);
+        return;
+      }
+      if (res.ok) {
+        const json = await res.json();
+        setData(json);
+      } else {
+        const err = await res.text().catch(() => "");
+        console.error("Dashboard fetch failed", res.status, err);
+      }
+    } catch (e) {
+      console.error("Dashboard network error", e);
     }
   }, []);
 
@@ -89,6 +96,7 @@ export default function MemberPanelPage() {
     const res = await fetch("/api/member/packages", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({ action: "subscription" }),
     });
     const json = await res.json();
@@ -100,6 +108,7 @@ export default function MemberPanelPage() {
     const res = await fetch("/api/member/packages", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({ packageName }),
     });
     const json = await res.json();
@@ -112,6 +121,7 @@ export default function MemberPanelPage() {
     const res = await fetch("/api/member/deposit", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({ amount: Number(depAmount), txHash: depHash }),
     });
     const json = await res.json();
@@ -127,6 +137,7 @@ export default function MemberPanelPage() {
     const res = await fetch("/api/member/withdraw", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({ amount: Number(wdAmount), walletAddress: wdAddr }),
     });
     const json = await res.json();
@@ -141,6 +152,7 @@ export default function MemberPanelPage() {
     const res = await fetch("/api/member/casino", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({ game: casinoGame, bet: Number(betAmount) }),
     });
     const json = await res.json();

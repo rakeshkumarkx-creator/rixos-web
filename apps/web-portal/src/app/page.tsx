@@ -52,6 +52,35 @@ export default function PortalHomePage() {
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col justify-center px-4 py-10">
+      <header className="rixos-glass rixos-enter mb-5 flex flex-wrap items-center justify-between gap-3 rounded-full px-4 py-2.5">
+        <Link href="/" className="flex items-center gap-2.5" aria-label="RIXOS Global home">
+          <img
+            src="/portal/assets/rixos-logo-official.png"
+            alt="RIXOS GLOBAL"
+            className="h-9 w-9 object-contain drop-shadow-[0_0_14px_rgba(139,92,246,0.4)]"
+          />
+          <span className="leading-none">
+            <span className="block text-sm font-black tracking-wider text-white">
+              RIXOS <span className="text-fuchsia-400">GLOBAL</span>
+            </span>
+            <span className="mt-0.5 block text-[8px] font-bold tracking-[0.3em] text-purple-300">DIGITAL ECOSYSTEM</span>
+          </span>
+        </Link>
+        <nav className="flex items-center gap-2" aria-label="Public site navigation">
+          <Link
+            href="/login"
+            className="rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3.5 py-2 text-[11px] font-bold text-white shadow-md shadow-fuchsia-600/30 transition hover:brightness-110 active:scale-[0.98]"
+          >
+            Member Login
+          </Link>
+          <Link
+            href="/register"
+            className="rounded-full border border-purple-400/40 bg-purple-950/50 px-3.5 py-2 text-[11px] font-bold text-purple-100 transition hover:bg-purple-800/50 active:scale-[0.98]"
+          >
+            Register
+          </Link>
+        </nav>
+      </header>
       <div className="rixos-glass rixos-enter overflow-hidden rounded-3xl">
         <div className="p-6 pb-0 text-center sm:p-8 sm:pb-0">
           <img
@@ -118,6 +147,19 @@ export default function PortalHomePage() {
           )}
         </div>
       </div>
+
+      <footer className="mt-5 text-center text-[11px] text-slate-400">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          <Link href="/login" className="font-semibold text-purple-200 hover:text-white">Member Login</Link>
+          <span aria-hidden="true" className="text-slate-600">·</span>
+          <Link href="/register" className="font-semibold text-purple-200 hover:text-white">Register</Link>
+          <span aria-hidden="true" className="text-slate-600">·</span>
+          <Link href="/login" className="font-semibold text-amber-200/90 hover:text-amber-100">Admin Login</Link>
+        </div>
+        <p className="mt-2 text-slate-500">
+          One secure sign-in for members and administrators — your role opens the right dashboard automatically.
+        </p>
+      </footer>
     </main>
   );
 }

@@ -4,12 +4,37 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { Role } from '@prisma/client';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { BinaryPlacementSide, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthenticatedUser, JwtPayload } from './auth.types';
+import { AuthenticatedUser } from './auth.types';
 
-const ACCESS_TTL_SECONDS = 15 * 60; // 15 minutes per Rev 9
+export const SESSION_COOKIE_NAME = 'rixos_session';
+const REMEMBER_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days, sliding
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // browser-session cookie lifetime
+
+export interface SessionMeta {
+  userAgent?: string | null;
+  ipAddress?: string | null;
+}
+
+export interface CreatedSession {
+  sessionToken: string;
+  sessionId: string;
+  expiresAt: Date;
+}
+
+/** Cookie attributes shared by login/register/refresh-slide/view-as responses. */
+export function sessionCookieAttributes(expiresAt: Date) {
+  const production = process.env.NODE_ENV === 'production';
+  return {
+    httpOnly: true,
+    path: '/',
+    expires: expiresAt,
+    sameSite: (production ? 'none' : 'lax') as 'none' | 'lax',
+    secure: production,
+  };
+}
 
 @Injectable()
 export class AuthService {
@@ -33,86 +58,156 @@ export class AuthService {
     return timingSafeEqual(derived, expected);
   }
 
-  signAccessToken(user: AuthenticatedUser): string {
-    const secret = this.getJwtSecret();
-    const now = Math.floor(Date.now() / 1000);
-    const payload: JwtPayload = {
-      sub: user.userId,
-      username: user.username,
-      role: user.role,
-      ...(user.impersonatedByAdminId ? { impersonatedByAdminId: user.impersonatedByAdminId } : {}),
-      iat: now,
-      exp: now + ACCESS_TTL_SECONDS,
-    };
-
-    const headerB64 = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
-    const payloadB64 = Buffer.from(JSON.stringify(payload)).toString('base64url');
-    const signingInput = `${headerB64}.${payloadB64}`;
-    const sigB64 = createHmac('sha256', secret).update(signingInput).digest('base64url');
-    return `${signingInput}.${sigB64}`;
+  private hashSessionToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
   }
 
-  signViewAsToken(params: { targetUser: AuthenticatedUser; adminUserId: string }): string {
-    return this.signAccessToken({
-      userId: params.targetUser.userId,
-      username: params.targetUser.username,
-      role: params.targetUser.role,
-      impersonatedByAdminId: params.adminUserId,
+  async createSession(
+    userId: string,
+    opts?: {
+      remember?: boolean;
+      impersonatedByAdminId?: string | null;
+      impersonatorSessionId?: string | null;
+    } & SessionMeta,
+  ): Promise<CreatedSession> {
+    const sessionToken = randomBytes(32).toString('base64url');
+    const ttlMs = opts?.remember === false ? SESSION_TTL_MS : REMEMBER_TTL_MS;
+    const expiresAt = new Date(Date.now() + ttlMs);
+    const row = await this.prisma.refreshSession.create({
+      data: {
+        userId,
+        refreshTokenHash: this.hashSessionToken(sessionToken),
+        expiresAt,
+        userAgent: opts?.userAgent ?? null,
+        ipAddress: opts?.ipAddress ?? null,
+        impersonatedByAdminId: opts?.impersonatedByAdminId ?? null,
+        impersonatorSessionId: opts?.impersonatorSessionId ?? null,
+      },
     });
+    return { sessionToken, sessionId: row.id, expiresAt };
   }
 
-  verifyAccessToken(token: string): JwtPayload {
-    const parts = token.split('.');
-    if (parts.length !== 3) {
-      throw new UnauthorizedException('Invalid JWT format.');
-    }
-    const [headerB64, payloadB64, sigB64] = parts;
-    // Explicit algorithm pinning (defense in depth): verification below always
-    // recomputes HMAC-SHA256, and any non-HS256 header is rejected outright.
-    let header: { alg?: string };
-    try {
-      header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8')) as { alg?: string };
-    } catch {
-      throw new UnauthorizedException('Invalid JWT header.');
-    }
-    if (header.alg !== 'HS256') {
-      throw new UnauthorizedException('Invalid JWT algorithm.');
-    }
-    const secret = this.getJwtSecret();
-    const expectedSig = createHmac('sha256', secret)
-      .update(`${headerB64}.${payloadB64}`)
-      .digest();
-    const providedSig = Buffer.from(sigB64, 'base64url');
-
-    if (expectedSig.length !== providedSig.length || !timingSafeEqual(expectedSig, providedSig)) {
-      throw new UnauthorizedException('Invalid JWT signature.');
+  async validateSession(token: string): Promise<{
+    user: AuthenticatedUser;
+    expiresAt: Date;
+    renew: boolean;
+  }> {
+    const session = await this.prisma.refreshSession.findUnique({
+      where: { refreshTokenHash: this.hashSessionToken(token) },
+    });
+    if (!session || session.revokedAt || session.expiresAt.getTime() <= Date.now()) {
+      throw new UnauthorizedException('Session expired or unauthorized. Please sign in again.');
     }
 
-    let payload: JwtPayload;
-    try {
-      payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as JwtPayload;
-    } catch {
-      throw new UnauthorizedException('Invalid JWT payload.');
+    const user = await this.prisma.user.findUnique({
+      where: { id: session.userId },
+      select: { id: true, username: true, role: true, isActive: true, profilePhotoUrl: true },
+    });
+    if (!user || (!user.isActive && !session.impersonatedByAdminId)) {
+      throw new UnauthorizedException('Authenticated user is inactive or not found.');
     }
 
-    const now = Math.floor(Date.now() / 1000);
-    if (!payload.sub || !payload.role || typeof payload.exp !== 'number' || payload.exp <= now) {
-      throw new UnauthorizedException('JWT token expired or malformed.');
+    const durationMs = session.expiresAt.getTime() - session.createdAt.getTime();
+    const remainingMs = session.expiresAt.getTime() - Date.now();
+    let expiresAt = session.expiresAt;
+    let renew = false;
+    if (durationMs > 0 && remainingMs < durationMs / 2) {
+      expiresAt = new Date(Date.now() + durationMs);
+      await this.prisma.refreshSession.update({ where: { id: session.id }, data: { expiresAt } });
+      renew = true;
     }
 
-    return payload;
+    return {
+      user: {
+        userId: user.id,
+        username: user.username,
+        role: user.role,
+        profilePhotoUrl: user.profilePhotoUrl ?? null,
+        sessionId: session.id,
+        ...(session.impersonatedByAdminId
+          ? { impersonatedByAdminId: session.impersonatedByAdminId }
+          : {}),
+      },
+      expiresAt,
+      renew,
+    };
   }
 
-  async registerMember(input: {
-    username: string;
-    email: string;
-    password: string;
-    referralCode?: string;
-    sponsorReferralCode?: string;
-    placementSide?: 'LEFT' | 'RIGHT';
-    preferredPackage?: string;
-    bep20WalletAddress?: string;
-  }) {
+  async revokeSessionByToken(token: string): Promise<void> {
+    try {
+      const session = await this.prisma.refreshSession.findUnique({
+        where: { refreshTokenHash: this.hashSessionToken(token) },
+      });
+      if (session && !session.revokedAt) {
+        await this.prisma.refreshSession.update({
+          where: { id: session.id },
+          data: { revokedAt: new Date() },
+        });
+      }
+    } catch {
+      // Best-effort revoke: logout always succeeds client-side.
+    }
+  }
+
+  async revokeSessionById(sessionId: string | undefined): Promise<void> {
+    if (!sessionId) return;
+    try {
+      await this.prisma.refreshSession.updateMany({
+        where: { id: sessionId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    } catch {
+      // Best-effort revoke.
+    }
+  }
+
+  async exitViewAs(current: AuthenticatedUser, meta?: SessionMeta) {
+    if (!current.impersonatedByAdminId || !current.sessionId) {
+      throw new BadRequestException('Not in a View-As session.');
+    }
+    const admin = await this.prisma.user.findUnique({
+      where: { id: current.impersonatedByAdminId },
+      select: { id: true, username: true, role: true, isActive: true },
+    });
+    if (!admin || !admin.isActive || admin.role !== Role.SUPER_ADMIN) {
+      throw new UnauthorizedException('View-As admin session is no longer valid.');
+    }
+
+    const impersonated = await this.prisma.refreshSession.findUnique({
+      where: { id: current.sessionId },
+      select: { impersonatorSessionId: true },
+    });
+    await this.revokeSessionById(current.sessionId);
+    if (impersonated?.impersonatorSessionId) {
+      await this.revokeSessionById(impersonated.impersonatorSessionId);
+    }
+
+    const session = await this.createSession(admin.id, {
+      remember: true,
+      userAgent: meta?.userAgent ?? null,
+      ipAddress: meta?.ipAddress ?? null,
+    });
+    return {
+      sessionToken: session.sessionToken,
+      expiresAt: session.expiresAt,
+      user: { userId: admin.id, username: admin.username, role: admin.role },
+    };
+  }
+
+  async registerMember(
+    input: {
+      username: string;
+      email: string;
+      password: string;
+      referralCode?: string;
+      sponsorReferralCode?: string;
+      placementSide?: 'LEFT' | 'RIGHT';
+      preferredPackage?: string;
+      bep20WalletAddress?: string;
+      rememberMe?: boolean;
+    },
+    meta?: SessionMeta,
+  ) {
     const username = input.username?.trim();
     const email = input.email?.trim().toLowerCase();
     const referralCode =
@@ -140,6 +235,23 @@ export class AuthService {
       sponsorId = sponsor.id;
     }
 
+    const placementSide = input.placementSide ?? null;
+    if (placementSide !== null && placementSide !== 'LEFT' && placementSide !== 'RIGHT') {
+      throw new BadRequestException("placementSide must be 'LEFT' or 'RIGHT'.");
+    }
+    if (placementSide && !sponsorId) {
+      throw new BadRequestException('Placement side requires a sponsor referral code.');
+    }
+    if (sponsorId && placementSide) {
+      const occupied = await this.prisma.user.findFirst({
+        where: { sponsorId, placementSide: placementSide as BinaryPlacementSide },
+        select: { id: true },
+      });
+      if (occupied) {
+        throw new ConflictException(`The ${placementSide} leg is already occupied for this sponsor.`);
+      }
+    }
+
     const passwordHash = this.hashPassword(input.password);
     try {
       const user = await this.prisma.user.create({
@@ -150,6 +262,7 @@ export class AuthService {
           role: Role.MEMBER,
           referralCode,
           sponsorId,
+          placementSide: (placementSide as BinaryPlacementSide | null) ?? null,
           bep20WalletAddress: bep20,
         },
         select: {
@@ -160,12 +273,12 @@ export class AuthService {
           bep20WalletAddress: true,
         },
       });
-      const accessToken = this.signAccessToken({
-        userId: user.id,
-        username: user.username,
-        role: user.role,
+      const session = await this.createSession(user.id, {
+        remember: input.rememberMe !== false,
+        userAgent: meta?.userAgent ?? null,
+        ipAddress: meta?.ipAddress ?? null,
       });
-      return { user, accessToken };
+      return { user, sessionToken: session.sessionToken, expiresAt: session.expiresAt };
     } catch (error: unknown) {
       if (
         typeof error === 'object' &&
@@ -173,13 +286,18 @@ export class AuthService {
         'code' in error &&
         (error as { code?: string }).code === 'P2002'
       ) {
-        throw new ConflictException('Username, email, or referralCode already exists.');
+        throw new ConflictException(
+          'Username, email, or referralCode already exists, or the selected placement side was just taken.',
+        );
       }
       throw error;
     }
   }
 
-  async login(input: { usernameOrEmail: string; password: string }) {
+  async login(
+    input: { usernameOrEmail: string; password: string; rememberMe?: boolean },
+    meta?: SessionMeta,
+  ) {
     const identifier = input.usernameOrEmail?.trim();
     if (!identifier || !input.password) {
       throw new BadRequestException('usernameOrEmail and password are required.');
@@ -195,10 +313,10 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials.');
     }
 
-    const accessToken = this.signAccessToken({
-      userId: user.id,
-      username: user.username,
-      role: user.role,
+    const session = await this.createSession(user.id, {
+      remember: input.rememberMe !== false,
+      userAgent: meta?.userAgent ?? null,
+      ipAddress: meta?.ipAddress ?? null,
     });
 
     return {
@@ -208,15 +326,19 @@ export class AuthService {
         email: user.email,
         role: user.role,
       },
-      accessToken,
+      sessionToken: session.sessionToken,
+      expiresAt: session.expiresAt,
     };
   }
 
-  async changePassword(input: {
-    userId: string;
-    currentPassword: string;
-    newPassword: string;
-  }) {
+  async changePassword(
+    input: {
+      userId: string;
+      currentPassword: string;
+      newPassword: string;
+    },
+    currentSessionId?: string,
+  ) {
     if (!input.currentPassword || !input.newPassword) {
       throw new BadRequestException('currentPassword and newPassword are required.');
     }
@@ -248,16 +370,16 @@ export class AuthService {
           targetId: user.id,
         },
       });
+      await tx.refreshSession.updateMany({
+        where: {
+          userId: user.id,
+          revokedAt: null,
+          ...(currentSessionId ? { id: { not: currentSessionId } } : {}),
+        },
+        data: { revokedAt: new Date() },
+      });
     });
 
     return { ok: true };
-  }
-
-  private getJwtSecret(): string {
-    const secret = process.env.JWT_SECRET?.trim();
-    if (!secret || secret.length < 16 || secret.toLowerCase().startsWith('change_me')) {
-      throw new UnauthorizedException('JWT_SECRET is not configured.');
-    }
-    return secret;
   }
 }

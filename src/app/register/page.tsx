@@ -28,19 +28,34 @@ function RegisterFormInner() {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ sponsorCode, username, email, password, side }),
       });
-      const data = await res.json();
+      let data: any;
+      try {
+        data = await res.json();
+      } catch {
+        const txt = await res.text().catch(() => "");
+        throw new Error(txt || `Server error ${res.status}`);
+      }
       if (!res.ok) {
         setStatus({ text: data.error || "Registration failed", isError: true });
         setLoading(false);
         return;
       }
       setStatus({ text: "Account created! Redirecting to Member Panel..." });
-      router.push("/member");
-      router.refresh();
-    } catch {
-      setStatus({ text: "Network error. Please try again.", isError: true });
+      setTimeout(() => {
+        router.push("/member");
+        router.refresh();
+        setTimeout(() => {
+          if (window.location.pathname.includes("register")) {
+            window.location.href = "/member";
+          }
+        }, 800);
+      }, 100);
+    } catch (err: any) {
+      console.error("Register fetch error:", err);
+      setStatus({ text: err?.message || "Network error. Please try again.", isError: true });
       setLoading(false);
     }
   };

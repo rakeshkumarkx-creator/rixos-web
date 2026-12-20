@@ -59,9 +59,15 @@ async function bootstrap(): Promise<void> {
     origin:
       configuredOrigins.length > 0
         ? configuredOrigins
-        : process.env.NODE_ENV === 'production'
-          ? false
-          : ['http://localhost:3001', 'http://localhost:8080'],
+        : [
+            'http://localhost:3001',
+            'http://localhost:5173',
+            'http://127.0.0.1:5173',
+            'http://localhost:8080',
+            'https://rixos-portal.vercel.app',
+            'https://rixos-web.vercel.app',
+          ],
+    credentials: true,
   });
   const port = Number(process.env.API_PORT ?? 4000);
   await app.listen(port);

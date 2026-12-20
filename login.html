@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/x-icon" href="favicon.ico" />
   <link rel="stylesheet" href="styles/main.css" />
   <style>
     .auth-stage {
@@ -104,22 +105,22 @@
   <div id="site-header-mount"></div>
 
   <main class="auth-stage video-bg-wrapper">
-    <video class="video-bg-media" style="opacity:0.75;" data-smart-video autoplay muted loop playsinline preload="metadata" poster="assets/posters/pin11.jpg">
+    <video class="video-bg-media" style="opacity:0.75;" data-smart-video muted loop playsinline preload="metadata" poster="assets/posters/pin11.jpg">
       <source src="assets/videos/pinterest/pin11.mp4" type="video/mp4" />
     </video>
     <div class="video-bg-overlay" aria-hidden="true"></div>
 
-    <form class="auth-glass-card" onsubmit="event.preventDefault(); document.getElementById('login-note').textContent='Login UI preview ready — Backend Phase 2 connecting next.';">
+    <form class="auth-glass-card" id="loginForm">
       <h1 class="auth-title">Login</h1>
-      <p class="auth-sub">Welcome back</p>
+      <p class="auth-sub">Welcome back to RIXOS</p>
 
       <div class="auth-input-wrap">
-        <input type="text" placeholder="User Name" required autocomplete="username" />
+        <input id="loginUser" type="text" placeholder="User Name or Email" required autocomplete="username" />
         <span class="auth-input-icon" aria-hidden="true">&#128100;</span>
       </div>
 
       <div class="auth-input-wrap">
-        <input type="password" placeholder="Password" required autocomplete="current-password" />
+        <input id="loginPass" type="password" placeholder="Password" required autocomplete="current-password" />
         <span class="auth-input-icon" aria-hidden="true">&#128065;</span>
       </div>
 
@@ -127,15 +128,72 @@
         <input type="checkbox" /> Remember me
       </label>
 
-      <button type="submit" class="auth-submit">Login</button>
+      <button type="submit" class="auth-submit" id="loginBtn">Login</button>
       <p id="login-note" style="margin:0.75rem 0 0;font-size:0.82rem;color:#38bdf8;text-align:center;"></p>
 
       <p class="auth-foot">
-        Don&rsquo;t have an account? <a href="register.html">Signup</a>
+        Don&rsquo;t have an account? <a href="/register">Signup</a> | <a href="/login" style="color:#f87171">Use Next.js Login</a>
       </p>
+      <div style="margin-top:0.75rem;font-size:0.72rem;color:#aaa;text-align:center;">
+        Demo: admin / admin123 | rixos_member / member123
+      </div>
     </form>
   </main>
 
   <script src="scripts/main.js"></script>
+  <script>
+    // Fixed: Real fetch implementation for legacy static login.html
+    const form = document.getElementById('loginForm');
+    const note = document.getElementById('login-note');
+    const btn = document.getElementById('loginBtn');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('loginUser').value.trim();
+      const password = document.getElementById('loginPass').value;
+      if (!username || !password) {
+        note.style.color = '#f87171';
+        note.textContent = 'Username and password required';
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+      note.style.color = '#38bdf8';
+      note.textContent = 'Connecting...';
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ username, password })
+        });
+        let data;
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          data = await res.json();
+        } else {
+          const txt = await res.text();
+          try { data = JSON.parse(txt); } catch { throw new Error(txt.slice(0,200) || 'Server error '+res.status); }
+        }
+        if (!res.ok) {
+          note.style.color = '#f87171';
+          note.textContent = data.error || 'Login failed';
+          btn.disabled = false;
+          btn.textContent = 'Login';
+          return;
+        }
+        note.style.color = '#4ade80';
+        note.textContent = 'Login success! Redirecting...';
+        setTimeout(() => {
+          window.location.href = data.user.role === 'admin' ? '/admin' : '/member';
+        }, 300);
+      } catch (err) {
+        console.error(err);
+        note.style.color = '#f87171';
+        note.textContent = err.message || 'Network error - check console';
+        btn.disabled = false;
+        btn.textContent = 'Login';
+      }
+    });
+  </script>
 </body>
 </html>

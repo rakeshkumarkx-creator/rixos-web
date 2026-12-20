@@ -64,7 +64,7 @@ export default function EcosystemPage() {
       id: "investment",
       pill: "08 • Package Engine",
       title: "Global Business Packages",
-      desc: "Participate from $100 Starter to $6,000 Diamond with 0.4%–0.7% daily ROI and 300%/500% return caps.",
+      desc: "Participate from $100 Starter to $5,000 Diamond with 0.4%–0.7% daily ROI and 300%/500% return caps.",
     },
     {
       id: "networking",
@@ -171,7 +171,7 @@ export default function EcosystemPage() {
           </div>
 
           <div style={{ marginTop: "2.25rem", display: "flex", gap: "1rem", flexWrap: "wrap" }}>
-            <Link href="/register" className="btn btn-crimson">
+            <Link href="/register" data-auth-open="register" className="btn btn-crimson">
               Join RIXOS Ecosystem &rarr;
             </Link>
             <Link href="/business-plan" className="btn btn-web3">

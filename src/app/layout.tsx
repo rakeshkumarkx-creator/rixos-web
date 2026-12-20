@@ -5,6 +5,7 @@ import "../styles/leadership.css";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import RevealInit from "@/components/RevealInit";
+import AuthModal from "@/components/AuthModal";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -29,6 +30,7 @@ export default function RootLayout({
         <RevealInit />
         {children}
         <SiteFooter />
+        <AuthModal />
       </body>
     </html>
   );

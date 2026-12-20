@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { apiFetch, setAccessToken } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 
 interface RegisterResponse {
   accessToken?: string;
@@ -20,7 +20,7 @@ const PACKAGE_OPTIONS = [
   { id: '500', label: '$500 USDT — Builder' },
   { id: '1000', label: '$1,000 USDT — Pro' },
   { id: '2500', label: '$2,500 USDT — Executive' },
-  { id: '6000', label: '$6,000 USDT — Crown' },
+  { id: '5000', label: '$5,000 USDT — Crown' },
 ];
 
 export default function PortalRegisterPage() {
@@ -68,8 +68,7 @@ export default function PortalRegisterPage() {
           ...(bep20WalletAddress.trim() ? { bep20WalletAddress: bep20WalletAddress.trim() } : {}),
         }),
       });
-      if (data.accessToken) {
-        setAccessToken(data.accessToken);
+      if (data.user) {
         router.push(preferredPackage ? '/dashboard/packages' : '/dashboard');
       } else {
         setSuccess('Account created successfully. Redirecting to login…');
@@ -89,16 +88,15 @@ export default function PortalRegisterPage() {
         <div className="absolute bottom-0 left-1/3 h-80 w-80 rounded-full bg-violet-600/30 blur-[120px]" />
       </div>
 
-      <div className="relative z-10 w-full max-w-md rounded-3xl border border-white/20 bg-white/[0.07] p-7 shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl sm:p-8">
+      <div className="relative z-10 w-full max-w-md rounded-3xl border border-white/20 auth-dark-card bg-white/[0.07] p-7 shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl sm:p-8">
         <div className="mb-5 flex items-center gap-3">
           <img
-            src="/portal/assets/rixos-logo.jpg"
+            src="/portal/assets/rixos-logo-official.png"
             alt="RIXOS GLOBAL"
-            className="h-10 w-10 rounded-xl border border-white/25 object-cover"
+            className="h-16 w-36 object-contain"
           />
           <div>
-            <h1 className="text-2xl font-black tracking-tight text-white">Create Account</h1>
-            <p className="text-xs text-slate-300">RIXOS GLOBAL · Member Registration</p>
+            <div className="text-[10px] font-semibold tracking-[0.18em] text-slate-300">MEMBER REGISTRATION</div>
           </div>
         </div>
 

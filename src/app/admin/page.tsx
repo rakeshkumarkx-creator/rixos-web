@@ -43,7 +43,7 @@ export default function AdminPanelPage() {
   const [bep20Addr, setBep20Addr] = useState("");
 
   const loadOverview = useCallback(async () => {
-    const res = await fetch("/api/admin/overview");
+    const res = await fetch("/api/admin/overview", { credentials: "include" });
     if (res.status === 401 || res.status === 403) {
       setForbidden(true);
       return;
@@ -60,7 +60,7 @@ export default function AdminPanelPage() {
   }, [loadOverview]);
 
   const runDailyRoi = async () => {
-    const res = await fetch("/api/admin/roi", { method: "POST" });
+    const res = await fetch("/api/admin/roi", { method: "POST", credentials: "include" });
     const json = await res.json();
     setNotice({ text: json.message || json.error, isError: !res.ok });
     if (res.ok) loadOverview();
@@ -70,6 +70,7 @@ export default function AdminPanelPage() {
     const res = await fetch("/api/admin/transactions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({ transactionId, decision }),
     });
     const json = await res.json();
@@ -82,6 +83,7 @@ export default function AdminPanelPage() {
     const res = await fetch("/api/admin/settings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({ deposit_bep20_address: bep20Addr }),
     });
     const json = await res.json();

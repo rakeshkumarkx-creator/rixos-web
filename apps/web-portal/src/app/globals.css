@@ -325,3 +325,14 @@ html[data-theme="light"] header [class*="text-fuchsia-300"] { color: #86198f !im
 
 /* Glass elements that must break out of flow (notifications panel) keep fixed positioning. */
 .rixos-glass.fixed { position: fixed; }
+
+/* Auth cards stay dark premium in both themes (their gradients are always dark). */
+html[data-theme="light"] .auth-dark-card .text-white { color: #ffffff !important; }
+html[data-theme="light"] .auth-dark-card [class*="text-slate-200"] { color: #e9e7f8 !important; }
+html[data-theme="light"] .auth-dark-card [class*="text-slate-300"] { color: #d6d3e8 !important; }
+html[data-theme="light"] .auth-dark-card [class*="text-slate-400"] { color: #b3aedd !important; }
+html[data-theme="light"] .auth-dark-card [class*="text-purple-200"] { color: #e9d5ff !important; }
+html[data-theme="light"] .auth-dark-card [class*="text-purple-300"] { color: #d8b4fe !important; }
+html[data-theme="light"] .auth-dark-card [class*="text-amber-200"] { color: #fde68a !important; }
+html[data-theme="light"] .auth-dark-card [class*="text-amber-300"] { color: #fcd34d !important; }
+html[data-theme="light"] .auth-dark-card [class*="placeholder"]::placeholder { color: #9d97bb !important; }

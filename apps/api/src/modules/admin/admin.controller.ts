@@ -7,10 +7,12 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { AuthenticatedUser } from '../auth/auth.types';
+import { SESSION_COOKIE_NAME, sessionCookieAttributes } from '../auth/auth.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -73,14 +75,22 @@ export class AdminController {
   }
 
   @Post('members/:id/view-as')
-  startViewAs(
+  async startViewAs(
     @Param('id') memberId: string,
-    @Req() req: { user: AuthenticatedUser },
+    @Req() req: { user: AuthenticatedUser; headers: Record<string, string | undefined>; ip?: string },
+    @Res({ passthrough: true })
+    res: { cookie(name: string, value: string, options: unknown): void },
   ) {
-    return this.adminService.startViewAs({
+    const result = await this.adminService.startViewAs({
       memberId,
       actorId: req.user.userId,
+      actorSessionId: req.user.sessionId ?? null,
+      userAgent: req.headers['user-agent'] ?? null,
+      ipAddress: req.ip ?? null,
     });
+    res.cookie(SESSION_COOKIE_NAME, result.sessionToken, sessionCookieAttributes(result.expiresAt));
+    const { sessionToken: _token, expiresAt: _exp, ...pub } = result;
+    return pub;
   }
 
   @Post('wallet-adjustments')

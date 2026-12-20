@@ -84,22 +84,10 @@ export default function ChampionPoolMemberPage() {
   const loadStatus = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const token =
-      typeof window !== 'undefined'
-        ? window.localStorage.getItem('accessToken') ??
-          window.localStorage.getItem('rixosAccessToken')
-        : null;
-    if (!token) {
-      setError('Login required to view the Leadership Champion Pool dashboard.');
-      setLoading(false);
-      return;
-    }
 
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
-      const res = await fetch(`${apiUrl}/champion-pool/status`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch(`${apiUrl}/champion-pool/status`, { credentials: 'include' });
       if (!res.ok) {
         throw new Error(`Failed to load Champion Pool status (${res.status})`);
       }

@@ -32,7 +32,7 @@ export default function HomePage() {
         >
           <div className="hero-content">
             <div className="hero-brand-lockup">
-              <img src="/assets/rixos-logo.jpg" alt="RIXOS Crowned Lion Logo" />
+              <img src="/assets/rixos-logo-official.png" alt="RIXOS Crowned Lion Logo" />
               <span>RIXOS GLOBAL DIGITAL ECOSYSTEM</span>
             </div>
 
@@ -51,7 +51,11 @@ export default function HomePage() {
               <Link href="/ecosystem" className="btn btn-crimson">
                 Explore Ecosystem &rarr;
               </Link>
-              <Link href="/business-plan" className="btn btn-web3">
+              <Link
+                href="/register"
+                data-auth-open="register"
+                className="btn btn-web3"
+              >
                 Join RIXOS
               </Link>
             </div>
