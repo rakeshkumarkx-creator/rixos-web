@@ -118,6 +118,84 @@ html[data-theme="light"] .wo-grid-backdrop {
     radial-gradient(640px 360px at -12% 18%, rgba(34, 211, 238, 0.1), transparent 58%);
 }
 
+/* ===== Wealth Orbit colours on RIXOS utility classes (colours only) =====
+   RIXOS components use Tailwind colour utilities inline (arbitrary
+   deep-purple panels, slate text/backgrounds, purple borders). These
+   unlayered overrides remap those utilities onto the Wealth Orbit
+   palette everywhere — no JSX or layout changes needed. */
+html:not([data-theme="light"]) [class*="bg-[#120d26]"],
+html:not([data-theme="light"]) [class*="bg-[#120d24]"],
+html:not([data-theme="light"]) [class*="bg-[#110c23]"],
+html:not([data-theme="light"]) [class*="bg-[#100b22]"],
+html:not([data-theme="light"]) [class*="bg-[#0d0820]"],
+html:not([data-theme="light"]) [class*="bg-[#140e29]"],
+html:not([data-theme="light"]) [class*="bg-[#190f35]"],
+html:not([data-theme="light"]) [class*="bg-[#0e091e]"],
+html:not([data-theme="light"]) [class*="bg-[#0a0a12]"] {
+  background-color: rgba(10, 10, 10, 0.92) !important;
+}
+html:not([data-theme="light"]) [class*="bg-[#070511]"],
+html:not([data-theme="light"]) [class*="bg-[#090616]"],
+html:not([data-theme="light"]) [class*="bg-[#060312]"],
+html:not([data-theme="light"]) [class*="bg-[#05030d]"],
+html:not([data-theme="light"]) [class*="bg-[#050505]"],
+html:not([data-theme="light"]) [class*="bg-[#0d141d]"] {
+  background-color: rgba(5, 5, 12, 0.92) !important;
+}
+html:not([data-theme="light"]) [class~="bg-slate-950"] {
+  background-color: rgba(6, 23, 51, 0.75) !important;
+}
+html:not([data-theme="light"]) [class~="bg-slate-900"] {
+  background-color: #111111 !important;
+}
+html:not([data-theme="light"]) [class~="bg-slate-800"] {
+  background-color: #1a1a1a !important;
+}
+html:not([data-theme="light"]) [class~="text-slate-100"] { color: #ffffff !important; }
+html:not([data-theme="light"]) [class~="text-slate-200"] { color: #eef4ff !important; }
+html:not([data-theme="light"]) [class~="text-slate-300"] { color: #ddd6fe !important; }
+html:not([data-theme="light"]) [class~="text-slate-400"] { color: #a8a29e !important; }
+html:not([data-theme="light"]) [class~="text-slate-500"] { color: #8a7a63 !important; }
+html:not([data-theme="light"]) [class*="border-purple-400"],
+html:not([data-theme="light"]) [class*="border-purple-500"],
+html:not([data-theme="light"]) [class*="border-fuchsia-400"] {
+  border-color: rgba(167, 139, 250, 0.38) !important;
+}
+html:not([data-theme="light"]) [class*="border-slate-"] {
+  border-color: #262626 !important;
+}
+html:not([data-theme="light"]) input,
+html:not([data-theme="light"]) select,
+html:not([data-theme="light"]) textarea {
+  background-color: #061733 !important;
+  border-color: #3f3f3f !important;
+  color: #eef4ff !important;
+}
+html:not([data-theme="light"]) .wallet-panel {
+  background: linear-gradient(150deg, rgba(24, 24, 24, 0.62), rgba(5, 5, 5, 0.78));
+  border-color: rgba(167, 139, 250, 0.28);
+}
+.from-blue-600 { --tw-gradient-from: #6d28d9 !important; }
+.to-blue-600 { --tw-gradient-to: #6d28d9 !important; }
+.via-fuchsia-600 { --tw-gradient-via: #db2777 !important; }
+::selection { background: rgba(139, 92, 246, 0.45); color: #ffffff; }
+html { scrollbar-color: rgba(139, 92, 246, 0.55) #0a0a0a; }
+
+/* Light theme: arbitrary dark panels become clean white surfaces */
+html[data-theme="light"] [class*="bg-[#120d26]"],
+html[data-theme="light"] [class*="bg-[#120d24]"],
+html[data-theme="light"] [class*="bg-[#110c23]"],
+html[data-theme="light"] [class*="bg-[#100b22]"],
+html[data-theme="light"] [class*="bg-[#0d0820]"],
+html[data-theme="light"] [class*="bg-[#140e29]"] {
+  background-color: #ffffff !important;
+}
+html[data-theme="light"] [class*="bg-[#070511]"],
+html[data-theme="light"] [class*="bg-[#090616]"],
+html[data-theme="light"] [class*="bg-[#060312]"] {
+  background-color: rgba(255, 255, 255, 0.9) !important;
+}
+
 /* ===== Wealth Orbit full background + theme colours (colours only, no layout) =====
    Palette copied 1:1 from Wealth Orbit frontend/src/styles.css:
    :root vars, body layered radial background, liquid-glass surfaces,
