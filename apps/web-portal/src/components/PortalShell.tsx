@@ -153,6 +153,7 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: '/admin/champion-pool', label: 'Champion Pool (100D)', icon: 'trophy' },
   { href: '/admin/settings', label: 'Plan, Rates & Banner', icon: 'sliders' },
   { href: '/admin/audit-logs', label: 'Audit Logs', icon: 'shield' },
+  { href: '/admin/support', label: 'Support Tickets', icon: 'headset' },
 ];
 
 const ADMIN_GROUPS: NavGroup[] = [
@@ -735,7 +736,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
                 key={tab.href}
                 href={tab.href}
                 className={`flex flex-col items-center gap-1 py-1.5 ${
-                  tab.match ? 'font-bold text-fuchsia-300' : 'text-slate-400'
+                  tab.match ? 'wo-bottom-nav-active font-bold text-white' : 'text-slate-400'
                 }`}
               >
                 <Icon name={tab.icon} size={18} />
@@ -754,7 +755,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
             <Link
               href="/dashboard"
               className={`flex flex-col items-center gap-1 py-1.5 ${
-                pathname === '/dashboard' ? 'font-bold text-fuchsia-300' : 'text-slate-400'
+                pathname === '/dashboard' ? 'wo-bottom-nav-active font-bold text-white' : 'text-slate-400'
               }`}
             >
               <Icon name="home" size={18} />
@@ -763,7 +764,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
             <Link
               href="/dashboard/team"
               className={`flex flex-col items-center gap-1 py-1.5 ${
-                pathname.startsWith('/dashboard/team') ? 'font-bold text-fuchsia-300' : 'text-slate-400'
+                pathname.startsWith('/dashboard/team') ? 'wo-bottom-nav-active font-bold text-white' : 'text-slate-400'
               }`}
             >
               <Icon name="users" size={18} />
@@ -772,7 +773,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
             <Link
               href="/dashboard/game-zone"
               className={`flex flex-col items-center gap-1 py-1.5 ${
-                pathname.startsWith('/dashboard/game-zone') ? 'font-bold text-fuchsia-300' : 'text-slate-400'
+                pathname.startsWith('/dashboard/game-zone') ? 'wo-bottom-nav-active font-bold text-white' : 'text-slate-400'
               }`}
             >
               <Icon name="game" size={18} />
@@ -792,7 +793,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
             <Link
               href="/dashboard/wallets"
               className={`flex flex-col items-center gap-1 py-1.5 ${
-                pathname.startsWith('/dashboard/wallets') ? 'font-bold text-fuchsia-300' : 'text-slate-400'
+                pathname.startsWith('/dashboard/wallets') ? 'wo-bottom-nav-active font-bold text-white' : 'text-slate-400'
               }`}
             >
               <Icon name="wallet" size={18} />
@@ -801,7 +802,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
             <Link
               href="/dashboard/income"
               className={`flex flex-col items-center gap-1 py-1.5 ${
-                pathname.startsWith('/dashboard/income') ? 'font-bold text-fuchsia-300' : 'text-slate-400'
+                pathname.startsWith('/dashboard/income') ? 'wo-bottom-nav-active font-bold text-white' : 'text-slate-400'
               }`}
             >
               <Icon name="reports" size={18} />
@@ -810,7 +811,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
             <Link
               href="/dashboard/profile"
               className={`flex flex-col items-center gap-1 py-1.5 ${
-                pathname.startsWith('/dashboard/profile') ? 'font-bold text-fuchsia-300' : 'text-slate-400'
+                pathname.startsWith('/dashboard/profile') ? 'wo-bottom-nav-active font-bold text-white' : 'text-slate-400'
               }`}
             >
               <Icon name="user" size={18} />

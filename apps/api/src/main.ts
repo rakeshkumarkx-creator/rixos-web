@@ -55,18 +55,18 @@ async function bootstrap(): Promise<void> {
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
+  // Always include local-preview origins so a localhost frontend can reach this
+  // API during development; production origins come from CORS_ORIGINS.
+  const previewOrigins = [
+    'http://localhost:3001',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://127.0.0.1:3001',
+    'http://localhost:8080',
+    'http://127.0.0.1:8080',
+  ];
   app.enableCors({
-    origin:
-      configuredOrigins.length > 0
-        ? configuredOrigins
-        : [
-            'http://localhost:3001',
-            'http://localhost:5173',
-            'http://127.0.0.1:5173',
-            'http://localhost:8080',
-            'https://rixos-portal.vercel.app',
-            'https://rixos-web.vercel.app',
-          ],
+    origin: [...new Set([...configuredOrigins, ...previewOrigins, 'https://rixos-portal.vercel.app', 'https://rixos-web.vercel.app'])],
     credentials: true,
   });
   const port = Number(process.env.API_PORT ?? 4000);

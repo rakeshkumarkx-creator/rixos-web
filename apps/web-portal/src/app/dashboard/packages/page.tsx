@@ -56,6 +56,48 @@ function diffUsdt4(target: string, current: string): string {
   return `${d / 10_000n}.${(d % 10_000n).toString().padStart(4, '0')}`;
 }
 
+/** Rank-based emblems keyed by tier amount only (100/500/1k/2.5k/5k) — no new tiers invented. */
+const TIER_STYLES = [
+  { a: '#7dd3fc', b: '#0369a1', label: 'Starter' },
+  { a: '#fdba74', b: '#9a3412', label: 'Bronze' },
+  { a: '#e2e8f0', b: '#64748b', label: 'Silver' },
+  { a: '#a5f3fc', b: '#0e7490', label: 'Platinum' },
+  { a: '#fde68a', b: '#7c3aed', label: 'Diamond Crown' },
+] as const;
+
+function tierIndexFor(amountUsdt: string): number {
+  const n = Number(amountUsdt);
+  if (n <= 100) return 0;
+  if (n <= 500) return 1;
+  if (n <= 1000) return 2;
+  if (n <= 2500) return 3;
+  return 4;
+}
+
+function PackageEmblem({ tier, className = 'h-14 w-14' }: { tier: number; className?: string }) {
+  const s = TIER_STYLES[tier] ?? TIER_STYLES[0];
+  const gid = `pkg-emblem-${tier}`;
+  const paths = [
+    <><path d="M12 3l7 2.6V11c0 4.8-3 8.2-7 10-4-1.8-7-5.2-7-10V5.6L12 3z" /><path d="m9 11.8 2.2 2.2L15.5 9.7" stroke="#0b0618" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></>,
+    <><path d="M8 3h8l-1.2 7H9.2L8 3z" opacity=".85" /><circle cx="12" cy="15" r="6" /><path d="m9.3 13.2 2 2 3.4-3.8" stroke="#0b0618" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" /></>,
+    <><path d="M4 4.5h16M6 4.5v5c0 3 2.4 5 6 5s6-2 6-5v-5M6 9.5c-1.8.6-3 1.4-3 2.7 0 1.8 2 2.8 4.4 2.8M18 9.5c1.8.6 3 1.4 3 2.7 0 1.8-2 2.8-4.4 2.8M12 14.5v3M8.5 21h7M10 17.5h4" /></>,
+    <><path d="M7 4h10l3.5 5L12 20 3.5 9 7 4z" /><path d="M3.5 9h17M12 20 8.5 9l2-5h3l2 5L12 20z" stroke="#0b0618" strokeWidth="1.4" fill="none" strokeLinejoin="round" /></>,
+    <><path d="M4 17.5 5 8l4.2 3.6L12 5.5l2.8 6.1L19 8l1 9.5H4z" /><path d="M5 20.5h14" stroke="#0b0618" strokeWidth="2.2" strokeLinecap="round" /></>,
+  ];
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor={s.a} />
+          <stop offset="100%" stopColor={s.b} />
+        </linearGradient>
+      </defs>
+      <circle cx="12" cy="12" r="10.5" fill="#0d091d" stroke={`url(#${gid})`} strokeWidth="1.6" />
+      <g fill={`url(#${gid})`} stroke={`url(#${gid})`} strokeWidth="1.5" strokeLinejoin="round">{paths[tier]}</g>
+    </svg>
+  );
+}
+
 export default function MemberPackagesPage() {
   const realMoneyEnabled = isRealMoneyOperationsEnabled();
 
@@ -273,34 +315,72 @@ export default function MemberPackagesPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              {plans.map((plan) => (
-                <div
-                  key={plan.id}
-                  className="flex flex-col justify-between rounded-xl border border-purple-400/35 bg-gradient-to-br from-[#191134] to-[#0d091d] p-4"
-                >
-                  <div>
-                    <div className="text-xs font-bold uppercase tracking-wider text-purple-300">
-                      {plan.name}
-                    </div>
-                    <div className="mt-1 text-2xl font-black text-white">
-                      ${formatUsdtDisplay(plan.amountUsdt, 0)}
-                      <span className="ml-1 text-xs font-semibold text-purple-300">USDT</span>
-                    </div>
-                    <p className="mt-2 text-[11px] text-slate-400">
-                      3X Non-Working / 5X Working Total Cap
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={!realMoneyEnabled || submitting}
-                    onClick={() => setPendingConfirm({ mode: 'activate', plan })}
-                    className="mt-4 w-full rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3 py-2 text-xs font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+              {plans.map((plan) => {
+                const tier = tierIndexFor(plan.amountUsdt);
+                const tierStyle = TIER_STYLES[tier];
+                const activePkg = activePackages[0] ?? null;
+                const planAmt = Number(plan.amountUsdt);
+                const activeAmt = activePkg ? Number(activePkg.amountUsdt) : null;
+                const state: 'active' | 'upgrade' | 'lower' | 'available' =
+                  activeAmt === null ? 'available' : planAmt === activeAmt ? 'active' : planAmt > activeAmt ? 'upgrade' : 'lower';
+                const needUsdt = state === 'upgrade' && activePkg ? diffUsdt4(plan.amountUsdt, activePkg.amountUsdt) : plan.amountUsdt;
+                const insufficient = Number(mainBalance) < Number(needUsdt);
+                const btnDisabled = !realMoneyEnabled || submitting || insufficient || state === 'active' || state === 'lower';
+                return (
+                  <div
+                    key={plan.id}
+                    className={`wo-pkg-card wo-pkg-card--${state} flex flex-col justify-between rounded-2xl border p-4`}
+                    style={{ '--pkg-a': tierStyle.a, '--pkg-b': tierStyle.b } as React.CSSProperties}
                   >
-                    {realMoneyEnabled ? 'Activate Package' : 'Disabled (Dev Safety)'}
-                  </button>
-                </div>
-              ))}
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <PackageEmblem tier={tier} />
+                        <span className={`wo-pkg-badge wo-pkg-badge--${state}`}>
+                          {state === 'active' ? 'Active' : state === 'upgrade' ? 'Upgrade' : state === 'lower' ? 'Lower' : 'Available'}
+                        </span>
+                      </div>
+                      <div className="mt-3 text-xs font-bold uppercase tracking-wider" style={{ color: tierStyle.a }}>
+                        {plan.name}
+                      </div>
+                      <div className="mt-1 text-2xl font-black text-white">
+                        ${formatUsdtDisplay(plan.amountUsdt, 0)}
+                        <span className="ml-1 text-xs font-semibold text-purple-300">USDT</span>
+                      </div>
+                      <p className="mt-2 text-[11px] text-slate-400">
+                        3X Non-Working / 5X Working Total Cap
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={btnDisabled}
+                      onClick={() => {
+                        if (state === 'upgrade' && activePkg) {
+                          setPendingConfirm({ mode: 'upgrade', existing: activePkg, target: plan, delta: needUsdt });
+                        } else if (state === 'available') {
+                          setPendingConfirm({ mode: 'activate', plan });
+                        }
+                      }}
+                      className={`wo-pkg-btn wo-pkg-btn--${state} mt-4 w-full rounded-xl px-3 py-2.5 text-xs font-black uppercase tracking-wider transition disabled:cursor-not-allowed`}
+                    >
+                      {!realMoneyEnabled
+                        ? 'Disabled (Dev Safety)'
+                        : state === 'active'
+                          ? '✓ Current Package'
+                          : state === 'lower'
+                            ? 'Lower Plan'
+                            : state === 'upgrade'
+                              ? `Upgrade +$${formatUsdtDisplay(needUsdt)}`
+                              : 'Activate Package'}
+                    </button>
+                    {insufficient && realMoneyEnabled && (state === 'available' || state === 'upgrade') && (
+                      <p className="mt-2 text-center text-[10px] font-semibold text-amber-300">
+                        Add ${formatUsdtDisplay(diffUsdt4(needUsdt, mainBalance))} more to Main Wallet
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
@@ -368,7 +448,7 @@ export default function MemberPackagesPage() {
                       });
                     }
                   }}
-                  className="w-full rounded-xl bg-gradient-to-r from-sky-600 to-violet-600 px-4 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                  className="wo-pkg-btn wo-pkg-btn--upgrade w-full rounded-xl px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {selectedTargetPlan
                     ? `Upgrade (+$${formatUsdtDisplay(upgradeDeltaUsdt)} USDT)`

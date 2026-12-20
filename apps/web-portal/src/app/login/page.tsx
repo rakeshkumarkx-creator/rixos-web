@@ -4,9 +4,10 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { isRealMoneyOperationsEnabled } from '@rixos/shared-config';
-import { apiFetch, isAdminRole, UserRole } from '@/lib/api';
+import { apiFetch, isAdminRole, setAccessToken, UserRole } from '@/lib/api';
 
 interface LoginResponse {
+  accessToken?: string;
   user: {
     id?: string;
     userId?: string;
@@ -34,7 +35,9 @@ export default function PortalLoginPage() {
         method: 'POST',
         body: JSON.stringify({ usernameOrEmail, password, rememberMe }),
       });
-      // Session cookie is set by the backend; nothing to persist client-side.
+      // Cookie-session backends set rixos_session; JWT backends (Railway)
+      // return accessToken — persist it so subsequent requests authenticate.
+      if (data.accessToken) setAccessToken(data.accessToken);
       router.push(isAdminRole(data.user.role) ? '/admin' : '/dashboard');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');

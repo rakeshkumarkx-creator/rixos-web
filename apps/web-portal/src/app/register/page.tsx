@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, setAccessToken } from '@/lib/api';
 
 interface RegisterResponse {
   accessToken?: string;
@@ -68,6 +68,7 @@ export default function PortalRegisterPage() {
           ...(bep20WalletAddress.trim() ? { bep20WalletAddress: bep20WalletAddress.trim() } : {}),
         }),
       });
+      if (data.accessToken) setAccessToken(data.accessToken);
       if (data.user) {
         router.push(preferredPackage ? '/dashboard/packages' : '/dashboard');
       } else {

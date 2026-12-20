@@ -3,9 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { isRealMoneyOperationsEnabled } from '@rixos/shared-config';
 import PortalShell from '@/components/PortalShell';
-import Link from 'next/link';
-import { apiFetch, formatUsdtDisplay } from '@/lib/api';
 import { AnimatedMoney } from '@/components/viz';
+import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
 
 interface WalletSummaryResponse {
   mainUsdtBalance: string;
@@ -50,6 +49,18 @@ interface WithdrawalRecord {
   processedAt?: string | null;
 }
 
+interface IncomeTransactionRow {
+  id: string;
+  incomeType: string;
+  incomeAmount: string;
+  entryStatus: string;
+  transactionDate: string;
+}
+
+interface IncomeSummaryRow {
+  totalIncomeUsdt: string;
+}
+
 function computeWithdrawalPreview(rawAmount: string): {
   valid: boolean;
   gross: string;
@@ -81,6 +92,26 @@ function computeWithdrawalPreview(rawAmount: string): {
   };
 }
 
+const INCOME_LABELS: Record<string, { title: string; sub: string }> = {
+  PERSONAL_ROI: { title: 'ROI Income', sub: 'Daily Spin ROI' },
+  DIRECT_REFERRAL: { title: 'Direct Income', sub: 'Direct Referral 5%' },
+  GENERATION_LEVEL: { title: 'Level Income', sub: '21-Level Generation' },
+  EXCELLENCE_AWARD: { title: 'Excellence Award', sub: 'Pair Matching' },
+  TEAM_BUSINESS_REWARD: { title: 'Team Reward', sub: 'Team Business Reward' },
+  DIFFERENTIAL_INCOME: { title: 'Differential Income', sub: 'Rank Differential' },
+  SAME_RANK_EXTRA_20: { title: 'Same Rank Extra', sub: '20% Direct Match' },
+  CHAMPION_POOL_PAYOUT: { title: 'Champion Pool', sub: 'Pool Payout' },
+  CAPPED_OVERFLOW: { title: 'Capped Overflow', sub: 'Blocked by Cap' },
+};
+
+function txStatusLabel(status: string): string {
+  if (status === 'VERIFIED' || status === 'COMPLETED' || status === 'APPROVED' || status === 'CREDITED') return 'Completed';
+  if (status === 'PENDING') return 'Pending';
+  if (status === 'BLOCKED') return 'Blocked';
+  if (status === 'REVERSED' || status === 'REJECTED') return 'Rejected';
+  return status;
+}
+
 export default function MemberWalletsPage() {
   const realMoneyEnabled = isRealMoneyOperationsEnabled();
 
@@ -88,31 +119,39 @@ export default function MemberWalletsPage() {
   const [depositConfig, setDepositConfig] = useState<DepositConfigResponse | null>(null);
   const [deposits, setDeposits] = useState<DepositRecord[]>([]);
   const [withdrawals, setWithdrawals] = useState<WithdrawalRecord[]>([]);
+  const [incomeTxs, setIncomeTxs] = useState<IncomeTransactionRow[]>([]);
+  const [totalEarnings, setTotalEarnings] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(null);
 
   const [hideBalance, setHideBalance] = useState(false);
+  const [showAllTx, setShowAllTx] = useState(false);
   const [txHash, setTxHash] = useState('');
   const [wdAmount, setWdAmount] = useState('10');
   const [wdAddress, setWdAddress] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
 
   const loadWalletsData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [wal, depCfg, depList, wdList] = await Promise.all([
+      const [wal, depCfg, depList, wdList, incList, incSummary] = await Promise.all([
         apiFetch<WalletSummaryResponse>('/wallets/me'),
         apiFetch<DepositConfigResponse>('/deposits/config').catch(() => null),
         apiFetch<DepositRecord[]>('/deposits'),
         apiFetch<WithdrawalRecord[]>('/withdrawals'),
+        apiFetch<IncomeTransactionRow[]>('/income-reports/transactions').catch(() => [] as IncomeTransactionRow[]),
+        apiFetch<IncomeSummaryRow[]>('/income-reports/summary?period=monthly').catch(() => null),
       ]);
       setWallets(wal);
       setDepositConfig(depCfg);
       setDeposits(Array.isArray(depList) ? depList : []);
       setWithdrawals(Array.isArray(wdList) ? wdList : []);
+      setIncomeTxs(Array.isArray(incList) ? incList : []);
+      setTotalEarnings(incSummary ? sumUsdt4(incSummary.map((r) => r.totalIncomeUsdt)) : null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load wallet data.');
     } finally {
@@ -126,27 +165,105 @@ export default function MemberWalletsPage() {
 
   const wdPreview = useMemo(() => computeWithdrawalPreview(wdAmount), [wdAmount]);
 
+  const pendingWithdrawal = useMemo(
+    () => sumUsdt4(withdrawals.filter((w) => w.status === 'PENDING').map((w) => w.grossAmount)),
+    [withdrawals],
+  );
+  const totalBalance = useMemo(
+    () => sumUsdt4([wallets?.mainUsdtBalance ?? '0', pendingWithdrawal]),
+    [wallets, pendingWithdrawal],
+  );
+
   const combinedHistory = useMemo(() => {
     const depRows = deposits.map((d) => ({
-      id: d.id,
-      kind: 'DEPOSIT (BEP-20)',
+      id: `dep-${d.id}`,
+      tone: 'in' as const,
+      title: 'Deposit',
+      sub: 'USDT (BEP-20)',
       amount: d.amountUsdt,
-      detail: d.txHash,
-      status: d.status,
+      statusLabel: txStatusLabel(d.status),
       date: d.createdAt,
+      depositId: d.id as string | undefined,
+      rawStatus: d.status as string | undefined,
     }));
     const wdRows = withdrawals.map((w) => ({
-      id: w.id,
-      kind: w.status === 'REJECTED' ? 'WITHDRAWAL (REFUNDED)' : 'WITHDRAWAL (90/5/5)',
+      depositId: undefined as string | undefined,
+      rawStatus: undefined as string | undefined,
+      id: `wd-${w.id}`,
+      tone: 'out' as const,
+      title: 'Withdrawal',
+      sub: 'USDT (BEP-20)',
       amount: w.grossAmount,
-      detail: `Net $${formatUsdtDisplay(w.netUserAmount)} · To ${w.toAddress}`,
-      status: w.status,
+      statusLabel: txStatusLabel(w.status),
       date: w.createdAt,
     }));
-    return [...depRows, ...wdRows].sort(
+    const incRows = incomeTxs.map((t) => {
+      const label = INCOME_LABELS[t.incomeType] ?? { title: t.incomeType, sub: 'Income' };
+      return {
+        depositId: undefined as string | undefined,
+        rawStatus: undefined as string | undefined,
+        id: `inc-${t.id}`,
+        tone: 'in' as const,
+        title: label.title,
+        sub: label.sub,
+        amount: t.incomeAmount,
+        statusLabel: txStatusLabel(t.entryStatus),
+        date: t.transactionDate,
+      };
+    });
+    return [...depRows, ...wdRows, ...incRows].sort(
       (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
     );
-  }, [deposits, withdrawals]);
+  }, [deposits, withdrawals, incomeTxs]);
+
+  const visibleHistory = showAllTx ? combinedHistory : combinedHistory.slice(0, 8);
+
+  const subWallets = [
+    { label: 'Personal ROI', amount: wallets?.personalRoiWallet ?? '0' },
+    { label: 'Direct / Level', amount: wallets?.directLevelWallet ?? '0' },
+    { label: 'Differential', amount: wallets?.differentialWallet ?? '0' },
+    { label: 'Same Rank Extra', amount: wallets?.sameRankExtraWallet ?? '0' },
+    { label: 'Reward Pool', amount: wallets?.rewardPoolWallet ?? '0' },
+  ];
+
+  const runVerifyDeposit = async (depositId: string): Promise<string> => {
+    const res = await apiFetch<{
+      deduplicated?: boolean;
+      awaitingConfirmations?: boolean;
+      confirmations?: number;
+      requiredConfirmations?: number;
+      manualReviewRequired?: boolean;
+      reason?: string;
+      deposit?: { status?: string; amountUsdt?: string };
+    }>(`/deposits/${depositId}/verify`, { method: 'POST' });
+    if (res.manualReviewRequired) {
+      return res.reason ?? 'Deposit queued for manual admin review.';
+    }
+    if (res.awaitingConfirmations) {
+      return `Transaction found on-chain. ${res.confirmations ?? 0}/${res.requiredConfirmations ?? '?'} confirmations — tap Verify Now again in a few minutes.`;
+    }
+    if (res.deduplicated && res.deposit?.status !== 'VERIFIED') {
+      return 'Deposit is being processed. Tap Verify Now again shortly.';
+    }
+    return `Deposit verified and credited: $${res.deposit?.amountUsdt ?? ''} USDT.`;
+  };
+
+  const handleVerifyDeposit = async (depositId: string) => {
+    setVerifyingId(depositId);
+    setNotice(null);
+    try {
+      const text = await runVerifyDeposit(depositId);
+      setNotice({ text });
+      await loadWalletsData();
+    } catch (err) {
+      setNotice({
+        text: err instanceof Error ? err.message : 'Verification failed. Please try again shortly.',
+        isError: true,
+      });
+    } finally {
+      setVerifyingId(null);
+    }
+  };
 
   const handleDepositSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -154,12 +271,17 @@ export default function MemberWalletsPage() {
     setSubmitting(true);
     setNotice(null);
     try {
-      await apiFetch('/deposits', {
+      const created = await apiFetch<{ id: string }>('/deposits', {
         method: 'POST',
         body: JSON.stringify({ txHash: txHash.trim() }),
       });
       setTxHash('');
-      setNotice({ text: 'Deposit submitted for verification.' });
+      try {
+        const text = await runVerifyDeposit(created.id);
+        setNotice({ text });
+      } catch {
+        setNotice({ text: 'Deposit submitted. Tap “Verify Now” on the transaction once it appears on-chain.' });
+      }
       await loadWalletsData();
     } catch (err) {
       setNotice({
@@ -202,49 +324,18 @@ export default function MemberWalletsPage() {
     }
   };
 
-  const walletCards = [
-    {
-      label: 'Main USDT Balance',
-      sub: `Deposited: $${formatUsdtDisplay(wallets?.totalDeposited)} · Withdrawn: $${formatUsdtDisplay(wallets?.totalWithdrawn)}`,
-      amount: wallets?.mainUsdtBalance ?? '0.0000',
-      tone: 'border-sky-400/40 from-sky-500/20 to-blue-950/35',
-    },
-    {
-      label: 'Personal ROI Wallet',
-      sub: 'Daily Spin & Auto ROI Credits',
-      amount: wallets?.personalRoiWallet ?? '0.0000',
-      tone: 'border-blue-400/40 from-blue-600/20 to-indigo-950/40',
-    },
-    {
-      label: 'Direct / Generation Wallet',
-      sub: 'Direct Referral + 21-Level + Excellence Award',
-      amount: wallets?.directLevelWallet ?? '0.0000',
-      tone: 'border-violet-400/40 from-violet-600/20 to-purple-950/40',
-    },
-    {
-      label: 'Differential Wallet',
-      sub: 'Rank Differential Credits',
-      amount: wallets?.differentialWallet ?? '0.0000',
-      tone: 'border-fuchsia-400/40 from-fuchsia-600/20 to-purple-950/40',
-    },
-    {
-      label: 'Same Rank Extra Wallet',
-      sub: '20% Direct Same-Rank Match',
-      amount: wallets?.sameRankExtraWallet ?? '0.0000',
-      tone: 'border-amber-400/40 from-amber-500/20 to-orange-950/35',
-    },
-    {
-      label: 'Reward Pool Wallet',
-      sub: 'Team Business Reward + Champion Pool',
-      amount: wallets?.rewardPoolWallet ?? '0.0000',
-      tone: 'border-emerald-400/40 from-emerald-600/20 to-teal-950/35',
-    },
-  ];
+  const mask = (v: string) => (hideBalance ? '••••••' : v);
 
   return (
     <PortalShell>
-      <div className="space-y-4">
-        {/* Safety Gate Banner */}
+      <div className="space-y-5">
+        <div>
+          <h1 className="text-xl font-black tracking-tight text-white sm:text-2xl">My Wallet</h1>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Manage your USDT (BEP-20) wallet, deposit, withdraw and view transactions.
+          </p>
+        </div>
+
         <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
           <strong>Safety Gate:</strong>{' '}
           <code>REAL_MONEY_OPERATIONS_ENABLED={String(realMoneyEnabled)}</code> —{' '}
@@ -271,109 +362,210 @@ export default function MemberWalletsPage() {
           </div>
         )}
 
-        {/* Available balance hero: purple gradient accent on black */}
-        <section className="wallet-hero rixos-enter relative overflow-hidden rounded-3xl p-5 sm:p-6" aria-label="Available balance">
-          <img
-            src="/portal/assets/rixos-logo-official.png"
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-4 -top-4 h-32 w-32 rounded-[28px] object-cover opacity-25"
-          />
-          <div className="relative flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-purple-100/90">
-                Available Balance
+        {/* Wallet Overview */}
+        <section className="wo-wallet-card rixos-enter rounded-3xl p-5 sm:p-6" aria-label="Wallet overview">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                Total Wallet Balance
                 <button
                   type="button"
                   onClick={() => setHideBalance((v) => !v)}
                   aria-label={hideBalance ? 'Show balance' : 'Hide balance'}
-                  className="rounded-full border border-white/30 bg-white/10 px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-white backdrop-blur transition hover:bg-white/20"
+                  className="rounded-full border border-purple-400/40 bg-purple-950/50 px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-fuchsia-100 transition hover:bg-purple-800/50"
                 >
                   {hideBalance ? 'Show' : 'Hide'}
                 </button>
               </div>
-              <div className="mt-1.5 text-4xl font-black tracking-tight text-white sm:text-5xl">
-                {hideBalance ? '••••••' : <AnimatedMoney value={wallets?.mainUsdtBalance ?? '0'} />}
+              <div className="mt-1 truncate text-4xl font-black tracking-tight text-white sm:text-5xl">
+                {hideBalance ? '••••••' : <AnimatedMoney value={totalBalance} />}
               </div>
-              <div className="mt-1 text-xs text-purple-100/85">
-                Overall deposited{' '}
-                <strong className="text-white">${formatUsdtDisplay(wallets?.totalDeposited ?? '0')}</strong>
-                {' '}· Withdrawn{' '}
-                <strong className="text-white">${formatUsdtDisplay(wallets?.totalWithdrawn ?? '0')}</strong>
+              <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/20 text-[10px] font-black text-emerald-300">₮</span>
+                USDT (BEP-20)
+              </div>
+            </div>
+            <svg viewBox="0 0 120 120" className="h-20 w-20 shrink-0 sm:h-24 sm:w-24" aria-hidden="true">
+              <defs>
+                <radialGradient id="woCoin" cx="0.35" cy="0.3" r="0.9">
+                  <stop offset="0%" stopColor="#c084fc" />
+                  <stop offset="55%" stopColor="#7c3aed" />
+                  <stop offset="100%" stopColor="#2e1065" />
+                </radialGradient>
+              </defs>
+              <ellipse cx="60" cy="104" rx="42" ry="9" fill="rgba(168,85,247,0.45)" />
+              <circle cx="60" cy="58" r="44" fill="url(#woCoin)" stroke="#ddd6fe" strokeWidth="2.5" />
+              <circle cx="60" cy="58" r="36" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1.5" />
+              <text x="60" y="74" textAnchor="middle" fontSize="42" fontWeight="900" fill="#ffffff">₮</text>
+            </svg>
+          </div>
+
+          <div className="my-4 border-t border-white/10" />
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Available Balance</div>
+              <div className="mt-0.5 text-lg font-black text-white sm:text-xl">
+                {mask(`$${formatUsdtDisplay(wallets?.mainUsdtBalance ?? '0')}`)}
+              </div>
+            </div>
+            <div className="border-l border-white/10 pl-4">
+              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Pending Withdrawal</div>
+              <div className="mt-0.5 text-lg font-black text-white sm:text-xl">
+                {mask(`$${formatUsdtDisplay(pendingWithdrawal)}`)}
               </div>
             </div>
           </div>
-          <div className="relative mt-5 grid grid-cols-3 gap-2">
-            <a
-              href="#wallet-deposit"
-              className="rounded-2xl bg-white px-3 py-3 text-center text-xs font-black text-purple-950 shadow-lg shadow-black/30 transition hover:brightness-110 active:scale-[0.98]"
-            >
-              ↑ Deposit
-            </a>
-            <a
-              href="#wallet-withdraw"
-              className="rounded-2xl border border-white/35 bg-white/10 px-3 py-3 text-center text-xs font-bold text-white backdrop-blur transition hover:bg-white/20 active:scale-[0.98]"
-            >
-              ↓ Withdraw
-            </a>
-            <Link
-              href="/dashboard/packages"
-              className="rounded-2xl border border-white/35 bg-black/25 px-3 py-3 text-center text-xs font-bold text-white backdrop-blur transition hover:bg-black/40 active:scale-[0.98]"
-            >
-              Invest
-            </Link>
+
+          <div className="mt-4 flex flex-wrap gap-1.5">
+            {subWallets.map((s) => (
+              <span key={s.label} className="rounded-full border border-white/10 bg-black/40 px-2.5 py-1 text-[10px] font-semibold text-slate-300">
+                {s.label}: <span className="text-white">{hideBalance ? '••••' : `$${formatUsdtDisplay(s.amount)}`}</span>
+              </span>
+            ))}
           </div>
         </section>
 
-        {/* 1. Wallet Overview */}
-        <section className="wallet-panel rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '70ms' }}>
-          <h1 className="text-lg font-extrabold text-white sm:text-xl">My Wallets (USDT)</h1>
-          <p className="mt-0.5 text-xs text-slate-400">
-            Live balances from PostgreSQL Wallet &amp; Double-Entry Ledger.
-          </p>
+        {/* Action Buttons */}
+        <div className="grid grid-cols-2 gap-3">
+          <a
+            href="#wallet-deposit"
+            className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-purple-600 px-4 py-3.5 text-sm font-black text-white shadow-[0_10px_28px_rgba(168,85,247,0.35)] transition hover:brightness-110 active:scale-[0.99]"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 20h16" /></svg>
+            Deposit
+          </a>
+          <a
+            href="#wallet-withdraw"
+            className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-purple-600 px-4 py-3.5 text-sm font-black text-white shadow-[0_10px_28px_rgba(168,85,247,0.35)] transition hover:brightness-110 active:scale-[0.99]"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M4 20h16" /></svg>
+            Withdraw
+          </a>
+        </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {walletCards.map((card) => (
-              <div
-                key={card.label}
-                className={`rounded-2xl border bg-[#0a0a12] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ${card.tone}`}
-              >
-                <div className="text-xs font-semibold text-slate-200">{card.label}</div>
-                <div className="mt-1 text-lg font-black text-white">
-                  <AnimatedMoney value={card.amount} />
-                </div>
-                <div className="mt-1 text-[10px] text-slate-300/80">{card.sub}</div>
+        {/* Wallet Summary */}
+        <section aria-label="Wallet summary">
+          <h2 className="flex items-center gap-2 text-sm font-black text-white sm:text-base">
+            <span className="h-4 w-1 rounded-full bg-gradient-to-b from-fuchsia-400 to-violet-600" aria-hidden="true" />
+            Wallet Summary
+          </h2>
+          <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:gap-3">
+            {[
+              { label: 'Total Deposited', value: `$${formatUsdtDisplay(wallets?.totalDeposited ?? '0')}`, icon: <><path d="m12 3 9 5-9 5-9-5 9-5z" /><path d="m3 13 9 5 9-5" /></> },
+              { label: 'Total Earnings', value: totalEarnings === null ? '—' : `$${formatUsdtDisplay(totalEarnings)}`, icon: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></> },
+              { label: 'Total Withdrawn', value: `$${formatUsdtDisplay(wallets?.totalWithdrawn ?? '0')}`, icon: <><path d="M7 17 17 7M9 7h8v8" /></> },
+              { label: 'Pending Withdrawal', value: `$${formatUsdtDisplay(pendingWithdrawal)}`, icon: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></> },
+            ].map((c) => (
+              <div key={c.label} className="wo-wallet-card flex items-center gap-3 rounded-2xl px-3.5 py-3 sm:px-4">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-purple-500/15 text-fuchsia-300">
+                  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{c.icon}</svg>
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[10px] font-semibold text-slate-400">{c.label}</span>
+                  <span className="block truncate text-base font-black text-white sm:text-lg">
+                    {hideBalance ? '••••••' : c.value}
+                  </span>
+                </span>
               </div>
             ))}
           </div>
+        </section>
 
-          {/* Blocked Differential (Separate Non-Spendable Display) */}
-          <div className="mt-3 flex flex-col justify-between gap-2 rounded-xl border border-rose-400/35 bg-rose-950/20 px-4 py-3 sm:flex-row sm:items-center">
-            <div>
-              <div className="text-xs font-bold text-rose-200">
-                Blocked Differential (Non-Spendable)
-              </div>
-              <div className="text-[11px] text-slate-400">
-                Recorded for A &rarr; B &rarr; C rank-blocking audit traceability; cannot be withdrawn.
-              </div>
-            </div>
-            <div className="text-base font-extrabold text-rose-300">
-              ${formatUsdtDisplay(wallets?.blockedDifferential ?? '0.0000', 4)} USDT
-            </div>
+        {/* Withdrawal Fee Information */}
+        <section className="wo-wallet-card flex items-start gap-3 rounded-2xl px-4 py-3.5" aria-label="Withdrawal fee information">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-fuchsia-400/40 text-fuchsia-300">
+            <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+          </span>
+          <div>
+            <h2 className="text-sm font-black text-fuchsia-300">Withdrawal Deduction (10%)</h2>
+            <p className="mt-0.5 text-xs leading-relaxed text-slate-300">
+              On every withdrawal: 90% to you, 5% Company Fee and 5% to Leadership Champion Pool.
+            </p>
           </div>
         </section>
 
-        {/* 2. Deposit & Withdrawal Interfaces */}
+        {/* Recent Transactions */}
+        <section className="wo-wallet-card rixos-enter rounded-3xl p-4 sm:p-5" aria-label="Recent transactions">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-black text-white sm:text-base">
+              <span className="h-4 w-1 rounded-full bg-gradient-to-b from-fuchsia-400 to-violet-600" aria-hidden="true" />
+              Recent Transactions
+            </h2>
+            {combinedHistory.length > 8 && (
+              <button
+                type="button"
+                onClick={() => setShowAllTx((v) => !v)}
+                className="text-[11px] font-bold text-fuchsia-300 transition hover:underline"
+              >
+                {showAllTx ? 'Show Less ↑' : 'View All →'}
+              </button>
+            )}
+          </div>
+
+          {loading ? (
+            <p className="py-6 text-center text-xs text-slate-300">Loading wallet transactions…</p>
+          ) : visibleHistory.length === 0 ? (
+            <div className="mt-3 rounded-xl border border-white/10 bg-black/40 p-6 text-center text-xs text-slate-400">
+              No transactions recorded yet.
+            </div>
+          ) : (
+            <div className="mt-2 divide-y divide-white/[0.06]">
+              {visibleHistory.map((item) => (
+                <div key={item.id} className="flex items-center gap-3 py-3">
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${item.tone === 'in' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}`}>
+                    {item.tone === 'in' ? (
+                      item.title === 'Deposit' ? (
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 20h16" /></svg>
+                      ) : (
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2" /><path d="M12 8v13M3 12.5h18M7.5 8a2.5 2.5 0 0 1 2.5-2.5c1.4 0 2 1.2 2 2.5m0 0c0-1.3.6-2.5 2-2.5A2.5 2.5 0 0 1 16.5 8" /></svg>
+                      )
+                    ) : (
+                      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M4 20h16" /></svg>
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-bold text-white">{item.title}</div>
+                    <div className="truncate text-[11px] text-slate-400">
+                      {item.sub} · {new Date(item.date).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className={`text-sm font-black ${item.tone === 'in' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {item.depositId && item.rawStatus === 'PENDING' && Number(item.amount) === 0
+                        ? 'Awaiting check'
+                        : `${item.tone === 'in' ? '+' : '−'} $${formatUsdtDisplay(item.amount)}`}
+                    </div>
+                    {item.depositId && item.rawStatus === 'PENDING' && (
+                      <button
+                        type="button"
+                        disabled={verifyingId === item.depositId}
+                        onClick={() => void handleVerifyDeposit(item.depositId as string)}
+                        className="mt-1.5 min-h-9 rounded-lg bg-gradient-to-r from-[#9333EA] to-[#A855F7] px-3 text-[11px] font-black uppercase tracking-wider text-white shadow-[0_6px_18px_rgba(147,51,234,0.4)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40"
+                      >
+                        {verifyingId === item.depositId ? 'Verifying…' : 'Verify Now'}
+                      </button>
+                    )}
+                    <div className={`text-[10px] font-semibold ${item.statusLabel === 'Completed' ? 'text-slate-400' : item.statusLabel === 'Pending' ? 'text-amber-300' : 'text-rose-300'}`}>
+                      {item.statusLabel}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Deposit & Withdrawal Forms */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {/* BEP-20 Deposit Interface */}
-          <section className="wallet-panel rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5" style={{ animationDelay: '140ms' }} id="wallet-deposit">
+          <section className="wo-wallet-card rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5" id="wallet-deposit">
             <h2 className="text-base font-bold text-white">BEP-20 USDT Deposit</h2>
             <p className="mt-1 text-xs text-slate-400">
               Network: BSC (BEP-20 USDT only) · Minimum Deposit:{' '}
-              <strong>{depositConfig?.minDepositUsdt ?? '100'} USDT</strong>
+              <strong className="text-slate-200">{depositConfig?.minDepositUsdt ?? '100'} USDT</strong>
             </p>
 
-            <div className="mt-3 space-y-1.5 rounded-xl border border-white/10 bg-black/60 p-3 text-xs text-slate-300">
+            <div className="mt-3 space-y-1.5 rounded-xl border border-white/10 bg-black/50 p-3 text-xs text-slate-300">
               <div>
                 <span className="text-slate-400">Company Deposit Address: </span>
                 <code className="break-all text-purple-200">
@@ -402,25 +594,24 @@ export default function MemberWalletsPage() {
                   onChange={(e) => setTxHash(e.target.value)}
                   placeholder="0x..."
                   disabled={!realMoneyEnabled || submitting}
-                  className="w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500 disabled:opacity-50"
+                  className="w-full rounded-xl border border-white/15 bg-[#061733] px-3 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-fuchsia-400 disabled:opacity-50"
                 />
               </div>
               <button
                 type="submit"
                 disabled={!realMoneyEnabled || submitting}
-                className="w-full rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-xs font-bold text-white shadow-lg shadow-fuchsia-600/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                className="w-full rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-purple-600 px-4 py-3 text-xs font-black uppercase tracking-widest text-white shadow-[0_10px_28px_rgba(168,85,247,0.35)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {realMoneyEnabled ? 'Submit BEP-20 Deposit' : 'Disabled (REAL_MONEY_OPERATIONS_ENABLED=false)'}
               </button>
             </form>
           </section>
 
-          {/* 90/5/5 Withdrawal Interface */}
-          <section className="wallet-panel rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5" style={{ animationDelay: '200ms' }} id="wallet-withdraw">
+          <section className="wo-wallet-card rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5" id="wallet-withdraw">
             <h2 className="text-base font-bold text-white">Request Withdrawal (90 / 5 / 5)</h2>
             <p className="mt-1 text-xs text-slate-400">
-              Min: <strong>10 USDT</strong> · Max: <strong>Not Configured</strong> · Total Deduction:{' '}
-              <strong>10%</strong>
+              Min: <strong className="text-slate-200">10 USDT</strong> · Max: <strong className="text-slate-200">Not Configured</strong> · Total Deduction:{' '}
+              <strong className="text-slate-200">10%</strong>
             </p>
 
             <form onSubmit={handleWithdrawalSubmit} className="mt-3 space-y-3">
@@ -432,12 +623,11 @@ export default function MemberWalletsPage() {
                   value={wdAmount}
                   onChange={(e) => setWdAmount(e.target.value)}
                   placeholder="10.0000"
-                  className="w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white"
+                  className="w-full rounded-xl border border-white/15 bg-[#061733] px-3 py-2.5 text-sm text-white outline-none transition focus:border-fuchsia-400"
                 />
               </div>
 
-              {/* Live Deduction Breakdown */}
-              <div className="rounded-xl border border-white/10 bg-black/60 p-3 text-xs">
+              <div className="rounded-xl border border-white/10 bg-black/50 p-3 text-xs">
                 <div className="flex justify-between text-slate-300">
                   <span>Member Receives (90%):</span>
                   <strong className="text-emerald-300">${wdPreview.net90} USDT</strong>
@@ -461,67 +651,20 @@ export default function MemberWalletsPage() {
                   onChange={(e) => setWdAddress(e.target.value)}
                   placeholder="0x..."
                   disabled={!realMoneyEnabled || submitting}
-                  className="w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500 disabled:opacity-50"
+                  className="w-full rounded-xl border border-white/15 bg-[#061733] px-3 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-fuchsia-400 disabled:opacity-50"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={!realMoneyEnabled || !wdPreview.valid || submitting}
-                className="w-full rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-xs font-bold text-white shadow-lg shadow-fuchsia-600/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                className="w-full rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-purple-600 px-4 py-3 text-xs font-black uppercase tracking-widest text-white shadow-[0_10px_28px_rgba(168,85,247,0.35)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {realMoneyEnabled ? 'Request Withdrawal' : 'Disabled (REAL_MONEY_OPERATIONS_ENABLED=false)'}
               </button>
             </form>
           </section>
         </div>
-
-        {/* 3. Transaction History */}
-        <section className="wallet-panel rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5" style={{ animationDelay: '260ms' }} id="wallet-history">
-          <h2 className="mb-3 text-sm font-bold text-white sm:text-base">
-            Deposits, Withdrawals &amp; Refund History
-          </h2>
-
-          {loading ? (
-            <p className="py-6 text-center text-xs text-slate-300">Loading wallet transactions…</p>
-          ) : combinedHistory.length === 0 ? (
-            <div className="rounded-xl border border-purple-500/20 bg-black/60/70 p-6 text-center text-xs text-slate-400">
-              No deposit or withdrawal transactions recorded yet.
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {combinedHistory.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-col justify-between gap-2 rounded-xl border border-purple-500/25 bg-[#0a0a12] p-3 sm:flex-row sm:items-center"
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-bold text-white">{item.kind}</span>
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                          item.status === 'COMPLETED' || item.status === 'APPROVED'
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : item.status === 'PENDING'
-                              ? 'bg-amber-500/20 text-amber-300'
-                              : 'bg-rose-500/20 text-rose-300'
-                        }`}
-                      >
-                        {item.status}
-                      </span>
-                    </div>
-                    <div className="mt-1 break-all text-[11px] text-slate-400">
-                      ID: {item.id} · {new Date(item.date).toLocaleString()} · {item.detail}
-                    </div>
-                  </div>
-                  <div className="text-right text-sm font-extrabold text-white">
-                    ${formatUsdtDisplay(item.amount, 4)} USDT
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
       </div>
     </PortalShell>
   );

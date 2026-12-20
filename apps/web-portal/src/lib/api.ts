@@ -48,17 +48,40 @@ function clearLegacyTokenStorage(): void {
   }
 }
 
-/** @deprecated Cookie sessions replaced bearer tokens; kept for import compatibility. */
+let inMemoryToken: string | null = null;
+
+/**
+ * Dual-auth compatibility: the local cookie-session backend needs no token,
+ * while the deployed Railway backend still issues Bearer JWTs. When a token
+ * was returned at login it is stored here and sent as Authorization; cookie
+ * sessions keep working because requests always send credentials too.
+ */
 export function getAccessToken(): string | null {
-  return null;
+  if (inMemoryToken) return inMemoryToken;
+  if (typeof window === 'undefined') return null;
+  try {
+    const stored =
+      window.sessionStorage.getItem('accessToken') ?? window.localStorage.getItem('accessToken');
+    if (stored) inMemoryToken = stored;
+    return stored;
+  } catch {
+    return null;
+  }
 }
 
-/** @deprecated Cookie sessions replaced bearer tokens; kept for import compatibility. */
-export function setAccessToken(_token: string): void {
-  clearLegacyTokenStorage();
+export function setAccessToken(token: string): void {
+  inMemoryToken = token;
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem('accessToken', token);
+    window.localStorage.setItem('accessToken', token);
+  } catch {
+    // storage unavailable; in-memory token still applies for this page session
+  }
 }
 
 export function clearAccessToken(): void {
+  inMemoryToken = null;
   clearLegacyTokenStorage();
 }
 
@@ -73,8 +96,10 @@ export async function logoutSession(): Promise<void> {
 }
 
 /** Cookie is set by the backend View-As response; nothing to store client-side. */
-export function enterViewAsSession(_viewAsToken?: string): void {
-  // no-op: backend sets the impersonated session cookie
+export function enterViewAsSession(viewAsToken?: string): void {
+  // Cookie-session backends set the impersonated session cookie directly;
+  // JWT backends return a view-as token that must be sent as Bearer.
+  if (viewAsToken) setAccessToken(viewAsToken);
 }
 
 export async function exitViewAsSession(): Promise<boolean> {
@@ -99,6 +124,11 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   const headers = new Headers(init?.headers);
   if (!headers.has('Content-Type') && init?.body) {
     headers.set('Content-Type', 'application/json');
+  }
+
+  const bearer = getAccessToken();
+  if (bearer && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${bearer}`);
   }
 
   const res = await fetch(`${baseUrl}${path}`, {

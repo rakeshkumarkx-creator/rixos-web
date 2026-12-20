@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
+import { ProgressRing } from '@/components/viz';
 import { apiFetch, formatUsdtDisplay } from '@/lib/api';
 
 interface AdminOverview {
@@ -44,13 +45,18 @@ interface FundsSummary {
 }
 
 const ADMIN_SECTIONS = [
-  { href: '/admin/members', title: 'Member Control & View-As', desc: 'Search, Freeze/Activate, Read-Only View-As, Adjust Wallet, Reset Password.' },
-  { href: '/admin/finance', title: 'Deposits & Withdrawals', desc: 'Verify deposits, approve/reject withdrawals (90/5/5).' },
-  { href: '/admin/settings', title: 'Plan, Rates & Banner Control', desc: 'Edit ROI rates, differential/generation rates, caps, fees & banners.' },
-  { href: '/admin/income', title: 'Income Monitoring', desc: 'Platform income reports by member and stream.' },
-  { href: '/admin/champion-pool', title: 'Champion Pool (100D)', desc: 'Pool status, Day-100 freeze and admin release.' },
-  { href: '/admin/audit-logs', title: 'Audit Logs', desc: 'Full administrative audit trail.' },
+  { href: '/admin/members', title: 'Member Control & View-As', desc: 'Search, freeze/activate, wallet adjust, password reset.', icon: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></> },
+  { href: '/admin/finance', title: 'Deposits & Withdrawals', desc: 'Verify deposits, approve/reject withdrawals (90/5/5).', icon: <><path d="M3 7a2 2 0 0 1 2-2h13v3M3 7v10a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z" /><path d="M16.5 13.5h.01" /></> },
+  { href: '/admin/settings', title: 'Plan, Rates & Banner Control', desc: 'Edit ROI rates, differential/generation rates, caps, fees & banners.', icon: <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></> },
+  { href: '/admin/income', title: 'Income Monitoring', desc: 'Platform income reports by member and stream.', icon: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></> },
+  { href: '/admin/champion-pool', title: 'Champion Pool (100D)', desc: 'Pool status, Day-100 freeze and admin release.', icon: <><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" /><path d="M7 6H4a2 2 0 0 0 0 4h3M17 6h3a2 2 0 0 1 0 4h-3" /></> },
+  { href: '/admin/support', title: 'Support Tickets', desc: 'Member help requests — status and replies.', icon: <><path d="M4 13a8 8 0 0 1 16 0" /><path d="M3.5 16.5a2.5 2.5 0 0 1 2.5-2.5h1v6H6a2.5 2.5 0 0 1-2.5-2.5v-1zM20.5 16.5a2.5 2.5 0 0 0-2.5-2.5h-1v6h1a2.5 2.5 0 0 0 2.5-2.5v-1zM17 19a4 4 0 0 1-4 3h-1" /></> },
+  { href: '/admin/audit-logs', title: 'Audit Logs', desc: 'Full administrative audit trail.', icon: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></> },
 ];
+
+function pct(part: number, whole: number): number {
+  return whole > 0 ? Math.min(100, Math.max(0, (part / whole) * 100)) : 0;
+}
 
 export default function SuperAdminPanelPage() {
   const [data, setData] = useState<AdminOverview | null>(null);
@@ -58,194 +64,309 @@ export default function SuperAdminPanelPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    Promise.all([
-      apiFetch<AdminOverview>('/admin/overview'),
-      apiFetch<FundsSummary>('/admin/funds/summary').catch(() => null),
-    ])
-      .then(([ov, fn]) => {
-        setData(ov);
-        setFunds(fn);
-      })
-      .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : 'Unable to load admin overview.'),
-      )
-      .finally(() => setLoading(false));
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [ov, fn] = await Promise.all([
+        apiFetch<AdminOverview>('/admin/overview'),
+        apiFetch<FundsSummary>('/admin/funds/summary').catch(() => null),
+      ]);
+      setData(ov);
+      setFunds(fn);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load admin overview.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const kpiCards = data
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const stats = data?.stats;
+  const activePct = stats ? pct(stats.activeUsers, stats.totalUsers) : 0;
+  const payoutPct = funds ? pct(Number(funds.totalWithdrawn) || 0, Number(funds.totalDeposited) || 0) : 0;
+  const principalPct = funds && stats ? pct(Number(stats.activePackagesVolume) || 0, Number(funds.totalDeposited) || 0) : 0;
+  const fundBars = funds
     ? [
-        { label: 'MEMBERS', value: String(data.stats.totalUsers), href: '/admin/members' },
-        { label: 'ACTIVE ACCOUNTS', value: String(data.stats.activeUsers), href: '/admin/members' },
-        { label: 'PENDING DEPOSITS', value: String(data.stats.pendingDepositsCount), href: '/admin/finance' },
-        { label: 'OPEN PAYOUTS', value: String(data.stats.pendingWithdrawalsCount), href: '/admin/finance' },
-        { label: 'ACTIVE PRINCIPAL', value: `$${formatUsdtDisplay(data.stats.activePackagesVolume)}`, href: '/admin/income' },
-        {
-          label: 'SYSTEM TREASURY',
-          value: funds ? `$${formatUsdtDisplay(funds.treasuryBalance)}` : `$${formatUsdtDisplay(data.stats.totalUserMainBalances)}`,
-          href: '/admin/audit-logs',
-        },
+        { label: 'Deposited', value: Number(funds.totalDeposited) || 0 },
+        { label: 'Withdrawn', value: Number(funds.totalWithdrawn) || 0 },
+        { label: 'Liability', value: Number(funds.totalUserMainBalances) || 0 },
+        { label: 'Pend. W', value: Number(funds.pendingWithdrawalsAmount) || 0 },
+        { label: 'Pend. D', value: Number(funds.pendingDepositsAmount) || 0 },
       ]
     : [];
+  const fundMax = Math.max(1, ...fundBars.map((b) => b.value));
+  const recentUsers = (data?.users ?? []).slice(0, 6);
+  const pendingTotal = (stats?.pendingDepositsCount ?? 0) + (stats?.pendingWithdrawalsCount ?? 0);
 
   return (
     <PortalShell requireAdmin>
       <div className="space-y-4">
-        {/* 1. Wealth Orbit-Style Control Room Header + 6 Clickable KPI Cards */}
-        <section className="rixos-glass rounded-2xl p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-fuchsia-300">
-              INDEPENDENT ADMIN
-            </span>
-            <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
-              PERMISSION CHECKED
-            </span>
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#C084FC]">Independent Admin</div>
+            <h1 className="mt-0.5 text-xl font-black tracking-tight text-white sm:text-2xl">Control Room</h1>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Members, funds, rates and audit trail — Super Admin verified operations.
+            </p>
           </div>
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading}
+            aria-label="Refresh control room data"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-purple-400/35 bg-purple-950/50 text-fuchsia-200 transition hover:bg-purple-800/50 active:scale-95 disabled:opacity-40"
+          >
+            <svg viewBox="0 0 24 24" className={`h-4.5 w-4.5 ${loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" /></svg>
+          </button>
+        </div>
 
-          <h1 className="mt-2 text-xl font-black text-white sm:text-2xl">Control Room</h1>
-          <p className="mt-1 text-xs text-slate-400">
-            Operational control center — members, plan rates, deposits, payouts and audit trail under Super Admin verification.
-          </p>
-
-          {error && <p className="mt-3 text-xs text-rose-300">{error}</p>}
-          {loading ? (
-            <p className="py-6 text-center text-xs text-slate-300">Loading Control Room…</p>
-          ) : (
-            <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              {kpiCards.map((card) => (
-                <Link
-                  key={card.label}
-                  href={card.href}
-                  className="flex flex-col justify-between rounded-xl border border-purple-400/25 bg-[#120d24]/90 p-3.5 transition hover:border-fuchsia-400/55"
-                >
-                  <div className="text-[10px] font-bold tracking-wider text-slate-400">{card.label}</div>
-                  <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                    <span className="text-lg font-black text-white">{card.value}</span>
-                    <span className="text-[11px] font-semibold text-fuchsia-300">Open &rarr;</span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* 2. Fund Flow (Wealth Orbit Style) */}
-        {funds && (
-          <section className="rixos-glass rounded-2xl p-4 sm:p-5">
+        {error && (
+          <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200" role="alert">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
-                  FUND FLOW
-                </div>
-                <h2 className="text-base font-extrabold text-white">Money movement at a glance</h2>
-              </div>
-              <Link
-                href="/admin/finance"
-                className="text-xs font-semibold text-fuchsia-300 hover:underline"
-              >
-                Fund management &rarr;
-              </Link>
+              <span>{error}</span>
+              <button type="button" onClick={() => void load()} className="rounded-lg bg-rose-500/25 px-3 py-1.5 font-bold text-rose-100 transition hover:bg-rose-500/40 active:scale-[0.98]">Retry</button>
             </div>
-            {(() => {
-              const rows = [
-                { label: 'Total deposited (approved)', value: Number(funds.totalDeposited) || 0, bar: 'from-violet-500 to-fuchsia-500' },
-                { label: 'Paid out (approved withdrawals)', value: Number(funds.totalWithdrawn) || 0, bar: 'from-sky-500 to-indigo-500' },
-                { label: 'User main wallet liability', value: Number(funds.totalUserMainBalances) || 0, bar: 'from-emerald-500 to-teal-500' },
-                { label: `Pending withdrawals (${funds.pendingWithdrawalsCount})`, value: Number(funds.pendingWithdrawalsAmount) || 0, bar: 'from-amber-400 to-orange-500' },
-              ];
-              const maxVal = Math.max(1, ...rows.map((r) => r.value));
-              return (
-                <div className="mt-3 space-y-2.5">
-                  {rows.map((r) => (
-                    <div key={r.label}>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-300">{r.label}</span>
-                        <span className="font-bold text-white">${formatUsdtDisplay(r.value)}</span>
-                      </div>
-                      <div className="mt-1 h-2 overflow-hidden rounded-full bg-purple-950/70">
-                        <div
-                          className={`h-full rounded-full bg-gradient-to-r ${r.bar}`}
-                          style={{ width: `${Math.min(100, Math.max(2, (r.value / maxVal) * 100))}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                  <div className="pt-1 text-[11px] text-slate-400">
-                    System Treasury Balance:{' '}
-                    <strong className="text-slate-200">${formatUsdtDisplay(funds.treasuryBalance, 4)} USDT</strong>
-                  </div>
-                </div>
-              );
-            })()}
-          </section>
+          </div>
         )}
 
-        {/* 3. Control Modules Grid */}
-        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {ADMIN_SECTIONS.map((s) => (
-            <Link
-              key={s.href}
-              href={s.href}
-              className="rixos-glass rounded-2xl p-4 transition hover:border-fuchsia-400/50"
-            >
-              <div className="text-sm font-bold text-white">{s.title}</div>
-              <div className="mt-0.5 text-[11px] text-slate-400">{s.desc}</div>
-            </Link>
-          ))}
-        </section>
-
-        {/* 4. Latest Members + Quick Control Links */}
-        {data && (
-          <section className="rixos-glass rounded-2xl p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
-                  MEMBER DIRECTORY
+        {loading && !data ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading control room">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="h-40 animate-pulse rounded-3xl border border-purple-500/20 bg-purple-950/25" />
+            ))}
+          </div>
+        ) : (
+          <>
+            {/* Bento Row 1: Operator / Treasury / Pending Queue */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <section className="wo-admin-card rixos-enter rounded-3xl p-4 sm:p-5" aria-label="Operator">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-purple-400/50 bg-gradient-to-br from-[#9333EA] to-[#6B21A8] text-sm font-black text-white shadow-[0_0_18px_rgba(147,51,234,0.45)]">
+                    SA
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-black text-white">Super Admin</div>
+                    <div className="text-[11px] text-slate-400">Control Room Operator</div>
+                  </div>
                 </div>
-                <h2 className="text-base font-extrabold text-white">Recent accounts</h2>
-              </div>
-              <div className="flex gap-2">
+                <span className="mt-3 inline-flex rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-200">
+                  ● PERMISSION CHECKED
+                </span>
+                <div className="mt-4 grid grid-cols-2 gap-2 text-center">
+                  <div className="rounded-2xl bg-black/40 px-2 py-2.5">
+                    <div className="truncate text-base font-black text-white">{stats ? stats.totalUsers : '—'}</div>
+                    <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Members</div>
+                  </div>
+                  <div className="rounded-2xl bg-black/40 px-2 py-2.5">
+                    <div className="truncate text-base font-black text-emerald-300">{stats ? stats.activeUsers : '—'}</div>
+                    <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Active</div>
+                  </div>
+                </div>
+              </section>
+
+              <section className="wo-admin-hero rixos-enter relative overflow-hidden rounded-3xl p-4 sm:p-5" style={{ animationDelay: '60ms' }} aria-label="System treasury">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-purple-200/80">System Treasury</div>
+                  <span className="rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[9px] font-bold text-white">USDT</span>
+                </div>
+                <div className="mt-1 truncate text-3xl font-black tracking-tight text-white">
+                  ${formatUsdtDisplay(funds?.treasuryBalance ?? stats?.totalUserMainBalances ?? '0')}
+                </div>
+                <div className="mt-3 flex h-12 items-end gap-1.5" aria-hidden="true">
+                  {fundBars.length > 0
+                    ? fundBars.map((b, i) => (
+                        <span
+                          key={b.label}
+                          className="flex-1 rounded-t-md"
+                          style={{
+                            height: `${Math.max(12, (b.value / fundMax) * 100)}%`,
+                            background: b.value === fundMax && fundMax > 0 ? 'linear-gradient(180deg,#C084FC,#9333EA)' : 'rgba(168,85,247,0.35)',
+                          }}
+                        />
+                      ))
+                    : [35, 55, 45, 75, 100].map((h, i) => (
+                        <span key={i} className="flex-1 rounded-t-md bg-purple-500/30" style={{ height: `${h}%` }} />
+                      ))}
+                </div>
+                <div className="mt-1 flex justify-between text-[9px] text-purple-200/60">
+                  <span>Deposited</span><span>Withdrawn</span><span>Liability</span><span>Pend W</span><span>Pend D</span>
+                </div>
                 <Link
                   href="/admin/finance"
-                  className="rounded-xl border border-purple-400/35 bg-[#120d26] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-purple-900/30"
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#9333EA] to-[#A855F7] px-4 py-2 text-[11px] font-black uppercase tracking-wider text-white shadow-[0_8px_22px_rgba(147,51,234,0.45)] transition hover:brightness-110 active:scale-[0.98]"
                 >
-                  Open fund management
+                  {pendingTotal > 0 ? `${pendingTotal} pending — Open Payouts →` : 'Open Finance →'}
                 </Link>
-                <Link
-                  href="/admin/members"
-                  className="rounded-xl border border-fuchsia-400/45 bg-fuchsia-500/20 px-3 py-1.5 text-xs font-bold text-fuchsia-200 hover:bg-fuchsia-500/30"
-                >
-                  Manage members &rarr;
-                </Link>
-              </div>
+              </section>
+
+              <section className="wo-admin-card rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '120ms' }} aria-label="Pending queue">
+                <h2 className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Pending Queue</h2>
+                <div className="mt-3 space-y-2.5">
+                  <Link href="/admin/finance" className="flex items-center gap-3 rounded-2xl bg-black/40 px-3.5 py-3 transition hover:bg-purple-950/50">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-300">
+                      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 20h16" /></svg>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[10px] font-semibold text-slate-400">Pending Deposits</span>
+                      <span className="block truncate text-base font-black text-white">{stats ? stats.pendingDepositsCount : '—'} <span className="text-[11px] font-semibold text-slate-400">· {funds ? `$${formatUsdtDisplay(funds.pendingDepositsAmount)}` : ''}</span></span>
+                    </span>
+                    <span className="text-fuchsia-300">→</span>
+                  </Link>
+                  <Link href="/admin/finance" className="flex items-center gap-3 rounded-2xl bg-black/40 px-3.5 py-3 transition hover:bg-purple-950/50">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-300">
+                      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></svg>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[10px] font-semibold text-slate-400">Open Payouts</span>
+                      <span className="block truncate text-base font-black text-white">{stats ? stats.pendingWithdrawalsCount : '—'} <span className="text-[11px] font-semibold text-slate-400">· {funds ? `$${formatUsdtDisplay(funds.pendingWithdrawalsAmount)}` : ''}</span></span>
+                    </span>
+                    <span className="text-fuchsia-300">→</span>
+                  </Link>
+                </div>
+              </section>
             </div>
 
-            <div className="mt-3 space-y-2">
-              {data.users.map((u) => (
-                <div
-                  key={u.id}
-                  className="flex flex-col justify-between gap-1 rounded-xl border border-purple-500/25 bg-[#110c23]/90 p-3 sm:flex-row sm:items-center"
-                >
-                  <div className="text-[11px] text-slate-300">
-                    <span className="font-bold text-white">{u.username}</span> · {u.email} · {u.role}
-                    <span
-                      className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                        u.isActive ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
-                      }`}
-                    >
-                      {u.isActive ? 'ACTIVE' : 'INACTIVE'}
-                    </span>
+            {/* Bento Row 2: Fund Flow Bars / Ratio Rings / Active Principal */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <section className="wo-admin-card rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '180ms' }} aria-label="Fund flow">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-black text-white">Fund Flow</h2>
+                  <Link href="/admin/finance" className="text-[11px] font-bold text-fuchsia-300 hover:underline">Finance →</Link>
+                </div>
+                {funds ? (
+                  <>
+                    <div className="mt-4 flex h-28 items-end gap-2" role="img" aria-label="Fund flow bars">
+                      {fundBars.map((b, i) => (
+                        <div key={b.label} className="flex flex-1 flex-col items-center gap-1.5">
+                          <span className="text-[9px] font-bold text-slate-300">${formatUsdtDisplay(b.value)}</span>
+                          <span
+                            className="w-full rounded-t-lg"
+                            style={{
+                              height: `${Math.max(6, (b.value / fundMax) * 100)}%`,
+                              minHeight: 8,
+                              background: b.value === fundMax && fundMax > 0 ? 'linear-gradient(180deg,#C084FC,#9333EA)' : 'linear-gradient(180deg,rgba(168,85,247,0.55),rgba(107,33,168,0.4))',
+                            }}
+                          />
+                          <span className="text-[9px] font-semibold text-slate-400">{b.label}</span>
+                          <span className="sr-only">{i}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-[11px] text-slate-400">
+                      Total deposited <strong className="text-white">${formatUsdtDisplay(funds.totalDeposited)}</strong> · Paid out{' '}
+                      <strong className="text-white">${formatUsdtDisplay(funds.totalWithdrawn)}</strong>
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-3 text-xs text-slate-400">Fund summary unavailable.</p>
+                )}
+              </section>
+
+              <section className="wo-admin-card rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '240ms' }} aria-label="Platform ratios">
+                <h2 className="text-sm font-black text-white">Platform Ratios</h2>
+                <div className="mt-3 flex items-center justify-around gap-2">
+                  <div className="text-center">
+                    <ProgressRing pct={activePct} size={104} stroke={11} gradientId="admActiveRing" from="#9333EA" to="#C084FC">
+                      <div className="text-lg font-black text-white">{activePct.toFixed(0)}%</div>
+                      <div className="text-[8px] font-bold uppercase tracking-widest text-slate-400">active</div>
+                    </ProgressRing>
+                    <div className="mt-1 text-[10px] font-semibold text-slate-300">Active Accounts</div>
                   </div>
-                  <div className="text-[11px] text-slate-400">
-                    Combined: ${formatUsdtDisplay(u.combinedInvestmentUsdt)} · Directs: {u.activeDirectCount} · Rank: {u.differentialRankId}
+                  <div className="text-center">
+                    <ProgressRing pct={payoutPct} size={104} stroke={11} gradientId="admPayoutRing" from="#A855F7" to="#6ee7b7">
+                      <div className="text-lg font-black text-white">{payoutPct.toFixed(0)}%</div>
+                      <div className="text-[8px] font-bold uppercase tracking-widest text-slate-400">paid out</div>
+                    </ProgressRing>
+                    <div className="mt-1 text-[10px] font-semibold text-slate-300">Payout Ratio</div>
                   </div>
                 </div>
-              ))}
-              {data.users.length === 0 && (
-                <p className="py-4 text-center text-xs text-slate-400">No members found.</p>
-              )}
+              </section>
+
+              <section className="wo-admin-card rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '300ms' }} aria-label="Active principal">
+                <h2 className="text-sm font-black text-white">Active Principal</h2>
+                <div className="mt-2 text-3xl font-black tracking-tight text-white">
+                  ${formatUsdtDisplay(stats?.activePackagesVolume ?? '0')}
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  {stats ? `${stats.activePackagesCount} active package(s)` : '—'}
+                </p>
+                <div className="mt-4">
+                  <div className="flex items-center justify-between text-[10px] font-semibold text-slate-400">
+                    <span>of total deposited</span>
+                    <span className="text-[#C084FC]">{principalPct.toFixed(1)}%</span>
+                  </div>
+                  <div className="mt-1.5 h-3 overflow-hidden rounded-full bg-black/60">
+                    <div className="h-full rounded-full bg-gradient-to-r from-[#9333EA] via-[#A855F7] to-[#C084FC] transition-all duration-700" style={{ width: `${principalPct}%` }} />
+                  </div>
+                </div>
+                <Link href="/admin/income" className="mt-4 inline-flex text-[11px] font-bold text-fuchsia-300 hover:underline">
+                  View income monitoring →
+                </Link>
+              </section>
             </div>
-          </section>
+
+            {/* Bento Row 3: Recent Accounts + Control Modules */}
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+              <section className="wo-admin-card rixos-enter rounded-3xl p-4 sm:p-5 lg:col-span-2" style={{ animationDelay: '360ms' }} aria-label="Recent accounts">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-widest text-[#C084FC]">Member Directory</div>
+                    <h2 className="mt-0.5 text-base font-black text-white">Recent Accounts</h2>
+                  </div>
+                  <Link href="/admin/members" className="rounded-xl bg-gradient-to-r from-[#9333EA] to-[#A855F7] px-3 py-1.5 text-[11px] font-black text-white shadow-[0_6px_18px_rgba(147,51,234,0.4)] transition hover:brightness-110 active:scale-[0.98]">
+                    Manage →
+                  </Link>
+                </div>
+                {recentUsers.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-slate-400">No members found.</p>
+                ) : (
+                  <ul className="mt-3 divide-y divide-white/[0.06]">
+                    {recentUsers.map((u) => (
+                      <li key={u.id} className="flex items-center gap-3 py-2.5">
+                        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-[11px] font-black text-white ${u.isActive ? 'border-purple-400/50 bg-gradient-to-br from-[#9333EA] to-[#6B21A8]' : 'border-white/15 bg-slate-800'}`}>
+                          {u.username.slice(0, 2).toUpperCase()}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate text-sm font-bold text-white">{u.username}</span>
+                            <span className={`h-2 w-2 shrink-0 rounded-full ${u.isActive ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-slate-500'}`} aria-label={u.isActive ? 'Active' : 'Inactive'} />
+                          </span>
+                          <span className="block truncate text-[11px] text-slate-400">{u.email} · {u.referralCode}</span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className="block text-xs font-black text-white">${formatUsdtDisplay(u.combinedInvestmentUsdt)}</span>
+                          <span className="block text-[10px] text-slate-500">combined · {u.activeDirectCount} directs</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section className="wo-admin-card rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '420ms' }} aria-label="Control modules">
+                <h2 className="text-sm font-black text-white">Control Modules</h2>
+                <div className="mt-3 space-y-1.5">
+                  {ADMIN_SECTIONS.map((s) => (
+                    <Link key={s.href} href={s.href} className="group flex items-center gap-3 rounded-2xl px-2.5 py-2.5 transition hover:bg-purple-500/10">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-purple-500/15 text-[#C084FC] transition group-hover:bg-purple-500/25">
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{s.icon}</svg>
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-bold text-white">{s.title}</span>
+                        <span className="block truncate text-[10px] text-slate-500">{s.desc}</span>
+                      </span>
+                      <span className="text-fuchsia-300 transition group-hover:translate-x-0.5">›</span>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            </div>
+          </>
         )}
       </div>
     </PortalShell>

@@ -15,6 +15,14 @@ interface DepositRow {
   createdAt: string;
 }
 
+interface DepositConfig {
+  companyDepositWalletAddress: string;
+  chainId: number;
+  usdtContractAddress: string;
+  minDepositUsdt: string;
+  requiredConfirmations: number;
+}
+
 interface WithdrawalRow {
   id: string;
   userId: string;
@@ -36,15 +44,19 @@ export default function AdminFinancePage() {
   const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [depositConfig, setDepositConfig] = useState<DepositConfig | null>(null);
+  const [copiedAddress, setCopiedAddress] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [deps, wds] = await Promise.all([
+      const [deps, wds, depCfg] = await Promise.all([
         apiFetch<DepositRow[]>('/admin/deposits'),
         apiFetch<WithdrawalRow[]>('/admin/withdrawals'),
+        apiFetch<DepositConfig>('/deposits/config').catch(() => null),
       ]);
+      setDepositConfig(depCfg);
       setDeposits(Array.isArray(deps) ? deps : []);
       setWithdrawals(Array.isArray(wds) ? wds : []);
     } catch (err) {
@@ -86,6 +98,46 @@ export default function AdminFinancePage() {
             {!realMoneyEnabled ? 'while REAL_MONEY_OPERATIONS_ENABLED=false' : 'only when you lack funds/eligibility'}.
           </p>
         </section>
+
+
+        {depositConfig?.companyDepositWalletAddress && (
+          <section className="wo-admin-card rounded-3xl p-4 sm:p-5" aria-label="Company deposit address">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=8&data=${encodeURIComponent(depositConfig.companyDepositWalletAddress)}`}
+                alt="QR code for company BEP-20 deposit address"
+                className="h-32 w-32 shrink-0 rounded-2xl border border-purple-400/30 bg-white p-1.5"
+                loading="lazy"
+              />
+              <div className="min-w-0 flex-1">
+                <h2 className="text-sm font-black text-white">Company Deposit Address (BEP-20)</h2>
+                <p className="mt-1 break-all font-mono text-xs leading-relaxed text-[#C084FC]">
+                  {depositConfig.companyDepositWalletAddress}
+                </p>
+                <p className="mt-1.5 text-[11px] text-slate-400">
+                  Chain ID {depositConfig.chainId} · Min deposit {depositConfig.minDepositUsdt} USDT · {depositConfig.requiredConfirmations} confirmations · USDT contract{' '}
+                  <span className="break-all font-mono">{depositConfig.usdtContractAddress}</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(depositConfig.companyDepositWalletAddress);
+                      setCopiedAddress(true);
+                      window.setTimeout(() => setCopiedAddress(false), 2000);
+                    } catch {
+                      setCopiedAddress(false);
+                    }
+                  }}
+                  className="mt-3 inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#9333EA] to-[#A855F7] px-4 text-xs font-black uppercase tracking-wider text-white shadow-[0_8px_22px_rgba(147,51,234,0.4)] transition hover:brightness-110 active:scale-[0.98]"
+                >
+                  {copiedAddress ? 'Copied ✓' : 'Copy Address'}
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
 
         {error && (
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">

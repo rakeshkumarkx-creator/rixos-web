@@ -460,3 +460,146 @@ main:has(.auth-dark-card) > div:first-child { opacity: .5; }
   box-shadow: inset 0 2px 0 rgba(240, 171, 252, 0.55);
   filter: blur(0.5px);
 }
+
+/* Phase B: dashboard quick-action tiles — soft lift, selective neon per tile tone */
+.wo-quick-tile {
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 10px 24px rgba(0,0,12,.35);
+}
+.wo-quick-tile:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 14px 30px rgba(0,0,12,.45), 0 0 22px rgba(139,92,246,.25); }
+.wo-quick-tile:active { transform: scale(.98); }
+
+/* Phase C: compact spin banner — gentle lift on hover, wheel keeps Phase A glow */
+.wo-spin-compact { transition: transform .2s ease, box-shadow .2s ease; }
+.wo-spin-compact:hover { transform: translateY(-2px); }
+.wo-spin-compact:active { transform: scale(.995); }
+
+/* Phase E: casino banner overlay (image stays) + mobile bottom-nav active pill */
+.wo-casino-overlay {
+  position: absolute; inset: auto 0 0 0; display: flex; justify-content: flex-end;
+  padding: 10px 12px; pointer-events: none;
+  background: linear-gradient(0deg, rgba(0,0,0,.38), transparent 72%);
+}
+.wo-casino-play {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: linear-gradient(135deg,#fbbf24,#f59e0b 55%,#b45309);
+  color: #1c1005; font-size: 11px; font-weight: 900; letter-spacing: .04em;
+  padding: 7px 14px; border-radius: 9999px;
+  box-shadow: 0 8px 22px rgba(245,158,11,.45), inset 0 1px 0 rgba(255,255,255,.6);
+}
+.wo-casino-banner:hover .wo-casino-play { filter: brightness(1.1); }
+
+.wo-bottom-nav-active {
+  background: linear-gradient(150deg, rgba(139,92,246,.85), rgba(76,29,149,.75));
+  border-radius: 14px; margin: 0 2px;
+  box-shadow: 0 0 16px rgba(168,85,247,.45), inset 0 1px 0 rgba(255,255,255,.22);
+}
+.wo-bottom-nav-active svg { transform: scale(1.12); }
+
+/* Wallet: premium charcoal cards (no glassmorphism on this page) */
+.wo-wallet-card {
+  background: linear-gradient(180deg, #141414 0%, #0b0b0b 100%);
+  border: 1px solid #262626;
+  box-shadow: 0 14px 36px rgba(0,0,0,.5), 0 0 26px rgba(124,58,237,.12);
+}
+
+/* Buy Packages: rank-tier cards/buttons driven by --pkg-a/--pkg-b per card */
+.wo-pkg-card {
+  background: linear-gradient(165deg, #171126 0%, #0b0817 70%);
+  border-color: color-mix(in srgb, var(--pkg-a) 45%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 12px 30px rgba(0,0,0,.45);
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.wo-pkg-card:hover { transform: translateY(-3px); border-color: var(--pkg-a); box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 18px 40px rgba(0,0,0,.55), 0 0 26px color-mix(in srgb, var(--pkg-a) 35%, transparent); }
+.wo-pkg-card--active { border-color: #34d399; box-shadow: 0 0 0 1px rgba(52,211,153,.35), 0 0 28px rgba(52,211,153,.18), inset 0 1px 0 rgba(255,255,255,.08); }
+.wo-pkg-card--lower { opacity: .62; }
+
+.wo-pkg-badge { font-size: 9px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; padding: 3px 8px; border-radius: 9999px; border: 1px solid; white-space: nowrap; }
+.wo-pkg-badge--available { color: #d8b4fe; border-color: rgba(192,132,252,.5); background: rgba(168,85,247,.12); }
+.wo-pkg-badge--active { color: #6ee7b7; border-color: rgba(52,211,153,.55); background: rgba(16,185,129,.15); }
+.wo-pkg-badge--upgrade { color: #fcd34d; border-color: rgba(251,191,36,.55); background: rgba(245,158,11,.14); }
+.wo-pkg-badge--lower { color: #94a3b8; border-color: rgba(148,163,184,.4); background: rgba(100,116,139,.12); }
+
+.wo-pkg-btn { color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 8px 22px rgba(0,0,0,.4); }
+.wo-pkg-btn--available { background: linear-gradient(135deg, var(--pkg-a), var(--pkg-b)); }
+.wo-pkg-btn--available:hover:not(:disabled) { filter: brightness(1.15); }
+.wo-pkg-btn--upgrade { background: linear-gradient(135deg, #7c3aed, #d946ef 55%, #f59e0b); }
+.wo-pkg-btn--upgrade:hover:not(:disabled) { filter: brightness(1.12); }
+.wo-pkg-btn--active { background: linear-gradient(135deg, #065f46, #047857); color: #a7f3d0; }
+.wo-pkg-btn--lower { background: #1e1b2e; color: #94a3b8; box-shadow: none; }
+.wo-pkg-btn:disabled { opacity: .55; }
+
+/* Income Report (purple retheme): hero, frosted cards, tabs, export */
+.wo-income-hero {
+  background:
+    radial-gradient(560px 260px at 85% -10%, rgba(168,85,247,.28), transparent 65%),
+    linear-gradient(150deg, rgba(107,33,168,.38), rgba(10,6,24,.92) 65%) !important;
+  border-color: rgba(168,85,247,.45) !important;
+  box-shadow: 0 18px 44px rgba(0,0,0,.5), 0 0 34px rgba(147,51,234,.22), inset 0 1px 0 rgba(255,255,255,.12) !important;
+}
+.wo-income-hero-total {
+  border: 1px solid rgba(192,132,252,.4);
+  background: linear-gradient(150deg, rgba(147,51,234,.35), rgba(20,10,40,.75));
+  box-shadow: 0 0 24px rgba(168,85,247,.25), inset 0 1px 0 rgba(255,255,255,.12);
+}
+.wo-income-card {
+  background: linear-gradient(160deg, rgba(24,24,27,.72), rgba(5,5,8,.85));
+  border: 1px solid rgba(168,85,247,.28);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 14px 36px rgba(0,0,0,.45);
+}
+.wo-income-tab-active { background: linear-gradient(135deg, #9333EA, #A855F7); box-shadow: 0 6px 20px rgba(147,51,234,.45); }
+.wo-income-export { background: linear-gradient(135deg, #9333EA, #A855F7); box-shadow: 0 6px 20px rgba(147,51,234,.4); }
+.wo-income-export:hover:not(:disabled) { filter: brightness(1.15); }
+
+/* Rewards: premium charcoal + purple (no glassmorphism, no rank language) */
+.wo-reward-hero {
+  background:
+    radial-gradient(520px 240px at 88% -10%, rgba(168,85,247,.32), transparent 65%),
+    linear-gradient(145deg, rgba(107,33,168,.5), rgba(12,7,26,.94) 68%);
+  border: 1px solid rgba(168,85,247,.45);
+  box-shadow: 0 18px 44px rgba(0,0,0,.5), 0 0 34px rgba(147,51,234,.2), inset 0 1px 0 rgba(255,255,255,.1);
+}
+.wo-reward-card {
+  background: linear-gradient(180deg, #141414 0%, #0b0b0b 100%);
+  border: 1px solid rgba(168,85,247,.28);
+  box-shadow: 0 14px 36px rgba(0,0,0,.45);
+}
+.wo-reward-tile { transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
+.wo-reward-tile:hover { transform: translateY(-2px); border-color: rgba(192,132,252,.55); box-shadow: 0 18px 40px rgba(0,0,0,.55), 0 0 24px rgba(147,51,234,.22); }
+.wo-reward-claim {
+  background: linear-gradient(135deg, #9333EA, #A855F7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 8px 22px rgba(147,51,234,.4);
+}
+.wo-reward-claim:hover:not(:disabled) { filter: brightness(1.15); }
+
+/* Differential infographic panel: framed medallion + charcoal stats */
+.wo-diff-panel {
+  border-color: rgba(168,85,247,.38) !important;
+  box-shadow: 0 18px 44px rgba(0,0,0,.5), 0 0 30px rgba(147,51,234,.16), inset 0 1px 0 rgba(255,255,255,.08) !important;
+}
+.wo-diff-medallion {
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 22px;
+  background:
+    radial-gradient(220px 150px at 50% 0%, rgba(168,85,247,.22), transparent 70%),
+    linear-gradient(180deg, #171126, #0b0817);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 10px 26px rgba(0,0,0,.4);
+}
+
+/* Admin Control Room (bento, Farider-inspired layout in RIXOS purple) */
+.wo-admin-card {
+  background: linear-gradient(180deg, #141414 0%, #0b0b0d 100%);
+  border: 1px solid rgba(168,85,247,.26);
+  box-shadow: 0 14px 36px rgba(0,0,0,.5);
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.wo-admin-card:hover { transform: translateY(-2px); border-color: rgba(192,132,252,.5); box-shadow: 0 18px 42px rgba(0,0,0,.55), 0 0 24px rgba(147,51,234,.18); }
+.wo-admin-hero {
+  background:
+    radial-gradient(480px 220px at 88% -10%, rgba(168,85,247,.34), transparent 65%),
+    linear-gradient(150deg, rgba(107,33,168,.5), rgba(10,6,24,.95) 68%);
+  border: 1px solid rgba(168,85,247,.45);
+  box-shadow: 0 18px 44px rgba(0,0,0,.5), 0 0 34px rgba(147,51,234,.2), inset 0 1px 0 rgba(255,255,255,.1);
+}
