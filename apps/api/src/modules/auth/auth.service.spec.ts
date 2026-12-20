@@ -74,6 +74,7 @@ describe('AuthService, JwtAuthGuard & RolesGuard (Stage 2C-1 Security Tests)', (
       userId: 'user-1',
       username: 'alice',
       role: Role.MEMBER,
+      profilePhotoUrl: null,
     });
   });
 
