@@ -69,7 +69,8 @@ async function bootstrap(): Promise<void> {
     origin: [...new Set([...configuredOrigins, ...previewOrigins, 'https://rixos-portal.vercel.app', 'https://rixos-web.vercel.app'])],
     credentials: true,
   });
-  const port = Number(process.env.API_PORT ?? 4000);
+  // Railway (and most PaaS hosts) inject PORT — honour it first, fall back to API_PORT/4000 locally.
+  const port = Number(process.env.PORT ?? process.env.API_PORT ?? 4000);
   await app.listen(port);
 }
 
