@@ -95,7 +95,7 @@ export default function SiteHeader() {
           {user ? (
             <>
               <Link
-                href={user.role === "admin" ? "/admin" : "/member"}
+                href={user.role === "admin" ? "https://rixos-portal.vercel.app/portal/admin" : "https://rixos-portal.vercel.app/portal/dashboard"}
                 className="btn btn-outline"
               >
                 {user.role === "admin" ? "Admin Panel" : "Member Panel"}
@@ -110,10 +110,10 @@ export default function SiteHeader() {
             </>
           ) : (
             <>
-              <Link href="/login" className="btn btn-outline">
+              <Link href="https://rixos-portal.vercel.app/portal/login" className="btn btn-outline">
                 Member Login
               </Link>
-              <Link href="/register" className="btn btn-crimson">
+              <Link href="https://rixos-portal.vercel.app/portal/register" className="btn btn-crimson">
                 Register
               </Link>
             </>
@@ -159,7 +159,7 @@ export default function SiteHeader() {
           {user ? (
             <>
               <Link
-                href={user.role === "admin" ? "/admin" : "/member"}
+                href={user.role === "admin" ? "https://rixos-portal.vercel.app/portal/admin" : "https://rixos-portal.vercel.app/portal/dashboard"}
                 className="btn btn-outline"
                 style={{ flex: 1 }}
                 onClick={() => setMobileOpen(false)}
@@ -181,7 +181,7 @@ export default function SiteHeader() {
           ) : (
             <>
               <Link
-                href="/login"
+                href="https://rixos-portal.vercel.app/portal/login"
                 className="btn btn-outline"
                 style={{ flex: 1 }}
                 onClick={() => setMobileOpen(false)}
@@ -189,7 +189,7 @@ export default function SiteHeader() {
                 Member Login
               </Link>
               <Link
-                href="/register"
+                href="https://rixos-portal.vercel.app/portal/register"
                 className="btn btn-crimson"
                 style={{ flex: 1 }}
                 onClick={() => setMobileOpen(false)}

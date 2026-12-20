@@ -40,13 +40,13 @@ export default function SiteFooter() {
             fontSize: "0.9rem",
           }}
         >
-          <Link href="/login" style={{ color: "#e2e8f0", fontWeight: 600 }}>
+          <Link href="https://rixos-portal.vercel.app/portal/login" style={{ color: "#e2e8f0", fontWeight: 600 }}>
             Member Login
           </Link>
-          <Link href="/register" style={{ color: "#e2e8f0", fontWeight: 600 }}>
+          <Link href="https://rixos-portal.vercel.app/portal/register" style={{ color: "#e2e8f0", fontWeight: 600 }}>
             Register
           </Link>
-          <Link href="/login" style={{ color: "#fbbf24", fontWeight: 600 }}>
+          <Link href="https://rixos-portal.vercel.app/portal/login" style={{ color: "#fbbf24", fontWeight: 600 }}>
             Admin Login
           </Link>
         </nav>
