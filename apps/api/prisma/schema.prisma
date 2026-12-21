@@ -91,8 +91,13 @@ model User {
   sponsorId           String?
   sponsor             User?     @relation("SponsorTree", fields: [sponsorId], references: [id])
   directs             User[]    @relation("SponsorTree")
-  // Binary placement chosen at registration; null = no side chosen (additional direct).
+  // Binary placement: side under placementParentId. Auto-assigned at
+  // registration (sponsor's free leg first, then spillover downline);
+  // null = not yet placed (no sponsor, or awaiting backfill).
   placementSide       BinaryPlacementSide?
+  placementParentId   String?
+  placementParent     User?     @relation("PlacementTree", fields: [placementParentId], references: [id])
+  placementChildren   User[]    @relation("PlacementTree")
   bep20WalletAddress  String?
   phone               String?
   profilePhotoUrl     String?  @db.Text
@@ -140,9 +145,11 @@ model User {
   supportTickets      SupportTicket[]
 
   @@index([sponsorId])
+  @@index([placementParentId])
   @@index([differentialRankId])
-  // One LEFT and one RIGHT direct per sponsor; NULL placements stay unrestricted in Postgres.
-  @@unique([sponsorId, placementSide])
+  // One LEFT and one RIGHT child per placement parent (spillover placement);
+  // NULL placements stay unrestricted in Postgres.
+  @@unique([placementParentId, placementSide])
 }
 
 // ==================== 2. RefreshSession ====================

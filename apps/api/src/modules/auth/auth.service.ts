@@ -5,7 +5,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { BinaryPlacementSide, Role } from '@prisma/client';
+import { BinaryPlacementSide, Prisma, Role } from '@prisma/client';
+import { resolveAutoPlacement, type PlacementNodeInput } from './placement';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthenticatedUser } from './auth.types';
 
@@ -235,7 +236,7 @@ export class AuthService {
       sponsorId = sponsor.id;
     }
 
-    const placementSide = input.placementSide ?? null;
+    let placementSide = input.placementSide ?? null;
     if (placementSide !== null && placementSide !== 'LEFT' && placementSide !== 'RIGHT') {
       throw new BadRequestException("placementSide must be 'LEFT' or 'RIGHT'.");
     }
@@ -251,47 +252,104 @@ export class AuthService {
         throw new ConflictException(`The ${placementSide} leg is already occupied for this sponsor.`);
       }
     }
-
+    // Placement is structure metadata only — leg business and rewards are
+    // computed from sponsor subtrees, never from placement fields. When the
+    // caller did not choose a side (the registration form never asks), the
+    // backend auto-places inside a transaction under a sponsor row lock:
+    // sponsor's free leg first, then spillover to the first free leg
+    // downline (breadth-first). @@unique([placementParentId,
+    // placementSide]) backstops races; the sponsor remains the referral
+    // parent either way, so income chains are unchanged.
     const passwordHash = this.hashPassword(input.password);
-    try {
-      const user = await this.prisma.user.create({
-        data: {
-          username,
-          email,
-          passwordHash,
-          role: Role.MEMBER,
-          referralCode,
-          sponsorId,
-          placementSide: (placementSide as BinaryPlacementSide | null) ?? null,
-          bep20WalletAddress: bep20,
-        },
-        select: {
-          id: true,
-          username: true,
-          email: true,
-          role: true,
-          bep20WalletAddress: true,
-        },
-      });
-      const session = await this.createSession(user.id, {
-        remember: input.rememberMe !== false,
-        userAgent: meta?.userAgent ?? null,
-        ipAddress: meta?.ipAddress ?? null,
-      });
-      return { user, sessionToken: session.sessionToken, expiresAt: session.expiresAt };
-    } catch (error: unknown) {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        (error as { code?: string }).code === 'P2002'
-      ) {
-        throw new ConflictException(
-          'Username, email, or referralCode already exists, or the selected placement side was just taken.',
-        );
+    const explicitSide = (placementSide as BinaryPlacementSide | null) ?? null;
+    const autoPlaced = sponsorId !== null && explicitSide === null;
+    let user: { id: string; username: string; email: string; role: Role; bep20WalletAddress: string | null } | null = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        user = await this.prisma.$transaction(async (tx) => {
+          if (sponsorId && typeof (tx as { $executeRaw?: unknown }).$executeRaw === 'function') {
+            await tx.$executeRaw`SELECT id FROM "User" WHERE id = ${sponsorId} FOR UPDATE`;
+          }
+          let placementParentId: string | null = explicitSide ? sponsorId : null;
+          let resolvedSide: BinaryPlacementSide | null = explicitSide;
+          if (sponsorId && !explicitSide) {
+            const descendants = await this.loadPlacementSubtree(tx, sponsorId);
+            const resolved = resolveAutoPlacement(sponsorId, descendants);
+            placementParentId = resolved?.placementParentId ?? null;
+            resolvedSide = resolved?.placementSide ?? null;
+          }
+          return tx.user.create({
+            data: {
+              username,
+              email,
+              passwordHash,
+              role: Role.MEMBER,
+              referralCode,
+              sponsorId,
+              placementSide: resolvedSide,
+              placementParentId,
+              bep20WalletAddress: bep20,
+            },
+            select: {
+              id: true,
+              username: true,
+              email: true,
+              role: true,
+              bep20WalletAddress: true,
+            },
+          });
+        });
+        break;
+      } catch (error: unknown) {
+        const isUniqueConflict =
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          (error as { code?: string }).code === 'P2002';
+        // Lost the race for an auto-assigned leg: recompute placement once.
+        if (isUniqueConflict && attempt === 0 && autoPlaced) {
+          continue;
+        }
+        if (isUniqueConflict) {
+          throw new ConflictException(
+            'Username, email, or referralCode already exists, or the selected placement side was just taken.',
+          );
+        }
+        throw error;
       }
-      throw error;
     }
+    if (!user) {
+      throw new ConflictException('Could not register member; please retry.');
+    }
+    const session = await this.createSession(user.id, {
+      remember: input.rememberMe !== false,
+      userAgent: meta?.userAgent ?? null,
+      ipAddress: meta?.ipAddress ?? null,
+    });
+    return { user, sessionToken: session.sessionToken, expiresAt: session.expiresAt };
+  }
+
+  /** Sponsor-chain descendants (BFS, capped like the team tree) for placement search. */
+  private async loadPlacementSubtree(
+    tx: Prisma.TransactionClient,
+    sponsorId: string,
+  ): Promise<PlacementNodeInput[]> {
+    const members: PlacementNodeInput[] = [];
+    const visited = new Set<string>([sponsorId]);
+    let frontier: string[] = [sponsorId];
+    for (let level = 1; level <= 21 && frontier.length > 0 && members.length < 1000; level += 1) {
+      const rows = await tx.user.findMany({
+        where: { sponsorId: { in: frontier } },
+        select: { id: true, sponsorId: true, placementParentId: true, placementSide: true, createdAt: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      const fresh = rows.filter((row) => !visited.has(row.id));
+      for (const row of fresh) visited.add(row.id);
+      members.push(...fresh);
+      frontier = fresh.map((row) => row.id);
+      if (fresh.length === 0) break;
+    }
+    return members;
   }
 
   async login(

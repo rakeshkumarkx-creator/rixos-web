@@ -11,6 +11,7 @@ interface TeamMember {
   referralCode: string;
   sponsorId: string | null;
   placementSide?: 'LEFT' | 'RIGHT' | null;
+  placementParentId?: string | null;
   isActive: boolean;
   isWorking: boolean;
   activeDirectCount: number;
@@ -135,21 +136,51 @@ export default function MemberTeamPage() {
       const ids = subtreeIds(rootId);
       return sumUsdt4(all.filter((m) => ids.has(m.id)).map((m) => m.combinedInvestmentUsdt));
     };
+    // Placement tree (spillover): explicit placementParentId wins; legacy
+    // placed members sit under their sponsor. Unplaced members (both null)
+    // have no placement parent until backfill.
+    const placementParentOf = (m: EnrichedMember): string | null =>
+      m.placementParentId ?? (m.placementSide && m.sponsorId ? m.sponsorId : null);
+    const placementChildren = new Map<string, EnrichedMember[]>();
+    for (const m of all) {
+      const parent = placementParentOf(m);
+      if (!parent || parent === m.id) continue;
+      const list = placementChildren.get(parent) ?? [];
+      list.push(m);
+      placementChildren.set(parent, list);
+    }
+    const placementSubtreeIds = (rootId: string): Set<string> => {
+      const seen = new Set<string>();
+      const stack = [rootId];
+      while (stack.length > 0) {
+        const id = stack.pop() as string;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        for (const c of placementChildren.get(id) ?? []) stack.push(c.id);
+      }
+      return seen;
+    };
+    const placementLegBusiness = (rootId: string): string => {
+      const ids = placementSubtreeIds(rootId);
+      return sumUsdt4(all.filter((m) => ids.has(m.id)).map((m) => m.combinedInvestmentUsdt));
+    };
 
     const directs = all.filter((m) => m.level === 1);
     // Binary placement is persisted at registration (placementSide). Only members
     // with an explicitly stored LEFT/RIGHT side are shown as binary legs. Everyone
     // else (including all legacy members, whose placementSide is NULL) is grouped
     // under Placement Pending — an unknown placement is never shown as LEFT/RIGHT.
-    const leftRoot = directs.find((d) => d.placementSide === 'LEFT') ?? null;
-    const rightRoot = directs.find((d) => d.placementSide === 'RIGHT') ?? null;
+    const leftRoot =
+      directs.find((d) => placementParentOf(d) === data.rootUserId && d.placementSide === 'LEFT') ?? null;
+    const rightRoot =
+      directs.find((d) => placementParentOf(d) === data.rootUserId && d.placementSide === 'RIGHT') ?? null;
     const additionalDirects = directs.filter((d) => d.id !== leftRoot?.id && d.id !== rightRoot?.id);
-    const leftIds = leftRoot ? subtreeIds(leftRoot.id) : new Set<string>();
-    const rightIds = rightRoot ? subtreeIds(rightRoot.id) : new Set<string>();
-    const additionalIds = new Set(additionalDirects.flatMap((d) => Array.from(subtreeIds(d.id))));
-    const leftBusiness = leftRoot ? legBusiness(leftRoot.id) : '0';
-    const rightBusiness = rightRoot ? legBusiness(rightRoot.id) : '0';
-    const additionalBusiness = sumUsdt4(additionalDirects.map((d) => legBusiness(d.id)));
+    const leftIds = leftRoot ? placementSubtreeIds(leftRoot.id) : new Set<string>();
+    const rightIds = rightRoot ? placementSubtreeIds(rightRoot.id) : new Set<string>();
+    const additionalIds = new Set(additionalDirects.flatMap((d) => Array.from(placementSubtreeIds(d.id))));
+    const leftBusiness = leftRoot ? placementLegBusiness(leftRoot.id) : '0';
+    const rightBusiness = rightRoot ? placementLegBusiness(rightRoot.id) : '0';
+    const additionalBusiness = sumUsdt4(additionalDirects.map((d) => placementLegBusiness(d.id)));
     const totalBusiness = sumUsdt4(all.map((m) => m.combinedInvestmentUsdt));
     const matchingBusiness = sumUsdt4([
       Number(leftBusiness) <= Number(rightBusiness) ? leftBusiness : rightBusiness,
@@ -180,6 +211,9 @@ export default function MemberTeamPage() {
       leftSharePct: legTotal > 0 ? (Number(leftBusiness) / legTotal) * 100 : 0,
       rightSharePct: legTotal > 0 ? (Number(rightBusiness) / legTotal) * 100 : 0,
       descendantCount: (rootId: string) => subtreeIds(rootId).size - 1,
+      placementChildren,
+      placementParentOf,
+      placementDescendantCount: (rootId: string) => placementSubtreeIds(rootId).size - 1,
       subtreeBusiness: (rootId: string) => legBusiness(rootId),
       legOf: (id: string) => (leftIds.has(id) ? 'Left' : rightIds.has(id) ? 'Right' : additionalIds.has(id) ? 'Placement Pending' : null),
     };
@@ -193,6 +227,7 @@ export default function MemberTeamPage() {
       const next = new Set<string>([data?.rootUserId ?? '']);
       if (model.leftRoot) next.add(model.leftRoot.id);
       if (model.rightRoot) next.add(model.rightRoot.id);
+      for (const d of model.directs) next.add(d.id);
       return next;
     });
   }, [model, data]);
@@ -277,11 +312,11 @@ export default function MemberTeamPage() {
   const sponsorOf = (m: EnrichedMember): EnrichedMember | null =>
     m.sponsorId ? (model?.byId.get(m.sponsorId) ?? null) : null;
 
-  const renderNode = (member: EnrichedMember, depth: number): React.ReactNode => {
+  const renderNode = (member: EnrichedMember, depth: number, mode: 'sponsor' | 'placement' = 'sponsor'): React.ReactNode => {
     if (!model) return null;
-    const kids = model.children.get(member.id) ?? [];
+    const kids = (mode === 'placement' ? model.placementChildren.get(member.id) : model.children.get(member.id)) ?? [];
     const isOpen = expanded.has(member.id);
-    const hiddenCount = isOpen ? 0 : model.descendantCount(member.id);
+    const hiddenCount = isOpen ? 0 : mode === 'placement' ? model.placementDescendantCount(member.id) : model.descendantCount(member.id);
     const legLabel = model.leftIds.has(member.id) ? 'L' : model.rightIds.has(member.id) ? 'R' : model.additionalIds.has(member.id) ? 'PEND' : null;
 
     return (
@@ -316,7 +351,7 @@ export default function MemberTeamPage() {
                 )}
               </span>
               <span className="block truncate text-[10px] text-slate-400">
-                ID {member.referralCode} · L{member.level}
+                ID {member.referralCode} · {mode === 'placement' ? `Level ${depth + 1}` : `L${member.level}`}
                 {member.rankName ? ` · ${member.rankName}` : ''}
               </span>
             </span>
@@ -337,7 +372,7 @@ export default function MemberTeamPage() {
           kids.map((kid) => (
             <div key={kid.id} className="relative mt-2">
               <span className="absolute -top-2 left-4 h-2 w-px bg-gradient-to-b from-fuchsia-400/70 to-transparent" aria-hidden="true" />
-              {renderNode(kid, depth + 1)}
+              {renderNode(kid, depth + 1, mode)}
             </div>
           ))}
       </div>
@@ -452,7 +487,7 @@ export default function MemberTeamPage() {
                 </div>
               )}
               <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                Left and Right show the placement chosen at registration. Members without a placement are shown under Placement Pending.
+                Left and Right are auto-placed at joining (sponsor's free leg first, then spillover). Members not yet placed are shown under Placement Pending.
               </p>
             </div>
           )}
@@ -497,6 +532,133 @@ export default function MemberTeamPage() {
           </section>
         ) : (
           <>
+            {/* Direct structure — every direct referral with full downline */}
+            <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" aria-label="Direct structure" style={{ animationDelay: '60ms' }}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">Direct Structure</h2>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    {model.directs.length} direct · {model.all.length} total team members — tap a member for details, +N expands their downline.
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button type="button" onClick={expandAll} className="rounded-lg border border-purple-400/35 bg-purple-950/50 px-3 py-1.5 text-[11px] font-bold text-fuchsia-200 transition hover:bg-purple-800/50 active:scale-[0.98]">Expand all</button>
+                  <button type="button" onClick={collapseAll} className="rounded-lg border border-purple-400/35 bg-purple-950/50 px-3 py-1.5 text-[11px] font-bold text-slate-300 transition hover:bg-purple-800/50 active:scale-[0.98]">Collapse all</button>
+                </div>
+              </div>
+
+              <div className="mx-auto mt-4 max-w-xs">
+                <div className="rounded-2xl border border-amber-400/50 bg-gradient-to-b from-amber-500/20 to-purple-950/40 px-4 py-3 text-center shadow-[0_0_24px_rgba(245,158,11,0.25)]">
+                  <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-amber-600 text-xs font-black text-amber-950">
+                    {rootLabel.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="mt-1.5 truncate text-sm font-black text-white">{rootLabel}</div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-amber-200">
+                    You · Root{overview?.user.referralCode ? ` · ID ${overview.user.referralCode}` : ''}
+                  </div>
+                </div>
+                <div className="mx-auto h-5 w-px bg-gradient-to-b from-amber-400/70 to-fuchsia-400/70" aria-hidden="true" />
+              </div>
+
+              {model.directs.length === 0 ? (
+                <div className="rixos-tile mt-4 rounded-2xl border-dashed px-4 py-5 text-center text-xs text-slate-500">
+                  No direct members yet — share your referral code{overview?.user.referralCode ? ` (${overview.user.referralCode})` : ''} and your directs will appear here.
+                </div>
+              ) : (
+                <div className="mt-2 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  {model.directs.map((d) => (
+                    <div key={d.id} className="min-w-0">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest ${
+                          model.legOf(d.id) === 'Left'
+                            ? 'text-sky-300 border-sky-400/40 bg-sky-500/10'
+                            : model.legOf(d.id) === 'Right'
+                              ? 'text-fuchsia-300 border-fuchsia-400/40 bg-fuchsia-500/10'
+                              : 'text-amber-300 border-amber-400/40 bg-amber-500/10'
+                        }`}>
+                          {model.legOf(d.id) === 'Left' ? 'Left Leg' : model.legOf(d.id) === 'Right' ? 'Right Leg' : 'Placement Pending'}
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {model.descendantCount(d.id) + 1} member(s) · ${formatUsdtDisplay(model.subtreeBusiness(d.id))}
+                        </span>
+                      </div>
+                      {renderNode(d, 0)}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Direct referrals */}
+            <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '225ms' }} aria-label="Direct referrals">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">Direct Referrals</h2>
+                  <p className="mt-0.5 text-[11px] text-slate-400">{model.directs.length} direct members · total investment</p>
+                </div>
+                <span className="text-[11px] text-slate-400">{filteredDirects.length} shown</span>
+              </div>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="search"
+                  value={directQuery}
+                  onChange={(e) => setDirectQuery(e.target.value)}
+                  placeholder="Search directs by name or ID…"
+                  aria-label="Search direct referrals"
+                  className="w-full flex-1 rounded-2xl border border-purple-400/30 bg-[#120d26] px-4 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-fuchsia-400"
+                />
+                <select
+                  value={directStatus}
+                  onChange={(e) => setDirectStatus(e.target.value as 'all' | 'active' | 'inactive')}
+                  aria-label="Filter directs by status"
+                  className="rounded-2xl border border-purple-400/30 bg-[#120d26] px-3 py-2.5 text-sm text-white outline-none focus:border-fuchsia-400"
+                >
+                  <option value="all">All status</option>
+                  <option value="active">Active only</option>
+                  <option value="inactive">Inactive only</option>
+                </select>
+              </div>
+              {filteredDirects.length === 0 ? (
+                <div className="rixos-tile mt-4 rounded-2xl px-4 py-5 text-center">
+                  <p className="text-sm font-bold text-white">No direct referrals match</p>
+                  <p className="mt-1 text-xs text-slate-400">Try a different search or clear the status filter.</p>
+                  <button type="button" onClick={() => { setDirectQuery(''); setDirectStatus('all'); }} className="mt-3 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-fuchsia-600/30 transition hover:brightness-110">Show All Directs</button>
+                </div>
+              ) : (
+                <ul className="mt-4 space-y-2.5">
+                  {filteredDirects.map((m) => (
+                    <li key={m.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelected(m)}
+                        className="rixos-tile flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition hover:border-fuchsia-400/50 active:scale-[0.995]"
+                        aria-label={`View ${m.username} details`}
+                      >
+                        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border text-xs font-black text-white ${m.isActive ? 'border-emerald-400/60 bg-gradient-to-br from-violet-600 to-fuchsia-600 shadow-[0_0_12px_rgba(52,211,153,0.4)]' : 'border-slate-500/50 bg-slate-700/60'}`}>
+                          {m.username.slice(0, 2).toUpperCase()}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-sm font-bold text-white">{m.username}</span>
+                            <span className={`rounded px-1.5 py-px text-[9px] font-black ${m.isActive ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-500/25 text-slate-300'}`}>{m.isActive ? 'ACTIVE' : 'INACTIVE'}</span>
+                            {model.legOf(m.id) && <span className="rounded bg-amber-500/20 px-1.5 py-px text-[9px] font-bold text-amber-200">{model.legOf(m.id) === 'Placement Pending' ? 'Placement Pending' : `${model.legOf(m.id)} Leg`}</span>}
+                            <span className="rounded bg-purple-500/20 px-1.5 py-px text-[9px] font-bold text-purple-200">{m.rankName ?? `Rank #${m.differentialRankId}`}</span>
+                          </span>
+                          <span className="mt-0.5 block truncate text-[11px] text-slate-400">
+                            ID {m.referralCode} · Joined {new Date(m.createdAt).toLocaleDateString()}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className="block text-xs font-extrabold text-white">${formatUsdtDisplay(m.combinedInvestmentUsdt)}</span>
+                          <span className="block text-[10px] text-slate-400">combined invest.</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
             {/* Binary genealogy */}
             <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '90ms' }} aria-label="Binary genealogy">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -542,7 +704,7 @@ export default function MemberTeamPage() {
                     </div>
                     {leg.root ? (
                       <div className="overflow-x-auto pb-1">
-                        <div className="min-w-[260px]">{renderNode(leg.root, 0)}</div>
+                        <div className="min-w-[260px]">{renderNode(leg.root, 0, 'placement')}</div>
                       </div>
                     ) : (
                       <div className="rixos-tile rounded-2xl border-dashed px-4 py-5 text-center text-xs text-slate-500">
@@ -563,7 +725,7 @@ export default function MemberTeamPage() {
                   <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                     {model.additionalDirects.map((d) => (
                       <div key={d.id} className="min-w-0">
-                        {renderNode(d, 0)}
+                        {renderNode(d, 0, 'placement')}
                       </div>
                     ))}
                   </div>
@@ -641,76 +803,6 @@ export default function MemberTeamPage() {
                 </div>
               </section>
             )}
-
-            {/* Direct referrals */}
-            <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '225ms' }} aria-label="Direct referrals">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">Direct Referrals</h2>
-                  <p className="mt-0.5 text-[11px] text-slate-400">{model.directs.length} direct members · total investment</p>
-                </div>
-                <span className="text-[11px] text-slate-400">{filteredDirects.length} shown</span>
-              </div>
-              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="search"
-                  value={directQuery}
-                  onChange={(e) => setDirectQuery(e.target.value)}
-                  placeholder="Search directs by name or ID…"
-                  aria-label="Search direct referrals"
-                  className="w-full flex-1 rounded-2xl border border-purple-400/30 bg-[#120d26] px-4 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-fuchsia-400"
-                />
-                <select
-                  value={directStatus}
-                  onChange={(e) => setDirectStatus(e.target.value as 'all' | 'active' | 'inactive')}
-                  aria-label="Filter directs by status"
-                  className="rounded-2xl border border-purple-400/30 bg-[#120d26] px-3 py-2.5 text-sm text-white outline-none focus:border-fuchsia-400"
-                >
-                  <option value="all">All status</option>
-                  <option value="active">Active only</option>
-                  <option value="inactive">Inactive only</option>
-                </select>
-              </div>
-              {filteredDirects.length === 0 ? (
-                <div className="rixos-tile mt-4 rounded-2xl px-4 py-5 text-center">
-                  <p className="text-sm font-bold text-white">No direct referrals match</p>
-                  <p className="mt-1 text-xs text-slate-400">Try a different search or clear the status filter.</p>
-                  <button type="button" onClick={() => { setDirectQuery(''); setDirectStatus('all'); }} className="mt-3 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-fuchsia-600/30 transition hover:brightness-110">Show All Directs</button>
-                </div>
-              ) : (
-                <ul className="mt-4 space-y-2.5">
-                  {filteredDirects.map((m) => (
-                    <li key={m.id}>
-                      <button
-                        type="button"
-                        onClick={() => setSelected(m)}
-                        className="rixos-tile flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition hover:border-fuchsia-400/50 active:scale-[0.995]"
-                        aria-label={`View ${m.username} details`}
-                      >
-                        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border text-xs font-black text-white ${m.isActive ? 'border-emerald-400/60 bg-gradient-to-br from-violet-600 to-fuchsia-600 shadow-[0_0_12px_rgba(52,211,153,0.4)]' : 'border-slate-500/50 bg-slate-700/60'}`}>
-                          {m.username.slice(0, 2).toUpperCase()}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex flex-wrap items-center gap-1.5">
-                            <span className="truncate text-sm font-bold text-white">{m.username}</span>
-                            <span className={`rounded px-1.5 py-px text-[9px] font-black ${m.isActive ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-500/25 text-slate-300'}`}>{m.isActive ? 'ACTIVE' : 'INACTIVE'}</span>
-                            {model.legOf(m.id) && <span className="rounded bg-amber-500/20 px-1.5 py-px text-[9px] font-bold text-amber-200">{model.legOf(m.id) === 'Placement Pending' ? 'Placement Pending' : `${model.legOf(m.id)} Leg`}</span>}
-                            <span className="rounded bg-purple-500/20 px-1.5 py-px text-[9px] font-bold text-purple-200">{m.rankName ?? `Rank #${m.differentialRankId}`}</span>
-                          </span>
-                          <span className="mt-0.5 block truncate text-[11px] text-slate-400">
-                            ID {m.referralCode} · Joined {new Date(m.createdAt).toLocaleDateString()}
-                          </span>
-                        </span>
-                        <span className="shrink-0 text-right">
-                          <span className="block text-xs font-extrabold text-white">${formatUsdtDisplay(m.combinedInvestmentUsdt)}</span>
-                          <span className="block text-[10px] text-slate-400">combined invest.</span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
 
             {/* Search + filters */}
             <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '270ms' }} aria-label="Members list">
@@ -866,6 +958,7 @@ export default function MemberTeamPage() {
                   ['Investment', `$${formatUsdtDisplay(selected.combinedInvestmentUsdt)} USDT`],
                   ['Team Business (subtree)', `$${formatUsdtDisplay((model?.subtreeBusiness(selected.id) ?? '0'))} USDT`],
                   ['Binary Leg', model?.legOf(selected.id) ?? 'Placement Pending / —'],
+                  ['Placement Parent', (() => { const pid = model?.placementParentOf(selected); return pid ? (model?.byId.get(pid)?.username ?? (pid === data?.rootUserId ? rootLabel : pid.slice(0, 8))) : 'Not placed yet'; })()],
                   ['Placement Side', selected.placementSide ?? 'Not set — Placement Pending'],
                   ['Subtree Members', String((model?.descendantCount(selected.id) ?? 0) + 1)],
                 ].map(([k, v]) => (

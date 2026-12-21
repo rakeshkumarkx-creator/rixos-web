@@ -161,7 +161,7 @@ describe('AuthService, JwtAuthGuard & RolesGuard (Stage 2C-1 Security Tests)', (
     assert.equal(rolesGuard.canActivate(makeCtx(Role.SUPER_ADMIN)), true);
   });
 
-  function makeRegisterPrisma(occupiedSide: 'LEFT' | 'RIGHT' | null) {
+  function makeRegisterPrisma(occupiedSides: Array<'LEFT' | 'RIGHT'>) {
     const created: Array<Record<string, unknown>> = [];
     const prisma = {
       user: {
@@ -170,7 +170,17 @@ describe('AuthService, JwtAuthGuard & RolesGuard (Stage 2C-1 Security Tests)', (
           return null;
         },
         findFirst: async ({ where }: { where: { sponsorId: string; placementSide: string } }) =>
-          occupiedSide && where.placementSide === occupiedSide ? { id: 'existing-direct' } : null,
+          occupiedSides.includes(where.placementSide as 'LEFT' | 'RIGHT') ? { id: 'existing-direct' } : null,
+        findMany: async ({ where }: { where: { sponsorId?: { in?: string[] } } }) =>
+          (where.sponsorId?.in ?? []).includes('sponsor-1')
+            ? occupiedSides.map((placementSide) => ({
+                id: `existing-${placementSide}`,
+                sponsorId: 'sponsor-1',
+                placementParentId: null,
+                placementSide,
+                createdAt: new Date(),
+              }))
+            : [],
         create: async ({ data }: { data: Record<string, unknown> }) => {
           created.push(data);
           return { id: 'new-user', username: data.username, email: data.email, role: Role.MEMBER, referralCode: data.referralCode, bep20WalletAddress: data.bep20WalletAddress ?? null };
@@ -185,6 +195,8 @@ describe('AuthService, JwtAuthGuard & RolesGuard (Stage 2C-1 Security Tests)', (
         }),
       },
     };
+    (prisma as unknown as { $transaction: (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown> }).$transaction =
+      async (fn) => fn(prisma);
     return { prisma, created };
   }
 
@@ -196,16 +208,17 @@ describe('AuthService, JwtAuthGuard & RolesGuard (Stage 2C-1 Security Tests)', (
   };
 
   it('registerMember persists the chosen LEFT placement', async () => {
-    const { prisma, created } = makeRegisterPrisma(null);
+    const { prisma, created } = makeRegisterPrisma([]);
     const svc = new AuthService(prisma as never);
     await svc.registerMember({ ...registerInput, placementSide: 'LEFT' });
     assert.equal(created.length, 1);
     assert.equal(created[0].placementSide, 'LEFT');
     assert.equal(created[0].sponsorId, 'sponsor-1');
+    assert.equal(created[0].placementParentId, 'sponsor-1');
   });
 
   it('registerMember rejects an already occupied placement side', async () => {
-    const { prisma, created } = makeRegisterPrisma('RIGHT');
+    const { prisma, created } = makeRegisterPrisma(['RIGHT']);
     const svc = new AuthService(prisma as never);
     await assert.rejects(
       () => svc.registerMember({ ...registerInput, placementSide: 'RIGHT' }),
@@ -214,8 +227,8 @@ describe('AuthService, JwtAuthGuard & RolesGuard (Stage 2C-1 Security Tests)', (
     assert.equal(created.length, 0);
   });
 
-  it('registerMember rejects placement without a sponsor and stores null when no side chosen', async () => {
-    const { prisma, created } = makeRegisterPrisma(null);
+  it('registerMember rejects placement without a sponsor and auto-places LEFT when no side chosen', async () => {
+    const { prisma, created } = makeRegisterPrisma([]);
     const svc = new AuthService(prisma as never);
     const { sponsorReferralCode: _omit, ...noSponsor } = registerInput;
     await assert.rejects(
@@ -223,6 +236,26 @@ describe('AuthService, JwtAuthGuard & RolesGuard (Stage 2C-1 Security Tests)', (
       BadRequestException,
     );
     await svc.registerMember({ ...registerInput });
-    assert.equal(created[0].placementSide, null);
+    assert.equal(created[0].placementSide, 'LEFT');
+    assert.equal(created[0].placementParentId, 'sponsor-1');
+  });
+
+  it('registerMember auto-places RIGHT when LEFT is already occupied', async () => {
+    const { prisma, created } = makeRegisterPrisma(['LEFT']);
+    const svc = new AuthService(prisma as never);
+    await svc.registerMember({ ...registerInput });
+    assert.equal(created[0].placementSide, 'RIGHT');
+    assert.equal(created[0].sponsorId, 'sponsor-1');
+    assert.equal(created[0].placementParentId, 'sponsor-1');
+  });
+
+  it('registerMember spills over when both sponsor legs are occupied', async () => {
+    const { prisma, created } = makeRegisterPrisma(['LEFT', 'RIGHT']);
+    const svc = new AuthService(prisma as never);
+    await svc.registerMember({ ...registerInput });
+    assert.equal(created[0].placementSide, 'LEFT');
+    assert.equal(created[0].placementParentId, 'existing-LEFT');
+    // Sponsor chain is untouched by spillover placement.
+    assert.equal(created[0].sponsorId, 'sponsor-1');
   });
 });
