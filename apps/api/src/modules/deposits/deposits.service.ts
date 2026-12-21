@@ -16,7 +16,7 @@ import {
 } from '@rixos/shared-config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertRealMoneyEnabled } from '../../common/assert-real-money';
-import { parsePositiveUsdt4 } from '../double-entry/double-entry.types';
+import { formatUsdt4, parsePositiveUsdt4 } from '../double-entry/double-entry.types';
 import { SystemSettingsService } from '../system-settings/system-settings.service';
 import { WalletsService } from '../wallets/wallets.service';
 import { BscRpcVerifierService } from './bsc-rpc-verifier.service';
@@ -63,6 +63,13 @@ export class DepositsService implements OnModuleInit, OnModuleDestroy {
     if (this.verifying) return;
     this.verifying = true;
     try {
+      try {
+        await this.scanIncomingTransfers();
+      } catch (err) {
+        this.logger.warn(
+          `Incoming transfer scan failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
       const staleBefore = new Date(Date.now() - 60_000);
       const pending = await this.prisma.depositRequest.findMany({
         where: { status: TxStatus.PENDING, createdAt: { lt: staleBefore } },
@@ -84,6 +91,55 @@ export class DepositsService implements OnModuleInit, OnModuleDestroy {
     } finally {
       this.verifying = false;
     }
+  }
+
+  /**
+   * Auto-detect incoming USDT transfers to the company deposit wallet.
+   * Each transfer whose sender matches a member's bound BEP-20 wallet and
+   * whose amount meets the minimum becomes a PENDING DepositRequest (or is
+   * skipped as a duplicate), which the verify tick above then credits.
+   * Runs only from the env-gated auto-verify tick, so it stays off wherever
+   * real-money operations are disabled (e.g. demo environments).
+   */
+  async scanIncomingTransfers(): Promise<number> {
+    if (!isRealMoneyAllowed()) return 0;
+    const config = await this.getPublicDepositConfig();
+    const rpcUrl = await this.settingsService.getRequiredSetting('BSC_RPC_URL');
+    const minScaled = parsePositiveUsdt4(config.minDepositUsdt);
+    const transfers = await this.bscVerifier.findTransfersToCompanyWallet({
+      rpcUrl,
+      expectedChainId: config.chainId,
+      usdtContractAddress: config.usdtContractAddress,
+      companyDepositWalletAddress: config.companyDepositWalletAddress,
+      blocksBack: 150,
+    });
+    let created = 0;
+    for (const transfer of transfers) {
+      if (parsePositiveUsdt4(transfer.amountUsdt) < minScaled) continue;
+      const owner = await this.prisma.user.findFirst({
+        where: {
+          bep20WalletAddress: { equals: transfer.fromAddress, mode: 'insensitive' },
+        },
+        select: { id: true },
+      });
+      if (!owner) continue;
+      try {
+        await this.submitDeposit({
+          userId: owner.id,
+          txHash: transfer.txHash,
+          logIndex: transfer.logIndex,
+          expectedAmountUsdt: transfer.amountUsdt,
+          actorId: owner.id,
+        });
+        created += 1;
+      } catch (err) {
+        if (this.isUniqueConstraintError(err) || err instanceof ConflictException) continue;
+        this.logger.warn(
+          `Auto-detected transfer ${transfer.txHash} could not be recorded: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+    return created;
   }
 
   async getPublicDepositConfig() {
@@ -116,6 +172,7 @@ export class DepositsService implements OnModuleInit, OnModuleDestroy {
     userId: string;
     txHash: string;
     logIndex?: number | null;
+    expectedAmountUsdt?: string | null;
     actorId?: string;
   }) {
     assertRealMoneyEnabled();
@@ -132,6 +189,21 @@ export class DepositsService implements OnModuleInit, OnModuleDestroy {
     }
 
     const companyWallet = await this.getCompanyDepositWallet();
+
+    // Optional expected amount (member-entered at the amount step): must meet
+    // the configured minimum, and verification later requires an exact match.
+    let expectedAmountUsdt: string | null = null;
+    if (input.expectedAmountUsdt !== undefined && input.expectedAmountUsdt !== null && `${input.expectedAmountUsdt}`.trim() !== '') {
+      const expectedScaled = parsePositiveUsdt4(`${input.expectedAmountUsdt}`);
+      const minRaw = (await this.settingsService.getSetting('MIN_DEPOSIT_USDT')) ?? '100';
+      if (expectedScaled < parsePositiveUsdt4(minRaw)) {
+        throw new BadRequestException(
+          `Expected deposit amount ${input.expectedAmountUsdt} USDT is below minimum ${minRaw} USDT.`,
+        );
+      }
+      expectedAmountUsdt = formatUsdt4(expectedScaled);
+    }
+
     const actorId = input.actorId?.trim() || userId;
     const idempotencyKey =
       logIndex === null ? `deposit:submit:${txHash}` : `deposit:submit:${txHash}:${logIndex}`;
@@ -142,7 +214,7 @@ export class DepositsService implements OnModuleInit, OnModuleDestroy {
           const deposit = await tx.depositRequest.create({
             data: {
               userId,
-              amountUsdt: '0.0000',
+              amountUsdt: expectedAmountUsdt ?? '0.0000',
               txHash,
               logIndex,
               toAddress: companyWallet,
@@ -161,6 +233,7 @@ export class DepositsService implements OnModuleInit, OnModuleDestroy {
                 txHash,
                 logIndex,
                 toAddress: companyWallet,
+                expectedAmountUsdt,
                 status: TxStatus.PENDING,
               },
             },
@@ -259,6 +332,31 @@ export class DepositsService implements OnModuleInit, OnModuleDestroy {
         awaitingConfirmations: true,
         confirmations: verified.confirmations,
         requiredConfirmations: config.requiredConfirmations,
+      };
+    }
+
+    // Expected-amount match: when the member stated an amount up front, the
+    // on-chain amount must match it exactly, otherwise manual admin review.
+    const expectedRaw = `${existing.amountUsdt ?? '0'}`;
+    let expectedScaled = 0n;
+    try {
+      expectedScaled = parsePositiveUsdt4(expectedRaw);
+    } catch {
+      expectedScaled = 0n;
+    }
+    if (expectedScaled > 0n && expectedScaled !== amountScaled) {
+      const pendingReview = await this.recordManualReviewPending(
+        existing.id,
+        actorId,
+        verified.transfer,
+        'DEPOSIT_AMOUNT_MISMATCH_MANUAL_REVIEW',
+        `On-chain amount ${verified.transfer.amountUsdt} USDT does not match expected ${expectedRaw} USDT.`,
+      );
+      return {
+        deposit: pendingReview,
+        deduplicated: false,
+        manualReviewRequired: true,
+        reason: 'Amount does not match the expected deposit amount; queued for manual admin review.',
       };
     }
 

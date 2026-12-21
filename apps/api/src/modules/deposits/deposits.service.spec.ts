@@ -73,6 +73,13 @@ describe('DepositsService & BscRpcVerifierService (Stage 2C-1 Security & Unit Te
       },
       user: {
         findUnique: async ({ where }: { where: { id: string } }) => users.get(where.id) ?? null,
+        findFirst: async ({ where }: { where: { bep20WalletAddress: { equals: string } } }) => {
+          const needle = where.bep20WalletAddress.equals.toLowerCase();
+          for (const u of users.values()) {
+            if (u.bep20WalletAddress?.toLowerCase() === needle) return { id: u.id };
+          }
+          return null;
+        },
       },
       depositRequest: {
         findUnique: async ({ where }: { where: { id: string } }) =>
@@ -173,6 +180,22 @@ describe('DepositsService & BscRpcVerifierService (Stage 2C-1 Security & Unit Te
     verifier.setRpcCallForTesting((async (_url: string, method: string) => {
       if (method === 'eth_chainId') return '0x38';
       if (method === 'eth_blockNumber') return '0x' + latestBlock.toString(16);
+      if (method === 'eth_getLogs') {
+        const mkLog = (sender: string, amountWei: bigint, logIndexHex: string, tx: string) => ({
+          address: USDT_CONTRACT,
+          topics: [BEP20_TRANSFER_TOPIC, padAddr(sender), padAddr(COMPANY_WALLET)],
+          data: encodeAmountWei(amountWei),
+          logIndex: logIndexHex,
+          blockNumber: '0x' + txBlock.toString(16),
+          blockHash,
+          transactionHash: tx,
+        });
+        return [
+          mkLog(SENDER_WALLET, 250n * 10n ** 18n, '0x2', TX_HASH),
+          mkLog('0x3333333333333333333333333333333333333333', 250n * 10n ** 18n, '0x3', '0x' + 'c'.repeat(64)),
+          mkLog(SENDER_WALLET, 50n * 10n ** 18n, '0x4', '0x' + 'd'.repeat(64)),
+        ];
+      }
       if (method === 'eth_getBlockByNumber') return { hash: blockHash };
       if (method === 'eth_getTransactionReceipt') {
         const log1 = {
@@ -347,5 +370,59 @@ describe('DepositsService & BscRpcVerifierService (Stage 2C-1 Security & Unit Te
       () => dup.depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH }),
       ConflictException,
     );
+  });
+
+  it('credits when on-chain amount matches the expected amount stated at submit', async () => {
+    const { depositsService, wallets } = setup();
+    const submitted = await depositsService.submitDeposit({
+      userId: USER_ID,
+      txHash: TX_HASH,
+      expectedAmountUsdt: '250',
+    });
+    assert.equal(String((submitted as unknown as { amountUsdt: unknown }).amountUsdt), '250.0000');
+    const result = await depositsService.verifyDeposit(submitted.id as string, {
+      actorId: USER_ID,
+      actorRole: Role.MEMBER,
+    });
+    assert.equal(result.deposit.status, TxStatus.VERIFIED);
+    assert.equal(wallets.get(USER_ID)?.mainUsdtBalance, 250);
+  });
+
+  it('queues manual review (no credit) when on-chain amount differs from expected amount', async () => {
+    const { depositsService, wallets } = setup();
+    const submitted = await depositsService.submitDeposit({
+      userId: USER_ID,
+      txHash: TX_HASH,
+      expectedAmountUsdt: '200',
+    });
+    const result = await depositsService.verifyDeposit(submitted.id as string, {
+      actorId: USER_ID,
+      actorRole: Role.MEMBER,
+    });
+    assert.equal((result as { manualReviewRequired?: boolean }).manualReviewRequired, true);
+    assert.equal(result.deposit.status, TxStatus.PENDING);
+    assert.equal(wallets.size, 0);
+  });
+
+  it('rejects submit when expected amount is below the configured minimum', async () => {
+    const { depositsService } = setup();
+    await assert.rejects(
+      () => depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH, expectedAmountUsdt: '50' }),
+      BadRequestException,
+    );
+  });
+
+  it('auto-detects incoming transfers: records only bound-sender transfers at/above minimum, skips duplicates', async () => {
+    const { depositsService, deposits } = setup();
+    const created = await depositsService.scanIncomingTransfers();
+    assert.equal(created, 1);
+    assert.equal(deposits.length, 1);
+    assert.equal((deposits[0] as { userId: string }).userId, USER_ID);
+    assert.equal((deposits[0] as { txHash: string }).txHash, TX_HASH);
+    assert.equal((deposits[0] as { amountUsdt: string }).amountUsdt, '250.0000');
+    // Second scan: same log is a duplicate and must not create another record
+    const createdAgain = await depositsService.scanIncomingTransfers();
+    assert.equal(createdAgain, 0);
+    assert.equal(deposits.length, 1);
   });
 });

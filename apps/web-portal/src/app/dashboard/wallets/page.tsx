@@ -120,6 +120,12 @@ function toAtomicUnits(value: string): string | null {
   return (BigInt(whole || '0') * 10n ** 18n + BigInt((frac + '0'.repeat(18)).slice(0, 18) || '0')).toString();
 }
 
+function depositStatusLabel(status: string): 'Pending' | 'Approved' | 'Rejected' {
+  if (status === 'VERIFIED' || status === 'COMPLETED' || status === 'APPROVED') return 'Approved';
+  if (status === 'REJECTED' || status === 'FAILED' || status === 'REVERSED') return 'Rejected';
+  return 'Pending';
+}
+
 function maskAddress(addr: string): string {
   return addr ? `${addr.slice(0, 6)}\u2026${addr.slice(-4)}` : '';
 }
@@ -127,6 +133,13 @@ function maskAddress(addr: string): string {
 type Eip1193Provider = {
   request: (args: { method: string; params?: unknown }) => Promise<unknown>;
 };
+
+const StepDot = ({ n, label, active }: { n: string; label: string; active: boolean }) => (
+    <span className={`flex items-center gap-1.5 ${active ? 'text-purple-200' : 'text-slate-500'}`}>
+      <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-black ${active ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white' : 'border border-white/15 text-slate-400'}`}>{n}</span>
+      {label}
+    </span>
+  );
 
 export default function MemberWalletsPage() {
   const realMoneyEnabled = isRealMoneyOperationsEnabled();
@@ -147,7 +160,11 @@ export default function MemberWalletsPage() {
   const [txHash, setTxHash] = useState('');
   const [depositAmount, setDepositAmount] = useState('100');
   const [addressCopied, setAddressCopied] = useState(false);
-  const [showManualHash, setShowManualHash] = useState(false);
+  const [depositStep, setDepositStep] = useState<'amount' | 'payment' | 'verification'>('amount');
+  const [activeDepositId, setActiveDepositId] = useState<string | null>(null);
+  const [expandedDepositId, setExpandedDepositId] = useState<string | null>(null);
+  const [manualError, setManualError] = useState<string | null>(null);
+  const [copiedTxId, setCopiedTxId] = useState<string | null>(null);
   const [connectedAddress, setConnectedAddress] = useState('');
   const [connectedBalance, setConnectedBalance] = useState<string | null>(null);
   const [walletBusy, setWalletBusy] = useState<'connect' | 'pay' | null>(null);
@@ -249,6 +266,15 @@ export default function MemberWalletsPage() {
     [wallets, pendingWithdrawal],
   );
 
+  useEffect(() => {
+    if (depositStep !== 'verification' || !activeDepositId) return;
+    const timer = setInterval(() => { void loadWalletsData(); }, 15000);
+    return () => clearInterval(timer);
+  }, [depositStep, activeDepositId, loadWalletsData]);
+
+  const activeDeposit = deposits.find((d) => d.id === activeDepositId) ?? null;
+  const activeDepositStatus = activeDeposit ? depositStatusLabel(activeDeposit.status) : null;
+
   const combinedHistory = useMemo(() => {
     const depRows = deposits.map((d) => ({
       id: `dep-${d.id}`,
@@ -348,8 +374,10 @@ export default function MemberWalletsPage() {
     try {
       const created = await apiFetch<{ id: string }>('/deposits', {
         method: 'POST',
-        body: JSON.stringify({ txHash: txHash.trim() }),
+        body: JSON.stringify({ txHash: txHash.trim(), expectedAmountUsdt: depositAmount.trim() || null }),
       });
+      setActiveDepositId(created.id);
+      setDepositStep('verification');
       setTxHash('');
       try {
         const text = await runVerifyDeposit(created.id);
@@ -367,6 +395,37 @@ export default function MemberWalletsPage() {
       setSubmitting(false);
     }
   };
+
+  const handlePasteTxHash = useCallback(async () => {
+    setManualError(null);
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text.trim()) {
+        setTxHash(text.trim());
+      } else {
+        setManualError('Clipboard is empty.');
+      }
+    } catch {
+      setManualError('Clipboard access is blocked here. Long-press the field and tap Paste.');
+    }
+  }, []);
+
+  const handleCopyTxId = useCallback(async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = value;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    setCopiedTxId(value);
+    window.setTimeout(() => setCopiedTxId(null), 2000);
+  }, []);
 
   const getWalletProvider = useCallback((): Eip1193Provider | null => {
       if (typeof window === 'undefined') return null;
@@ -476,12 +535,13 @@ export default function MemberWalletsPage() {
         params: [{ from: account, to: depositPayment.contract, value: '0x0', data }],
       })) as string;
       await refreshWalletBalance(provider, account);
-      setShowManualHash(false);
       try {
         const created = await apiFetch<{ id: string }>('/deposits', {
           method: 'POST',
-          body: JSON.stringify({ txHash: hash }),
+          body: JSON.stringify({ txHash: hash, expectedAmountUsdt: depositAmount.trim() || null }),
         });
+        setActiveDepositId(created.id);
+        setDepositStep('verification');
         try {
           const text = await runVerifyDeposit(created.id);
           setNotice({ text });
@@ -489,7 +549,10 @@ export default function MemberWalletsPage() {
           setNotice({ text: 'Payment sent. Tap \u201cVerify Now\u201d on the transaction once it appears on-chain.' });
         }
       } catch {
-        setNotice({ text: `Payment sent (${hash.slice(0, 10)}\u2026). Open \u201cAlready paid?\u201d below and paste the transaction hash to finish.` });
+        setActiveDepositId(null);
+        setDepositStep('verification');
+        setTxHash(hash);
+        setManualError(null);
       }
       await loadWalletsData();
     } catch (err) {
@@ -765,198 +828,347 @@ export default function MemberWalletsPage() {
 
         {/* Deposit & Withdrawal Forms */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <section className="wo-wallet-card rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5" id="wallet-deposit">
+          <section className="wo-wallet-card rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5 lg:col-span-2" id="wallet-deposit">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-lg font-black text-white">Deposit USDT</h2>
-                <p className="mt-0.5 text-xs text-slate-400">BNB Smart Chain (BEP-20)</p>
+                <h2 className="text-lg font-black text-white">
+                  {depositStep === 'amount' ? 'Deposit Amount' : depositStep === 'payment' ? 'Payment' : 'Verification'}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-400">USDT · BNB Smart Chain (BEP-20)</p>
               </div>
               <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
                 Min {depositConfig?.minDepositUsdt ?? '100'} USDT
               </span>
             </div>
 
-            <div className="mt-3 flex items-center gap-1.5 text-[10px] font-semibold text-slate-500">
-              <span className="text-purple-300">1. Amount</span>
+            <div className="mt-3 flex items-center gap-2 text-[10px] font-semibold">
+              <StepDot n="1" label="Amount" active={depositStep === 'amount'} />
               <span className="h-px flex-1 bg-white/10" />
-              <span>2. Pay</span>
+              <StepDot n="2" label="Payment" active={depositStep === 'payment'} />
               <span className="h-px flex-1 bg-white/10" />
-              <span>3. Done</span>
+              <StepDot n="3" label="Verification" active={depositStep === 'verification'} />
             </div>
 
-            <div className="mt-4">
-              <label className="mb-1 block text-xs font-medium text-slate-300">Amount</label>
-              <div className="relative">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={depositAmount}
-                  onChange={(e) => setDepositAmount(e.target.value)}
-                  placeholder={depositConfig?.minDepositUsdt ?? '100'}
-                  className="w-full rounded-2xl border border-white/15 bg-[#061733] px-4 py-3.5 pr-16 text-lg font-bold text-white placeholder-slate-500 outline-none transition focus:border-fuchsia-400"
-                />
-                <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black tracking-wider text-slate-400">USDT</span>
-              </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {(depositConfig?.minDepositUsdt ? [depositConfig.minDepositUsdt, '500', '1000', '5000'] : ['100', '500', '1000', '5000']).map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    onClick={() => setDepositAmount(chip)}
-                    className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition active:scale-[0.97] ${
-                      depositAmount.trim() === chip
-                        ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white'
-                        : 'border border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
-              {!depositPayment.atomic && (
-                <p className="mt-1.5 text-[11px] text-amber-300">Enter a valid amount to continue.</p>
-              )}
-              {belowMinimum && (
-                <p className="mt-1.5 text-[11px] text-amber-300">Minimum deposit is {depositConfig?.minDepositUsdt ?? '100'} USDT.</p>
-              )}
-            </div>
-
-            <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-black/40 px-3.5 py-3">
-              <div className="min-w-0">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Deposit address</div>
-                <div className="truncate font-mono text-sm text-purple-200">
-                  {depositPayment.to ? maskAddress(depositPayment.to) : 'Loading\u2026'}
+            {depositStep === 'amount' && (
+              <div className="mt-5">
+                <label className="mb-1 block text-xs font-medium text-slate-300">Amount</label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={depositAmount}
+                    onChange={(e) => setDepositAmount(e.target.value)}
+                    placeholder={depositConfig?.minDepositUsdt ?? '100'}
+                    className="w-full rounded-2xl border border-white/15 bg-[#061733] px-4 py-3.5 pr-16 text-lg font-bold text-white placeholder-slate-500 outline-none transition focus:border-fuchsia-400"
+                  />
+                  <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black tracking-wider text-slate-400">USDT</span>
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleCopyDepositAddress()}
-                disabled={!depositPayment.to}
-                className="shrink-0 rounded-lg border border-purple-400/50 bg-purple-500/15 px-3 py-2 text-[11px] font-black uppercase tracking-wider text-purple-200 transition hover:bg-purple-500/25 active:scale-[0.97] disabled:opacity-40"
-              >
-                {addressCopied ? 'Copied' : 'Copy'}
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-2">
-              {connectedAddress ? (
-                <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
-                      <span className="truncate font-mono text-xs font-semibold text-emerald-200">{maskAddress(connectedAddress)}</span>
-                      {connectedBalance !== null && (
-                        <span className="shrink-0 text-[11px] font-bold text-slate-300">{connectedBalance} USDT</span>
-                      )}
-                    </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {(depositConfig?.minDepositUsdt ? [depositConfig.minDepositUsdt, '500', '1000', '5000'] : ['100', '500', '1000', '5000']).map((chip) => (
                     <button
+                      key={chip}
                       type="button"
-                      onClick={() => { setConnectedAddress(''); setConnectedBalance(null); setWalletError(null); }}
-                      className="shrink-0 text-[11px] font-bold text-slate-400 underline-offset-2 hover:text-white hover:underline"
+                      onClick={() => setDepositAmount(chip)}
+                      className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition active:scale-[0.97] ${
+                        depositAmount.trim() === chip
+                          ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white'
+                          : 'border border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
+                      }`}
                     >
-                      Disconnect
+                      {chip}
                     </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void handlePayWithConnectedWallet()}
-                    disabled={payDisabled || walletBusy !== null}
-                    className="mt-3 w-full rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-purple-600 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-white shadow-[0_10px_28px_rgba(168,85,247,0.35)] transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {walletBusy === 'pay' ? 'Confirm in your wallet\u2026' : `Pay ${depositAmount.trim() || '0'} USDT with Connected Wallet`}
-                  </button>
+                  ))}
                 </div>
-              ) : (
+                {!depositPayment.atomic && (
+                  <p className="mt-2 text-[11px] text-amber-300">Enter a valid amount to continue.</p>
+                )}
+                {belowMinimum && (
+                  <p className="mt-2 text-[11px] text-amber-300">Minimum deposit is {depositConfig?.minDepositUsdt ?? '100'} USDT.</p>
+                )}
+                {!realMoneyEnabled && (
+                  <p className="mt-2 text-[11px] text-amber-300">Deposits are currently unavailable.</p>
+                )}
                 <button
                   type="button"
-                  onClick={() => void handleConnectWallet()}
-                  disabled={walletBusy !== null}
-                  className="w-full rounded-2xl border border-purple-400/60 bg-purple-500/15 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-purple-100 transition hover:bg-purple-500/25 active:scale-[0.99] disabled:opacity-50"
+                  disabled={!depositPayment.atomic || belowMinimum}
+                  onClick={() => setDepositStep('payment')}
+                  className="mt-4 w-full rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-purple-600 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-white shadow-[0_10px_28px_rgba(168,85,247,0.35)] transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  {walletBusy === 'connect' ? 'Connecting\u2026' : 'Connect Wallet'}
+                  Continue
                 </button>
-              )}
-              {walletError && <p className="text-[11px] leading-relaxed text-rose-300">{walletError}</p>}
-              {!connectedAddress && (
-                <p className="text-center text-[11px] text-slate-500">
-                  Wallet connect works inside the MetaMask or Trust Wallet app browser, or with a desktop wallet extension.
-                </p>
-              )}
-            </div>
-
-            <div className="mt-4 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
-              <span className="h-px flex-1 bg-white/10" />
-              or pay from a wallet app
-              <span className="h-px flex-1 bg-white/10" />
-            </div>
-
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {depositPayment.metamask && !payDisabled ? (
-                <a
-                  href={depositPayment.metamask}
-                  className="flex min-h-12 items-center justify-center rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 px-3 py-3 text-center text-[11px] font-black uppercase tracking-wider text-white transition hover:brightness-110 active:scale-[0.99]"
-                >
-                  MetaMask
-                </a>
-              ) : (
-                <button type="button" disabled className="min-h-12 rounded-2xl bg-slate-700 px-3 py-3 text-[11px] font-black uppercase tracking-wider text-slate-300 opacity-50">
-                  MetaMask
-                </button>
-              )}
-              {depositPayment.trust && !payDisabled ? (
-                <a
-                  href={depositPayment.trust}
-                  className="flex min-h-12 items-center justify-center rounded-2xl bg-gradient-to-r from-sky-600 to-blue-500 px-3 py-3 text-center text-[11px] font-black uppercase tracking-wider text-white transition hover:brightness-110 active:scale-[0.99]"
-                >
-                  Trust Wallet
-                </a>
-              ) : (
-                <button type="button" disabled className="min-h-12 rounded-2xl bg-slate-700 px-3 py-3 text-[11px] font-black uppercase tracking-wider text-slate-300 opacity-50">
-                  Trust Wallet
-                </button>
-              )}
-            </div>
-
-            {depositPayment.to && (
-              <div className="mt-4 flex flex-col items-center gap-2.5 rounded-2xl border border-white/10 bg-black/40 p-4">
-                <div className="rounded-xl bg-white p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
-                  <QRCode value={depositPayment.eip681} size={168} />
-                </div>
-                <p className="max-w-xs text-center text-[11px] leading-relaxed text-slate-400">
-                  Scan with your wallet app — recipient and amount are pre-filled. Keep the network on BNB Smart Chain (BEP-20).
-                </p>
               </div>
             )}
 
-            <div className="mt-4">
-              <button
-                type="button"
-                onClick={() => setShowManualHash((v) => !v)}
-                className="text-[11px] font-bold text-purple-300 underline-offset-2 hover:underline"
-              >
-                {showManualHash ? 'Hide transaction hash form' : 'Already paid? Submit transaction hash'}
-              </button>
-              {showManualHash && (
-                <form onSubmit={handleDepositSubmit} className="mt-3 space-y-3">
-                  <input
-                    type="text"
-                    required
-                    value={txHash}
-                    onChange={(e) => setTxHash(e.target.value)}
-                    placeholder="Transaction hash (0x\u2026)"
-                    disabled={!realMoneyEnabled || submitting}
-                    className="w-full rounded-xl border border-white/15 bg-[#061733] px-3 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-fuchsia-400 disabled:opacity-50"
-                  />
+            {depositStep === 'payment' && (
+              <div className="mt-5">
+                <div className="flex items-center justify-between gap-2">
                   <button
-                    type="submit"
-                    disabled={!realMoneyEnabled || submitting}
-                    className="w-full rounded-2xl border border-white/20 bg-white/5 px-4 py-3 text-xs font-black uppercase tracking-widest text-white transition hover:bg-white/10 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+                    type="button"
+                    onClick={() => setDepositStep('amount')}
+                    className="text-[11px] font-bold text-slate-400 underline-offset-2 hover:text-white hover:underline"
                   >
-                    {submitting ? 'Submitting\u2026' : 'Verify Deposit'}
+                    Back
                   </button>
-                </form>
-              )}
-            </div>
+                  <span className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-bold text-slate-200">
+                    {depositAmount.trim()} USDT
+                  </span>
+                </div>
+
+                <div className="mt-4 flex flex-col items-center">
+                  {depositPayment.to && (
+                    <div className="rounded-2xl bg-white p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
+                      <QRCode value={depositPayment.eip681} size={168} />
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-black/40 px-3.5 py-3">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Deposit address</div>
+                    <div className="truncate font-mono text-sm text-purple-200">
+                      {depositPayment.to ? maskAddress(depositPayment.to) : 'Loading\u2026'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyDepositAddress()}
+                    disabled={!depositPayment.to}
+                    className="shrink-0 rounded-lg border border-purple-400/50 bg-purple-500/15 px-3 py-2 text-[11px] font-black uppercase tracking-wider text-purple-200 transition hover:bg-purple-500/25 active:scale-[0.97] disabled:opacity-40"
+                  >
+                    {addressCopied ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+
+                <div className="mt-4 space-y-2">
+                  {connectedAddress ? (
+                    <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+                          <span className="truncate font-mono text-xs font-semibold text-emerald-200">{maskAddress(connectedAddress)}</span>
+                          {connectedBalance !== null && (
+                            <span className="shrink-0 text-[11px] font-bold text-slate-300">{connectedBalance} USDT</span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => { setConnectedAddress(''); setConnectedBalance(null); setWalletError(null); }}
+                          className="shrink-0 text-[11px] font-bold text-slate-400 underline-offset-2 hover:text-white hover:underline"
+                        >
+                          Disconnect
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handlePayWithConnectedWallet()}
+                        disabled={payDisabled || walletBusy !== null}
+                        className="mt-3 w-full rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-purple-600 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-white shadow-[0_10px_28px_rgba(168,85,247,0.35)] transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {walletBusy === 'pay' ? 'Confirm in your wallet\u2026' : `Pay ${depositAmount.trim() || '0'} USDT`}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleConnectWallet()}
+                      disabled={walletBusy !== null}
+                      className="w-full rounded-2xl border border-purple-400/60 bg-purple-500/15 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-purple-100 transition hover:bg-purple-500/25 active:scale-[0.99] disabled:opacity-50"
+                    >
+                      {walletBusy === 'connect' ? 'Connecting\u2026' : 'Connect Wallet'}
+                    </button>
+                  )}
+                  {walletError && <p className="text-[11px] leading-relaxed text-rose-300">{walletError}</p>}
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  {depositPayment.metamask && !payDisabled ? (
+                    <a
+                      href={depositPayment.metamask}
+                      className="flex min-h-12 items-center justify-center rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 px-3 py-3 text-center text-[11px] font-black uppercase tracking-wider text-white transition hover:brightness-110 active:scale-[0.99]"
+                    >
+                      MetaMask
+                    </a>
+                  ) : (
+                    <button type="button" disabled className="min-h-12 rounded-2xl bg-slate-700 px-3 py-3 text-[11px] font-black uppercase tracking-wider text-slate-300 opacity-50">
+                      MetaMask
+                    </button>
+                  )}
+                  {depositPayment.trust && !payDisabled ? (
+                    <a
+                      href={depositPayment.trust}
+                      className="flex min-h-12 items-center justify-center rounded-2xl bg-gradient-to-r from-sky-600 to-blue-500 px-3 py-3 text-center text-[11px] font-black uppercase tracking-wider text-white transition hover:brightness-110 active:scale-[0.99]"
+                    >
+                      Trust Wallet
+                    </a>
+                  ) : (
+                    <button type="button" disabled className="min-h-12 rounded-2xl bg-slate-700 px-3 py-3 text-[11px] font-black uppercase tracking-wider text-slate-300 opacity-50">
+                      Trust Wallet
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setDepositStep('verification')}
+                  className="mt-4 w-full rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-purple-600 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-white shadow-[0_10px_28px_rgba(168,85,247,0.35)] transition hover:brightness-110 active:scale-[0.99]"
+                >
+                  Continue to Verification
+                </button>
+              </div>
+            )}
+
+            {depositStep === 'verification' && (
+              <div className="mt-5">
+                <button
+                  type="button"
+                  onClick={() => setDepositStep('payment')}
+                  className="text-[11px] font-bold text-slate-400 underline-offset-2 hover:text-white hover:underline"
+                >
+                  Back
+                </button>
+
+                <div className="mt-3 rounded-2xl border border-white/10 bg-black/40 px-4 py-4 text-center">
+                  {activeDepositStatus === 'Approved' ? (
+                    <>
+                      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/20 text-xl font-black text-emerald-300">✓</div>
+                      <div className="mt-2 text-base font-black text-emerald-300">Approved</div>
+                      <div className="mt-1 text-xs text-slate-400">
+                        {activeDeposit ? `${formatUsdtDisplay(activeDeposit.amountUsdt)} USDT credited` : ''}
+                      </div>
+                    </>
+                  ) : activeDepositStatus === 'Rejected' ? (
+                    <>
+                      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/20 text-xl font-black text-rose-300">!</div>
+                      <div className="mt-2 text-base font-black text-rose-300">Rejected</div>
+                      <div className="mt-1 text-xs text-slate-400">{depositAmount.trim()} USDT</div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="mx-auto h-3 w-3 animate-pulse rounded-full bg-amber-400" />
+                      <div className="mt-2 text-base font-black text-amber-300">Pending</div>
+                      <div className="mt-1 text-xs text-slate-400">{depositAmount.trim()} USDT</div>
+                    </>
+                  )}
+                </div>
+
+                {activeDepositStatus !== 'Approved' && (
+                  <form onSubmit={handleDepositSubmit} className="mt-4 space-y-3">
+                    <label className="block text-xs font-medium text-slate-300">Transaction Hash</label>
+                    <input
+                      type="text"
+                      required
+                      value={txHash}
+                      onChange={(e) => { setTxHash(e.target.value); setManualError(null); }}
+                      placeholder="0x…"
+                      disabled={!realMoneyEnabled || submitting}
+                      className="w-full rounded-xl border border-white/15 bg-[#061733] px-3 py-2.5 font-mono text-sm text-white placeholder-slate-500 outline-none transition focus:border-fuchsia-400 disabled:opacity-50"
+                    />
+                    {manualError && <p className="text-[11px] text-rose-300">{manualError}</p>}
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handlePasteTxHash()}
+                        disabled={!realMoneyEnabled || submitting}
+                        className="rounded-xl border border-white/20 bg-white/5 px-3 py-3 text-[11px] font-black uppercase tracking-wider text-white transition hover:bg-white/10 active:scale-[0.99] disabled:opacity-40"
+                      >
+                        Paste
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={!realMoneyEnabled || submitting}
+                        className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3 py-3 text-[11px] font-black uppercase tracking-wider text-white transition hover:brightness-110 active:scale-[0.99] disabled:opacity-40"
+                      >
+                        {submitting ? 'Verifying\u2026' : 'Verify'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => { setDepositStep('amount'); setActiveDepositId(null); setTxHash(''); setManualError(null); }}
+                  className="mt-4 w-full rounded-2xl border border-white/20 bg-white/5 px-4 py-3 text-xs font-black uppercase tracking-widest text-white transition hover:bg-white/10 active:scale-[0.99]"
+                >
+                  {activeDepositStatus === 'Approved' ? 'Done' : 'New Deposit'}
+                </button>
+              </div>
+            )}
+          </section>
+
+          <section className="wo-wallet-card rixos-enter rounded-3xl p-4 sm:p-5 lg:col-span-2" id="wallet-deposit-history">
+            <h3 className="text-base font-black text-white">Deposit History</h3>
+            {deposits.length === 0 ? (
+              <div className="mt-3 rounded-xl border border-white/10 bg-black/40 px-4 py-6 text-center text-sm text-slate-400">
+                No deposits yet.
+              </div>
+            ) : (
+              <div className="mt-3 divide-y divide-white/5 rounded-xl border border-white/10 bg-black/40">
+                {deposits.map((d) => {
+                  const label = depositStatusLabel(d.status);
+                  const expanded = expandedDepositId === d.id;
+                  const amountShown = Number(d.amountUsdt) > 0 ? `$${formatUsdtDisplay(d.amountUsdt)}` : '—';
+                  return (
+                    <div key={d.id} className="px-3.5 py-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-sm font-black text-white">{amountShown} <span className="text-[10px] font-bold text-slate-500">USDT</span></div>
+                          <div className="truncate font-mono text-[11px] text-slate-500">
+                            {d.txHash.slice(0, 10)}…{d.txHash.slice(-6)}
+                          </div>
+                          <div className="text-[11px] text-slate-500">{new Date(d.createdAt).toLocaleString()}</div>
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-1.5">
+                          <span className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${
+                            label === 'Approved'
+                              ? 'bg-emerald-500/15 text-emerald-300'
+                              : label === 'Rejected'
+                                ? 'bg-rose-500/15 text-rose-300'
+                                : 'bg-amber-500/15 text-amber-300'
+                          }`}>
+                            {label}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedDepositId(expanded ? null : d.id)}
+                            className="text-[11px] font-bold text-purple-300 underline-offset-2 hover:underline"
+                          >
+                            {expanded ? 'Hide Details' : 'View Details'}
+                          </button>
+                        </div>
+                      </div>
+                      {expanded && (
+                        <div className="mt-3 space-y-2 rounded-lg border border-white/10 bg-black/50 p-3 text-xs">
+                          <div>
+                            <span className="text-slate-500">TxID: </span>
+                            <span className="break-all font-mono text-slate-200">{d.txHash}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyTxId(d.txHash)}
+                              className="rounded-lg border border-purple-400/50 bg-purple-500/15 px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-purple-200 transition hover:bg-purple-500/25 active:scale-[0.97]"
+                            >
+                              {copiedTxId === d.txHash ? 'Copied' : 'Copy TxID'}
+                            </button>
+                            <a
+                              href={`https://bscscan.com/tx/${d.txHash}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-200 transition hover:bg-white/10"
+                            >
+                              View on BSCScan
+                            </a>
+                          </div>
+                          <div className="text-slate-400">
+                            Amount {amountShown} USDT · {new Date(d.createdAt).toLocaleString()} · {label}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           <section className="wo-wallet-card rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5" id="wallet-withdraw">

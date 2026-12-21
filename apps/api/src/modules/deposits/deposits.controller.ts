@@ -27,12 +27,13 @@ export class DepositsController {
   @Roles(Role.MEMBER)
   async submitDeposit(
     @Req() req: { user: AuthenticatedUser },
-    @Body() body: { txHash: string; logIndex?: number | null },
+    @Body() body: { txHash: string; logIndex?: number | null; expectedAmountUsdt?: string | null },
   ) {
     return this.depositsService.submitDeposit({
       userId: req.user.userId,
       txHash: body.txHash,
       logIndex: body.logIndex,
+      expectedAmountUsdt: body.expectedAmountUsdt ?? null,
       actorId: req.user.userId,
     });
   }

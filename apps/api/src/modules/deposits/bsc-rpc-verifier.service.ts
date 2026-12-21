@@ -13,6 +13,17 @@ export interface EvmLog {
   logIndex: string;
   blockNumber: string;
   blockHash: string;
+  transactionHash?: string;
+}
+
+export interface IncomingBep20Transfer {
+  txHash: string;
+  logIndex: number;
+  blockNumber: bigint;
+  blockHash: string;
+  fromAddress: string;
+  toAddress: string;
+  amountUsdt: string;
 }
 
 export interface EvmReceipt {
@@ -180,6 +191,65 @@ export class BscRpcVerifierService {
         confirmations,
       },
     };
+  }
+
+  /**
+   * Finds recent USDT Transfer logs into the company deposit wallet so the
+   * deposits service can auto-detect incoming payments (no member-submitted
+   * txHash needed). Amount precision finer than 4 decimals is skipped.
+   */
+  async findTransfersToCompanyWallet(params: {
+    rpcUrl: string;
+    expectedChainId: number;
+    usdtContractAddress: string;
+    companyDepositWalletAddress: string;
+    blocksBack: number;
+  }): Promise<IncomingBep20Transfer[]> {
+    const chainHex = await this.rpcCallFn<string>(params.rpcUrl, 'eth_chainId', []);
+    if (Number.parseInt(chainHex, 16) !== params.expectedChainId) return [];
+    const latestHex = await this.rpcCallFn<string>(params.rpcUrl, 'eth_blockNumber', []);
+    const latest = BigInt(latestHex);
+    const back = BigInt(Math.max(1, Math.min(params.blocksBack, 500)));
+    const fromBlock = latest >= back ? latest - back + 1n : 0n;
+    const toTopic =
+      '0x' + params.companyDepositWalletAddress.toLowerCase().replace(/^0x/, '').padStart(64, '0');
+    const logs = await this.rpcCallFn<EvmLog[]>(
+      params.rpcUrl,
+      'eth_getLogs',
+      [{
+        fromBlock: '0x' + fromBlock.toString(16),
+        toBlock: '0x' + latest.toString(16),
+        address: params.usdtContractAddress,
+        topics: [BEP20_TRANSFER_TOPIC, null, toTopic],
+      }],
+    );
+    const targetContract = params.usdtContractAddress.toLowerCase();
+    const targetWallet = params.companyDepositWalletAddress.toLowerCase();
+    const out: IncomingBep20Transfer[] = [];
+    for (const log of logs ?? []) {
+      if (!log.transactionHash) continue;
+      if (log.address.toLowerCase() !== targetContract) continue;
+      if (!Array.isArray(log.topics) || log.topics.length < 3) continue;
+      if (log.topics[0].toLowerCase() !== BEP20_TRANSFER_TOPIC) continue;
+      const toAddr = this.topicToAddress(log.topics[2]).toLowerCase();
+      if (toAddr !== targetWallet) continue;
+      let wei: bigint;
+      try { wei = BigInt(log.data); } catch { continue; }
+      if (wei % WEI_PER_UNIT_4 !== 0n) continue;
+      const scaled4 = wei / WEI_PER_UNIT_4;
+      if (scaled4 <= 0n || scaled4 > MAX_DECIMAL_18_4_SCALED) continue;
+      out.push({
+        txHash: log.transactionHash.toLowerCase(),
+        logIndex: Number.parseInt(log.logIndex, 16),
+        blockNumber: BigInt(log.blockNumber),
+        blockHash: log.blockHash.toLowerCase(),
+        fromAddress: this.topicToAddress(log.topics[1]).toLowerCase(),
+        toAddress: toAddr,
+        amountUsdt: formatUsdt4(scaled4),
+      });
+    }
+    out.sort((a, b) => (a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : a.blockNumber < b.blockNumber ? -1 : 1));
+    return out;
   }
 
   /**
