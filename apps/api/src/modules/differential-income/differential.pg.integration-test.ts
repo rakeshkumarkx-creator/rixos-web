@@ -162,6 +162,10 @@ describe('Stage 2C-3 Differential Income (Real PostgreSQL 16 Integration)', () =
     await prisma.user.update({ where: { id: mid.id }, data: { differentialRankId: 4 } });
     await prisma.user.update({ where: { id: down.id }, data: { differentialRankId: 6 } });
 
+    await prisma.memberPackage.updateMany({
+      where: { userId: down.id, status: 'ACTIVE' },
+      data: { nextSpinAt: new Date(Date.now() - 1000) },
+    });
     await dailySpinService.performDailySpin({
       userId: down.id,
       roiDate: '2026-12-17',
@@ -207,6 +211,10 @@ describe('Stage 2C-3 Differential Income (Real PostgreSQL 16 Integration)', () =
     await prisma.user.update({ where: { id: sponsor.id }, data: { differentialRankId: 1 } });
     await prisma.user.update({ where: { id: direct.id }, data: { differentialRankId: 1 } });
 
+    await prisma.memberPackage.updateMany({
+      where: { userId: direct.id, status: 'ACTIVE' },
+      data: { nextSpinAt: new Date(Date.now() - 1000) },
+    });
     await dailySpinService.performDailySpin({
       userId: direct.id,
       roiDate: '2026-12-17',

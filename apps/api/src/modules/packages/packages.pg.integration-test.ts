@@ -234,6 +234,12 @@ describe(
         actorId: autoUserId,
       });
 
+      // Make memberId's package due (nextSpinAt in the past) for spin eligibility tests.
+      await prisma.memberPackage.updateMany({
+        where: { userId: memberId, status: 'ACTIVE' },
+        data: { nextSpinAt: new Date(Date.now() - 1000) },
+      });
+
       // Concurrent spin attempts for memberId on the same roiDate -> exactly 1 succeeds
       const [s1, s2] = await Promise.allSettled([
         dailySpinService.performDailySpin({
@@ -252,6 +258,11 @@ describe(
 
       const spinSuccess = [s1, s2].filter((r) => r.status === 'fulfilled');
       assert.equal(spinSuccess.length, 1);
+
+      await prisma.memberPackage.updateMany({
+        where: { userId: autoUserId, status: 'ACTIVE' },
+        data: { nextSpinAt: new Date(Date.now() - 1000) },
+      });
 
       // Auto ROI batch for 2026-12-17: memberId already spun, autoUserId gets 0.50% of $1000 = $5.0000
       const batch = await dailySpinService.runAutoDailyRoiBatch({
