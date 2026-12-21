@@ -53,7 +53,7 @@ export default function HomePage() {
               </Link>
               <a
                 href="/portal/register"
-                data-auth-open="register"
+               
                 className="btn btn-web3"
               >
                 Join RIXOS

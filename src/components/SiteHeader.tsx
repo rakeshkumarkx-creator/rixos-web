@@ -112,10 +112,10 @@ export default function SiteHeader() {
             </>
           ) : (
             <>
-              <a href="/portal/login" data-auth-open="login" className="btn btn-outline">
+              <a href="/portal/login" className="btn btn-outline">
                 Login
               </a>
-              <a href="/portal/register" data-auth-open="register" className="btn btn-crimson">
+              <a href="/portal/register" className="btn btn-crimson">
                 Register
               </a>
             </>
@@ -184,7 +184,7 @@ export default function SiteHeader() {
             <>
               <a
                 href="/portal/login"
-                data-auth-open="login"
+               
                 className="btn btn-outline"
                 style={{ flex: 1 }}
                 onClick={() => setMobileOpen(false)}
@@ -193,7 +193,7 @@ export default function SiteHeader() {
               </a>
               <a
                 href="/portal/register"
-                data-auth-open="register"
+               
                 className="btn btn-crimson"
                 style={{ flex: 1 }}
                 onClick={() => setMobileOpen(false)}

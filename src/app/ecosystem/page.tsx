@@ -171,7 +171,7 @@ export default function EcosystemPage() {
           </div>
 
           <div style={{ marginTop: "2.25rem", display: "flex", gap: "1rem", flexWrap: "wrap" }}>
-            <a href="/portal/register" data-auth-open="register" className="btn btn-crimson">
+            <a href="/portal/register" className="btn btn-crimson">
               Join RIXOS Ecosystem &rarr;
             </a>
             <Link href="/business-plan" className="btn btn-web3">
