@@ -174,7 +174,7 @@ export default function MemberTeamPage() {
       directs.find((d) => placementParentOf(d) === data.rootUserId && d.placementSide === 'LEFT') ?? null;
     const rightRoot =
       directs.find((d) => placementParentOf(d) === data.rootUserId && d.placementSide === 'RIGHT') ?? null;
-    const additionalDirects = directs.filter((d) => d.id !== leftRoot?.id && d.id !== rightRoot?.id);
+    const additionalDirects = directs.filter((d) => placementParentOf(d) === null);
     const leftIds = leftRoot ? placementSubtreeIds(leftRoot.id) : new Set<string>();
     const rightIds = rightRoot ? placementSubtreeIds(rightRoot.id) : new Set<string>();
     const additionalIds = new Set(additionalDirects.flatMap((d) => Array.from(placementSubtreeIds(d.id))));
