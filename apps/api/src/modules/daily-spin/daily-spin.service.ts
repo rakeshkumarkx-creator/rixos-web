@@ -185,7 +185,9 @@ export class DailySpinService implements OnModuleInit, OnModuleDestroy {
     const activeUsers = await this.prisma.user.findMany({
       where: {
         isActive: true,
-        packages: { some: { status: 'ACTIVE' } },
+        // Auto ROI follows the same eligibility rule as manual spin:
+        // an ACTIVE package whose nextSpinAt has been reached.
+        packages: { some: { status: 'ACTIVE', nextSpinAt: { lte: new Date() } } },
         spinCycles: { none: { roiDate } },
       },
       select: { id: true },
@@ -356,12 +358,26 @@ export class DailySpinService implements OnModuleInit, OnModuleDestroy {
         const activePackages = await tx.memberPackage.findMany({
           where: { userId: params.userId, status: 'ACTIVE' },
           orderBy: { activatedAt: 'asc' },
-          select: { id: true, amountUsdt: true },
+          select: { id: true, amountUsdt: true, nextSpinAt: true },
         });
 
         if (activePackages.length === 0) {
           throw new BadRequestException(
             'No active qualifying packages found for Daily ROI.',
+          );
+        }
+
+        // Rev 9 unified eligibility: spin only when now >= nextSpinAt of the
+        // earliest due ACTIVE package (once-per-day dedupe above still applies).
+        const now = new Date();
+        const earliestNextSpinAt = activePackages.reduce<Date | null>((earliest, pkg) => {
+          const candidate = pkg.nextSpinAt ? new Date(pkg.nextSpinAt) : null;
+          if (!candidate || Number.isNaN(candidate.getTime())) return earliest;
+          return earliest === null || candidate < earliest ? candidate : earliest;
+        }, null);
+        if (earliestNextSpinAt && now.getTime() < earliestNextSpinAt.getTime()) {
+          throw new BadRequestException(
+            `Daily spin is not yet available. Next spin at ${earliestNextSpinAt.toISOString()}.`,
           );
         }
 

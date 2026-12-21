@@ -94,6 +94,66 @@ describe('DailySpinService (Stage 2C-2 Unit Tests)', () => {
     );
   });
 
+  it('rejects spin before nextSpinAt and allows spin once nextSpinAt is reached', async () => {
+    const spinCycles = new Map<string, Record<string, unknown>>();
+    let capCalls = 0;
+    let nextSpinAt = new Date(Date.now() + 60 * 60 * 1000); // 1h in the future
+    const txMock = {
+      spinCycle: {
+        findUnique: async ({
+          where,
+        }: {
+          where: { userId_roiDate: { userId: string; roiDate: string } };
+        }) => spinCycles.get(`${where.userId_roiDate.userId}:${where.userId_roiDate.roiDate}`) ?? null,
+        count: async () => spinCycles.size,
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          const row = { id: `spin-${spinCycles.size + 1}`, ...data };
+          spinCycles.set(`${data.userId}:${data.roiDate}`, row);
+          return row;
+        },
+      },
+      user: {
+        findUnique: async () => ({ id: 'u1', isActive: true }),
+      },
+      memberPackage: {
+        findMany: async () => [
+          { id: 'pkg-1', amountUsdt: { toString: () => '1000.00' }, nextSpinAt },
+        ],
+      },
+    };
+    const prismaMock = {
+      $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock),
+    };
+    const cappingMock = {
+      applyIncomeWithCap: async (input: { requestedAmountUsdt: string }) => {
+        capCalls += 1;
+        return {
+          deduplicated: false,
+          creditedUsdt: input.requestedAmountUsdt,
+          overflowUsdt: '0.0000',
+          cappedOut: false,
+          capSummary: { remainingCapUsdt: '2994.0000' },
+        };
+      },
+    };
+    const service = new DailySpinService(prismaMock as never, cappingMock as never, differentialStub as never, sameRankStub as never, { distributeOnSpinCycle: async () => [] } as never);
+
+    // Early spin: rejected, nothing recorded, cap never called.
+    await assert.rejects(
+      () => service.performDailySpin({ userId: 'u1', roiDate: '2026-12-18', actorId: 'u1', spinBpsOverride: 50 }),
+      BadRequestException,
+    );
+    assert.equal(spinCycles.size, 0);
+    assert.equal(capCalls, 0);
+
+    // Once nextSpinAt is reached, the same spin succeeds exactly once.
+    nextSpinAt = new Date(Date.now() - 1000);
+    const res = await service.performDailySpin({ userId: 'u1', roiDate: '2026-12-18', actorId: 'u1', spinBpsOverride: 50 });
+    assert.equal(res.deduplicated, false);
+    assert.equal(capCalls, 1);
+    assert.equal(spinCycles.size, 1);
+  });
+
   it('wires Differential and Same-Rank Extra into the spin tx on ACTUAL credited ROI base', async () => {
     const spinCycles = new Map<string, Record<string, unknown>>();
     const txMock = {
