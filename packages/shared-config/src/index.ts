@@ -20,6 +20,23 @@ export function isRealMoneyOperationsEnabled(
  * When DATABASE_URL is unset (unit/mocked contexts in non-production), the
  * host/db checks are skipped — there is no database to protect there.
  */
+/**
+ * Production-aware financial gate:
+ * - flag off                     -> never allowed
+ * - NODE_ENV=production          -> allowed only with flag on AND DATABASE_URL set
+ *                                   (explicit operator opt-in for go-live)
+ * - development/test             -> isolated sandbox rules only (see below)
+ */
+export function isRealMoneyAllowed(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (env.REAL_MONEY_OPERATIONS_ENABLED !== 'true') return false;
+  if (env.NODE_ENV === 'production') {
+    return Boolean(env.DATABASE_URL?.trim());
+  }
+  return isFinancialSandboxAllowed(env);
+}
+
 export function isFinancialSandboxAllowed(
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {

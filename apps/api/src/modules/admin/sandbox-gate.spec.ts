@@ -40,11 +40,24 @@ describe('P1 Sandbox Gate (assertRealMoneyEnabled / isFinancialSandboxAllowed)',
     });
   });
 
-  it('blocks production even with the flag on and a local test database', () => {
+  it('allows production only with flag on AND DATABASE_URL configured (explicit go-live opt-in)', () => {
     withEnv(
-      { REAL_MONEY_OPERATIONS_ENABLED: 'true', NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@localhost:5432/rixos_test' },
+      { REAL_MONEY_OPERATIONS_ENABLED: 'true', NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@db.internal:5432/rixos_prod' },
       () => {
+        // Sandbox helper stays false in production; the production gate is separate.
         assert.equal(isFinancialSandboxAllowed(), false);
+        assert.doesNotThrow(() => assertRealMoneyEnabled());
+      },
+    );
+    withEnv(
+      { REAL_MONEY_OPERATIONS_ENABLED: 'true', NODE_ENV: 'production', DATABASE_URL: undefined },
+      () => {
+        assert.throws(() => assertRealMoneyEnabled(), ServiceUnavailableException);
+      },
+    );
+    withEnv(
+      { REAL_MONEY_OPERATIONS_ENABLED: 'false', NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@db.internal:5432/rixos_prod' },
+      () => {
         assert.throws(() => assertRealMoneyEnabled(), ServiceUnavailableException);
       },
     );

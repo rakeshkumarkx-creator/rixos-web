@@ -11,7 +11,7 @@ import {
 import { Prisma, Role, TxStatus } from '@prisma/client';
 import {
   RIXOS_SAFETY_DEFAULTS,
-  isFinancialSandboxAllowed,
+  isRealMoneyAllowed,
   isRealMoneyOperationsEnabled,
 } from '@rixos/shared-config';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -46,7 +46,7 @@ export class DepositsService implements OnModuleInit, OnModuleDestroy {
    */
   onModuleInit() {
     if (process.env.ENABLE_DEPOSIT_AUTO_VERIFY !== 'true') return;
-    if (!isFinancialSandboxAllowed()) return;
+    if (!isRealMoneyAllowed()) return;
     const intervalMs = Number(process.env.DEPOSIT_VERIFY_INTERVAL_MS ?? 60_000);
     this.verifyTimer = setInterval(() => {
       void this.runAutoVerifyTick().catch((err) => {
