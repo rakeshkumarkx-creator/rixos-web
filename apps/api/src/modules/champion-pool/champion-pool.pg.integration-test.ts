@@ -264,6 +264,7 @@ describe('Leadership Champion Pool & Withdrawal Reject/Refund (PostgreSQL 16 Int
     const appRes = await withdrawalsService.approveWithdrawal({
       withdrawalId: wdApproveReq.withdrawal.id,
       adminId,
+      txHash: `0x${'b'.repeat(64)}`,
       now: t0,
     });
     assert.equal(appRes.deduplicated, false);

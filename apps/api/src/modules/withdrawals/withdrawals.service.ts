@@ -2,7 +2,9 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { TxStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -17,16 +19,26 @@ import {
   parsePositiveUsdt4,
 } from '../double-entry/double-entry.types';
 import { parseNonNegativeUsdt4 } from '../packages/capping.service';
+import { SystemSettingsService } from '../system-settings/system-settings.service';
+import { BscRpcVerifierService } from '../deposits/bsc-rpc-verifier.service';
+import { RIXOS_SAFETY_DEFAULTS } from '@rixos/shared-config';
 import { runSerializableWithRetry } from '../packages/serializable-retry.helper';
 
 const MIN_WITHDRAWAL_SCALED = 10n * 10_000n; // 10.0000 USDT
 
 @Injectable()
 export class WithdrawalsService {
+  private readonly logger = new Logger(WithdrawalsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly doubleEntryService: DoubleEntryService,
     private readonly championPoolService: ChampionPoolService,
+    // Optional so existing unit-test constructions stay valid; when present
+    // (production wiring) and an RPC URL is configured, payout hashes are
+    // verified on-chain before settlement.
+    @Optional() private readonly settingsService?: SystemSettingsService,
+    @Optional() private readonly bscVerifier?: BscRpcVerifierService,
   ) {}
 
   async requestWithdrawal(params: {
@@ -132,10 +144,39 @@ export class WithdrawalsService {
   async approveWithdrawal(params: {
     withdrawalId: string;
     adminId: string;
+    txHash?: string;
     now?: Date;
   }) {
     assertRealMoneyEnabled();
     const now = params.now ?? new Date();
+    const normalizedTxHash = params.txHash?.trim().toLowerCase() ?? '';
+
+    // Optional on-chain proof check (only when verifier + RPC are configured):
+    // a recorded hash must be a real USDT payout to this member for the net amount.
+    if (this.bscVerifier && this.settingsService && normalizedTxHash) {
+      const existingWd = await this.prisma.withdrawalRequest.findUnique({
+        where: { id: params.withdrawalId },
+      });
+      if (existingWd && existingWd.status === 'PENDING') {
+        const rpcUrl = (await this.settingsService.getSetting('BSC_RPC_URL'))?.trim();
+        if (rpcUrl) {
+          const chainId = await this.settingsService.getNumberSetting('BSC_CHAIN_ID', RIXOS_SAFETY_DEFAULTS.BSC_CHAIN_ID);
+          const contract =
+            (await this.settingsService.getSetting('USDT_CONTRACT_ADDRESS')) ??
+            RIXOS_SAFETY_DEFAULTS.USDT_CONTRACT_ADDRESS;
+          await this.bscVerifier.verifyPayoutTransfer({
+            rpcUrl,
+            expectedChainId: chainId,
+            usdtContractAddress: contract,
+            txHash: normalizedTxHash,
+            expectedToAddress: existingWd.toAddress,
+            expectedAmountUsdt: existingWd.netUserAmount.toString(),
+          });
+        } else {
+          this.logger.warn('BSC_RPC_URL not configured; withdrawal payout verified by format + duplicate check only.');
+        }
+      }
+    }
 
     return runSerializableWithRetry(this.prisma, async (tx) => {
       if (typeof (tx as { $executeRaw?: unknown }).$executeRaw === 'function') {
@@ -153,6 +194,21 @@ export class WithdrawalsService {
       }
       if (wd.status !== 'PENDING') {
         throw new ConflictException(`Cannot approve withdrawal in status ${wd.status}.`);
+      }
+
+      // Manual payout proof: a valid, unused BSC txHash is required before
+      // this withdrawal may be marked COMPLETED.
+      if (!/^0x[0-9a-f]{64}$/.test(normalizedTxHash)) {
+        throw new BadRequestException(
+          'A valid BSC transaction hash (0x + 64 hex chars) is required. Send the USDT payout from the company wallet first, then approve with its transaction hash.',
+        );
+      }
+      const duplicateTx = await tx.withdrawalRequest.findFirst({
+        where: { txHash: normalizedTxHash, NOT: { id: wd.id } },
+        select: { id: true },
+      });
+      if (duplicateTx) {
+        throw new ConflictException('Transaction hash already recorded for another withdrawal.');
       }
 
       const grossStr = formatUsdt4(parsePositiveUsdt4(wd.grossAmount.toString()));
@@ -213,6 +269,7 @@ export class WithdrawalsService {
         where: { id: wd.id },
         data: {
           status: 'COMPLETED',
+          txHash: normalizedTxHash,
           reviewedByAdminId: params.adminId,
           processedAt: now,
         },
@@ -229,6 +286,8 @@ export class WithdrawalsService {
             netUserAmount: netStr,
             companyFee: companyStr,
             poolFee: poolStr,
+            txHash: normalizedTxHash,
+            toAddress: wd.toAddress,
           },
           reason: `Approved withdrawal ${wd.id} with 5% Champion Pool contribution`,
         },

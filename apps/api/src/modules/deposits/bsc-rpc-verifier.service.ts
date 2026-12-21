@@ -182,6 +182,55 @@ export class BscRpcVerifierService {
     };
   }
 
+  /**
+   * Verifies a company payout transfer: receipt must exist, succeed, and contain
+   * a USDT Transfer to the expected recipient for exactly the expected amount.
+   * Used by manual withdrawal payout (admin sends from an external hot wallet,
+   * then records the hash); deposit verification above remains unchanged.
+   */
+  async verifyPayoutTransfer(params: {
+    rpcUrl: string;
+    expectedChainId: number;
+    usdtContractAddress: string;
+    txHash: string;
+    expectedToAddress: string;
+    expectedAmountUsdt: string;
+  }): Promise<{ logIndex: number }> {
+    const chainHex = await this.rpcCallFn<string>(params.rpcUrl, 'eth_chainId', []);
+    const chainId = Number.parseInt(chainHex, 16);
+    if (chainId !== params.expectedChainId) {
+      throw new BadRequestException(
+        `BSC RPC chainId mismatch: expected ${params.expectedChainId}, got ${chainId}.`,
+      );
+    }
+    const receipt = await this.rpcCallFn<EvmReceipt | null>(params.rpcUrl, 'eth_getTransactionReceipt', [
+      params.txHash,
+    ]);
+    if (!receipt) {
+      throw new BadRequestException('Payout transaction receipt not found on BSC yet.');
+    }
+    if (receipt.status !== '0x1') {
+      throw new BadRequestException('Payout transaction reverted on-chain (status !== 0x1).');
+    }
+    const targetContract = params.usdtContractAddress.toLowerCase();
+    const targetWallet = params.expectedToAddress.toLowerCase();
+    const expectedScaled = BigInt(Math.round(Number(params.expectedAmountUsdt) * 10_000));
+    const match = (receipt.logs ?? []).find((log) => {
+      if (log.address.toLowerCase() !== targetContract) return false;
+      if (!Array.isArray(log.topics) || log.topics.length < 3) return false;
+      if (log.topics[0].toLowerCase() !== BEP20_TRANSFER_TOPIC) return false;
+      if (this.topicToAddress(log.topics[2]).toLowerCase() !== targetWallet) return false;
+      const wei = BigInt(log.data);
+      return wei % WEI_PER_UNIT_4 === 0n && wei / WEI_PER_UNIT_4 === expectedScaled;
+    });
+    if (!match) {
+      throw new BadRequestException(
+        'No USDT payout Transfer to the member wallet for the payable amount found in this transaction hash.',
+      );
+    }
+    return { logIndex: Number.parseInt(match.logIndex, 16) };
+  }
+
   private topicToAddress(topic: string): string {
     const clean = topic.toLowerCase().replace(/^0x/, '');
     if (clean.length < 40) {

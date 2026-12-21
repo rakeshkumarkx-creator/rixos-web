@@ -273,6 +273,7 @@ describe('Leadership Champion Pool & 90/5/5 Withdrawals', () => {
       $transaction: async (fn: (tx: Record<string, unknown>) => Promise<unknown>) =>
         fn({
           withdrawalRequest: {
+            findFirst: async () => null,
             findUnique: async () => wdRow,
             update: async ({ data }: { data: { status: string } }) => ({
               ...wdRow,
@@ -304,6 +305,7 @@ describe('Leadership Champion Pool & 90/5/5 Withdrawals', () => {
     const res = await wdSvc.approveWithdrawal({
       withdrawalId: 'wd-99',
       adminId: 'admin-1',
+      txHash: `0x${'a'.repeat(64)}`,
     });
 
     assert.equal(res.deduplicated, false);
@@ -637,5 +639,63 @@ describe('Leadership Champion Pool & 90/5/5 Withdrawals', () => {
     assert.equal(res.deduplicated, true);
     assert.equal(batchCount, 0);
     assert.equal(poolCalls, 0);
+  });
+
+  it('11. manual payout gate: missing/invalid txHash rejected, duplicate txHash rejected, nothing settled', async () => {
+    const makeSvc = (duplicate: boolean) => {
+      let batchCountLocal = 0;
+      const wdRow = {
+        id: 'wd-payout',
+        userId: 'u1',
+        grossAmount: { toString: () => '100.0000' },
+        netUserAmount: { toString: () => '90.0000' },
+        companyFee: { toString: () => '5.0000' },
+        poolFee: { toString: () => '5.0000' },
+        toAddress: '0x1111111111111111111111111111111111111111',
+        status: 'PENDING',
+      };
+      const prismaMock = {
+        $transaction: async (fn: (tx: Record<string, unknown>) => Promise<unknown>) =>
+          fn({
+            withdrawalRequest: {
+              findUnique: async () => wdRow,
+              findFirst: async () => (duplicate ? { id: 'wd-other' } : null),
+              update: async ({ data }: { data: Record<string, unknown> }) => ({ ...wdRow, ...data }),
+            },
+            systemTreasuryWallet: { upsert: async () => ({}) },
+            auditLog: { create: async () => ({}) },
+          }),
+      };
+      const doubleEntryMock = {
+        recordBatch: async () => {
+          batchCountLocal += 1;
+          return { batch: { id: 'batch-payout' } };
+        },
+      };
+      const poolMock = { recordWithdrawalContribution: async () => ({ deduplicated: false }) };
+      const svc = new WithdrawalsService(prismaMock as never, doubleEntryMock as never, poolMock as never);
+      return { svc, batchCount: () => batchCountLocal };
+    };
+
+    const missing = makeSvc(false);
+    await assert.rejects(
+      () => missing.svc.approveWithdrawal({ withdrawalId: 'wd-payout', adminId: 'admin-1' }),
+      BadRequestException,
+    );
+    assert.equal(missing.batchCount(), 0);
+
+    const invalid = makeSvc(false);
+    await assert.rejects(
+      () => invalid.svc.approveWithdrawal({ withdrawalId: 'wd-payout', adminId: 'admin-1', txHash: '0x1234' }),
+      BadRequestException,
+    );
+    assert.equal(invalid.batchCount(), 0);
+
+    const dup = makeSvc(true);
+    await assert.rejects(
+      () => dup.svc.approveWithdrawal({ withdrawalId: 'wd-payout', adminId: 'admin-1', txHash: `0x${'c'.repeat(64)}` }),
+      ConflictException,
+    );
+    assert.equal(dup.batchCount(), 0);
   });
 });

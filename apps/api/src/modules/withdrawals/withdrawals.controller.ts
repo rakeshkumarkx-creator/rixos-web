@@ -48,10 +48,12 @@ export class AdminWithdrawalsController {
   async approveWithdrawal(
     @Req() req: { user: AuthenticatedUser },
     @Param('id') id: string,
+    @Body() body: { txHash?: string },
   ) {
     return this.withdrawalsService.approveWithdrawal({
       withdrawalId: id,
       adminId: req.user.userId,
+      txHash: body?.txHash,
     });
   }
 

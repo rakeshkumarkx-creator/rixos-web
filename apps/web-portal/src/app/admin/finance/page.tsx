@@ -262,14 +262,26 @@ export default function AdminFinancePage() {
                     <button
                       type="button"
                       disabled={!realMoneyEnabled || busyId !== null}
-                      onClick={() =>
+                      onClick={() => {
+                        const txHash = window.prompt(
+                          `Payout first: send ${formatUsdtDisplay(w.netUserAmount)} USDT to ${w.toAddress} from the company hot wallet, then paste the BSC transaction hash (0x + 64 hex chars):`,
+                        );
+                        if (!txHash) return;
+                        if (!/^0x[0-9a-fA-F]{64}$/.test(txHash.trim())) {
+                          setNotice({ text: 'Invalid transaction hash format (expected 0x + 64 hex chars).', isError: true });
+                          return;
+                        }
                         void act(
                           w.id,
-                          () => apiFetch(`/admin/withdrawals/${w.id}/approve`, { method: 'POST' }),
-                          'Withdrawal approved and settled 90/5/5.',
-                          `Approve withdrawal ${w.id} ($${formatUsdtDisplay(w.grossAmount)} USDT gross, $${formatUsdtDisplay(w.netUserAmount)} net, 90/5/5 split)?`,
-                        )
-                      }
+                          () =>
+                            apiFetch(`/admin/withdrawals/${w.id}/approve`, {
+                              method: 'POST',
+                              body: JSON.stringify({ txHash: txHash.trim() }),
+                            }),
+                          'Withdrawal completed and settled 90/5/5.',
+                          `Complete withdrawal ${w.id}? Payable $${formatUsdtDisplay(w.netUserAmount)} USDT to ${w.toAddress} (gross $${formatUsdtDisplay(w.grossAmount)}, 90/5/5 split), tx ${txHash.trim().slice(0, 18)}…`,
+                        );
+                      }}
                       className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       Approve
