@@ -115,4 +115,32 @@ describe('Differential Dashboard & Income Reports (Stage 2C-3 Unit Tests)', () =
     assert.equal(nov.championPoolPayoutUsdt, '150.0000');
     assert.equal(nov.totalIncomeUsdt, '210.0000');
   });
+
+  it('exposes levelNumber on transactions (column wins, else parsed from generation lockKey)', async () => {
+    const base = {
+      memberId: 'u1',
+      uplineId: 'u0',
+      downlineId: 'u2',
+      rankName: 'Unranked',
+      roiPercentage: { toString: () => '0.50' },
+      eligibleRoiBase: { toString: () => '1000.0000' },
+      entryStatus: 'CREDITED',
+      qualificationStatus: 'Qualified',
+      transactionDate: new Date('2026-12-17T00:00:00Z'),
+    };
+    const prismaMock = {
+      incomeLedger: {
+        findMany: async () => [
+          { ...base, id: 'a', incomeType: 'GENERATION_LEVEL', incomeAmount: { toString: () => '1.5000' }, levelNumber: 3, lockKey: 'gen:spin1:u1:L3' },
+          { ...base, id: 'b', incomeType: 'GENERATION_LEVEL', incomeAmount: { toString: () => '0.7500' }, levelNumber: null, lockKey: 'gen:spin2:u1:L7' },
+          { ...base, id: 'c', incomeType: 'PERSONAL_ROI', incomeAmount: { toString: () => '5.0000' }, levelNumber: null, lockKey: 'spin:spin3:u1' },
+        ],
+      },
+    };
+    const svc = new IncomeReportsService(prismaMock as never);
+    const rows = await svc.listTransactions({ userId: 'u1' });
+    assert.equal(rows[0].levelNumber, 3);
+    assert.equal(rows[1].levelNumber, 7);
+    assert.equal(rows[2].levelNumber, null);
+  });
 });

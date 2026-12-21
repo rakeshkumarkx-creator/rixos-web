@@ -756,7 +756,7 @@ export default function MemberWalletsPage() {
         </section>
 
         {/* Recent Transactions */}
-        <section className="wo-wallet-card rixos-enter rounded-3xl p-4 sm:p-5" aria-label="Recent transactions">
+        <section className="wo-wallet-card rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5" aria-label="Recent transactions" id="wallet-history">
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-black text-white sm:text-base">
               <span className="h-4 w-1 rounded-full bg-gradient-to-b from-fuchsia-400 to-violet-600" aria-hidden="true" />

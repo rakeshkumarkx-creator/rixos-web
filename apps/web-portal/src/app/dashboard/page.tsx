@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
-import { AnimatedBar, AnimatedMoney } from '@/components/viz';
+import { AnimatedBar, TrophySvg } from '@/components/viz';
 import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
 
 interface MemberOverviewResponse {
@@ -20,9 +20,13 @@ interface MemberOverviewResponse {
   };
   capSummary: {
     combinedInvestmentUsdt: string;
-    capMultiplier: number;
-    totalCapUsdt: string;
-    consumedCapUsdt: string;
+    capMultiplier: string | number;
+    maxCapUsdt?: string;
+    totalConsumedForCapUsdt?: string;
+    roiCapConsumedUsdt?: string;
+    workingCapConsumedUsdt?: string;
+    totalCapUsdt?: string;
+    consumedCapUsdt?: string;
     remainingCapUsdt: string;
   };
   announcementBanner?: string | null;
@@ -93,6 +97,18 @@ interface IncomeSummaryRow {
 
 interface TeamRewardStatusResponse {
   totalFreshBv: string;
+  powerLegBv?: string;
+  otherLegsBv?: string;
+  slabs?: Array<{
+    slabIndex: number;
+    slabBv?: number;
+    rewardUsdt: number;
+    claimCount: number;
+    eligibleNow: boolean;
+    inCooldown?: boolean;
+    requiredPowerBv?: string;
+    requiredOtherBv?: string;
+  }>;
 }
 
 interface CasinoStatusResponse {
@@ -178,11 +194,11 @@ function rankTierColors(rankId: number): { a: string; b: string } {
   return { a: '#94a3b8', b: '#334155' };
 }
 
-function DifferentialRankBadge({ rankId }: { rankId: number }) {
+function DifferentialRankBadge({ rankId, className = 'h-28 w-28 sm:h-32 sm:w-32' }: { rankId: number; className?: string }) {
   const c = rankTierColors(rankId);
   const gid = `diff-rank-${rankId}`;
   return (
-    <svg viewBox="0 0 120 120" className="h-28 w-28 sm:h-32 sm:w-32" role="img" aria-label={`Rank ${rankId} badge`}>
+    <svg viewBox="0 0 120 120" className={className} role="img" aria-label={`Rank ${rankId} badge`}>
       <defs>
         <linearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor={c.a} />
@@ -255,8 +271,21 @@ function SpinWheelSvg({
           <stop offset="60%" stopColor="#f59e0b" />
           <stop offset="100%" stopColor="#92400e" />
         </radialGradient>
+        <linearGradient id="wheelWinner" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#fbbf24" />
+          <stop offset="55%" stopColor="#f59e0b" />
+          <stop offset="100%" stopColor="#d97706" />
+        </linearGradient>
+        <radialGradient id="wheelSheen" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.20" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </radialGradient>
       </defs>
       <circle cx={cx} cy={cy} r={97} fill="#12082a" stroke="url(#wheelGold)" strokeWidth="5" />
+      {Array.from({ length: 8 }, (_, i) => {
+        const dot = polarPoint(cx, cy, 97, i * 45 + 22.5);
+        return <circle key={i} cx={dot.x} cy={dot.y} r="2.1" fill="#fde68a" opacity="0.9" />;
+      })}
       <g
         className={`spin-wheel-rotor${spinning ? '' : ' spin-wheel-idle'}`}
         style={{ transform: `rotate(${rotation}deg)` }}
@@ -272,9 +301,9 @@ function SpinWheelSvg({
             <g key={value} opacity={dimmed ? 0.45 : 1}>
               <path
                 d={describeSegment(cx, cy, 92, 30, start, start + WHEEL_SEGMENT_DEG)}
-                fill={isWinner ? '#f59e0b' : i % 2 === 0 ? '#6d28d9' : '#2563eb'}
-                stroke={isWinner ? '#fde68a' : '#0b0618'}
-                strokeWidth={isWinner ? 2 : 1}
+                fill={isWinner ? 'url(#wheelWinner)' : ['#7c3aed', '#c026d3', '#4f46e5', '#9333ea'][i % 4]}
+                stroke={isWinner ? '#fde68a' : 'rgba(8,4,20,0.85)'}
+                strokeWidth={isWinner ? 2.5 : 1.5}
               />
               <text
                 x={labelPos.x}
@@ -295,6 +324,8 @@ function SpinWheelSvg({
           );
         })}
       </g>
+      <ellipse cx="72" cy="64" rx="58" ry="30" fill="url(#wheelSheen)" transform="rotate(-28 72 64)" pointerEvents="none" />
+      <circle cx={cx} cy={cy} r={31} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1" strokeDasharray="2 3" />
       <circle cx={cx} cy={cy} r={27} fill="url(#wheelHub)" stroke="#fde68a" strokeWidth="2" />
       <text
         x={cx}
@@ -307,10 +338,44 @@ function SpinWheelSvg({
       >
         R
       </text>
-      <polygon points="100,1 86,20 114,20" fill="#dc2626" stroke="#fbbf24" strokeWidth="2" strokeLinejoin="round" />
+      <polygon points="100,0 85,21 115,21" fill="url(#wheelGold)" stroke="#92400e" strokeWidth="1.5" strokeLinejoin="round" />
+      <circle cx="100" cy="13" r="3.2" fill="#fff7ed" stroke="#92400e" strokeWidth="1.2" />
     </svg>
   );
 }
+
+function PfSvg({ children, size = 24 }: { children: React.ReactNode; size?: number }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {children}
+    </svg>
+  );
+}
+
+const PfIcons = {
+  eye: (<><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="3" /></>),
+  eyeOff: (<><path d="M3 3l18 18" /><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a17.6 17.6 0 0 1-2.9 3.6M6.6 7.6A16.8 16.8 0 0 0 2.5 12S6 18 12 18c1.2 0 2.3-.2 3.3-.6" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></>),
+  wallet: (<><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h11.2L19 3.2A1.5 1.5 0 0 1 20.4 4.7V7" /><path d="M3 7.5V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2H5.6A2.6 2.6 0 0 1 3 5.4" /><circle cx="16.6" cy="14.6" r="1.3" fill="currentColor" stroke="none" /></>),
+  layers: (<><path d="M12 3 3 8l9 5 9-5-9-5Z" /><path d="m3.5 13 8.5 4.7L20.5 13" /></>),
+  balance: (<><rect x="2.8" y="6" width="18.4" height="13" rx="3" /><path d="M2.8 10.2h18.4" /><circle cx="16.8" cy="14.6" r="1.3" fill="currentColor" stroke="none" /></>),
+  roi: (<><path d="M4 20h16" /><path d="M7.5 16.5v-4M12 16.5v-8M16.5 16.5v-6" /><path d="m5 9.5 4-3.5 3 2.5 4.5-4.5" /><path d="M16.8 3.8h2.9v2.9" /></>),
+  withdrawn: (<><path d="M12 3v11" /><path d="m7.5 9.5 4.5 4.5 4.5-4.5" /><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15" /></>),
+  package: (<><path d="M12 3 4 7v10l8 4 8-4V7l-8-4Z" /><path d="M4 7l8 4 8-4" /><path d="M12 11v9" /></>),
+  percent: (<><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-7 7" /><circle cx="9.2" cy="9.2" r="1.15" fill="currentColor" stroke="none" /><circle cx="14.8" cy="14.8" r="1.15" fill="currentColor" stroke="none" /></>),
+  deposit: (<><path d="M12 3v10" /><path d="m8 9 4 4 4-4" /><path d="M4 16.5V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2.5" /></>),
+  withdraw: (<><path d="M6.5 17.5 17 7" /><path d="M8.5 7H17v8.5" /></>),
+};
 
 export default function MemberDashboardHomePage() {
   const [overview, setOverview] = useState<MemberOverviewResponse | null>(null);
@@ -326,6 +391,7 @@ export default function MemberDashboardHomePage() {
   const [copiedId, setCopiedId] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [hideBalance, setHideBalance] = useState(false);
+  const [portfolioVisible, setPortfolioVisible] = useState(false);
   const [teamSummary, setTeamSummary] = useState<TeamSummaryResponse | null>(null);
 
   // Phase D tiles only: team totals are best-effort — a failure here must never
@@ -337,7 +403,73 @@ export default function MemberDashboardHomePage() {
       .catch(() => { if (!cancelled) setTeamSummary(null); });
     return () => { cancelled = true; };
   }, []);
-  const [walletTab, setWalletTab] = useState<'main' | 'income'>('main');
+
+  const [diffFlow, setDiffFlow] = useState<{
+    blockedDifferentialUsdt: string;
+    totalDifferentialIncomeUsdt: string;
+    recentEvents: Array<{ downlineRoiPct: string | null; appliedDifferentialPct: string | null }>;
+  } | null>(null);
+  const [incomeTxs, setIncomeTxs] = useState<Array<{
+    id: string;
+    incomeType: string;
+    incomeAmount: string;
+    entryStatus: string;
+    transactionDate: string;
+    levelNumber?: number | null;
+  }>>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<typeof diffFlow>('/differential/dashboard')
+      .then((v) => { if (!cancelled) setDiffFlow(v); })
+      .catch(() => { if (!cancelled) setDiffFlow(null); });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<typeof incomeTxs>('/income-reports/transactions?take=500')
+      .then((v) => { if (!cancelled) setIncomeTxs(Array.isArray(v) ? v : []); })
+      .catch(() => { if (!cancelled) setIncomeTxs([]); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const [excellencePlans, setExcellencePlans] = useState<Array<{ amountUsdt: string; excellenceAward?: string }>>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<Array<{ amountUsdt: string; excellenceAward?: string }>>('/packages/plans')
+      .then((v) => { if (!cancelled) setExcellencePlans(Array.isArray(v) ? v : []); })
+      .catch(() => { if (!cancelled) setExcellencePlans([]); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const [poolData, setPoolData] = useState<{
+    activeCycle: {
+      cycleNumber: number;
+      status: string;
+      totalPoolCollectionUsdt: string;
+      startedAt: string | null;
+      endsAt: string | null;
+      remainingDaysCountdown: number;
+    } | null;
+    currentHighestRankHolder: { email: string; rankName: string; differentialRankId: number; cumulativeLegBusinessUsdt: string } | null;
+    winnerDetails: { email: string; rankName: string; differentialRankId: number } | null;
+    distributionHistory: Array<{
+      cycleNumber: number;
+      totalCollectedUsdt: string;
+      releasedAt: string | null;
+      winner: { email: string; rankName: string; amountUsdt: string; releasedAt: string } | null;
+    }>;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<typeof poolData>('/champion-pool/status')
+      .then((v) => { if (!cancelled) setPoolData(v); })
+      .catch(() => { if (!cancelled) setPoolData(null); });
+    return () => { cancelled = true; };
+  }, []);
 
   const [spinning, setSpinning] = useState(false);
   const [spinResult, setSpinResult] = useState<SpinActionResponse | null>(null);
@@ -470,113 +602,83 @@ export default function MemberDashboardHomePage() {
     setSpinPopupOpen(false);
   };
 
-  const capConsumedUsdt = overview?.capSummary.consumedCapUsdt ?? '0';
-  const capTotalUsdt = overview?.capSummary.totalCapUsdt ?? '0';
+  const capConsumedUsdt = overview?.capSummary.totalConsumedForCapUsdt ?? overview?.capSummary.consumedCapUsdt ?? '0';
+  const capTotalUsdt = overview?.capSummary.maxCapUsdt ?? overview?.capSummary.totalCapUsdt ?? '0';
   const capProgressPct = Number(capTotalUsdt) > 0
     ? Math.min(100, Math.max(0, (Number(capConsumedUsdt) / Number(capTotalUsdt)) * 100))
+    : 0;
+  const totalInvestmentUsdt = overview?.capSummary.combinedInvestmentUsdt ?? activePackageUsdt;
+  const availableBalanceUsdt = wallets?.mainUsdtBalance ?? '0';
+  const totalPortfolioUsdt = sumUsdt4([availableBalanceUsdt, activePackageUsdt]);
+  const earningCapUsedX = Number(totalInvestmentUsdt) > 0
+    ? Number(capConsumedUsdt) / Number(totalInvestmentUsdt)
     : 0;
   const unlockedGenPct = Math.min(
     100,
     Math.round(((overview?.user.unlockedGenerationLevels ?? 0) / 21) * 100),
   );
-  const activePackages = (packagesData?.packages ?? []).filter((pkg) => pkg.status === 'ACTIVE');
-
-  const selectedHoldingUsdt =
-    walletTab === 'main'
-      ? wallets?.mainUsdtBalance ?? '0'
-      : lifetimeTotals.totalEarned;
-
-  const walletCards = [
-    {
-      label: 'Main Wallet',
-      sub: 'Deposit & Withdrawal Balance',
-      amount: wallets?.mainUsdtBalance ?? '0.0000',
-      tone: 'from-sky-500/25 to-blue-900/35 border-sky-400/40',
-    },
-    {
-      label: 'Personal ROI',
-      sub: 'Daily Spin & Auto ROI Wallet',
-      amount: wallets?.personalRoiWallet ?? '0.0000',
-      tone: 'from-blue-600/25 to-indigo-950/45 border-blue-400/40',
-    },
-    {
-      label: 'Direct & Level Wallet',
-      sub: 'Direct + Generation + Excellence',
-      amount: wallets?.directLevelWallet ?? '0.0000',
-      tone: 'from-violet-600/25 to-purple-950/45 border-violet-400/40',
-    },
-    {
-      label: 'Differential Income',
-      sub: `Blocked: $${formatUsdtDisplay(wallets?.blockedDifferential)}`,
-      amount: wallets?.differentialWallet ?? '0.0000',
-      tone: 'from-fuchsia-600/25 to-purple-950/45 border-fuchsia-400/40',
-    },
-    {
-      label: 'Same Rank Extra (20%)',
-      sub: 'Direct Same-Rank Match Wallet',
-      amount: wallets?.sameRankExtraWallet ?? '0.0000',
-      tone: 'from-amber-500/20 to-orange-950/40 border-amber-400/40',
-    },
-    {
-      label: 'Reward & Pool Wallet',
-      sub: 'Team Business Reward + Champion Pool',
-      amount: wallets?.rewardPoolWallet ?? '0.0000',
-      tone: 'from-emerald-500/20 to-teal-950/40 border-emerald-400/40',
-    },
-  ];
-
-  const incomeStreams = [
-    {
-      title: 'PERSONAL DAILY SPIN ROI',
-      sub: '0.40% – 0.70% / day',
-      type: 'PERSONAL_ROI',
-      amount: lifetimeTotals.personalRoi,
-    },
-    {
-      title: 'DIRECT REFERRAL INCOME',
-      sub: 'Instant Sponsor Bonus',
-      type: 'DIRECT_REFERRAL',
-      amount: lifetimeTotals.directReferral,
-    },
-    {
-      title: 'GENERATION LEVEL INCOME',
-      sub: overview && overview.user.unlockedGenerationLevels > 0 ? `L1 – L${overview.user.unlockedGenerationLevels} Unlocked` : 'L1 – L21 Tree',
-      type: 'GENERATION_LEVEL',
-      amount: lifetimeTotals.generationLevel,
-    },
-    {
-      title: 'EXCELLENCE AWARD',
-      sub: '25-Pair Matching Bonus',
-      type: 'EXCELLENCE_AWARD',
-      amount: lifetimeTotals.excellenceAward,
-    },
-    {
-      title: 'TEAM BUSINESS REWARD',
-      sub: `Fresh BV: ${formatUsdtDisplay(teamBv?.totalFreshBv)}`,
-      type: 'TEAM_BUSINESS_REWARD',
-      amount: lifetimeTotals.teamBusinessReward,
-    },
-    {
-      title: 'DIFFERENTIAL INCOME',
-      sub: overview?.user.rankName ?? `Rank ${overview?.user.differentialRankId ?? 0}`,
-      type: 'DIFFERENTIAL_INCOME',
-      amount: lifetimeTotals.differentialIncome,
-    },
-    {
-      title: 'SAME RANK EXTRA (20%)',
-      sub: 'Same-Rank Match',
-      type: 'SAME_RANK_EXTRA_20',
-      amount: lifetimeTotals.sameRankExtra,
-    },
-    {
-      title: 'CHAMPION POOL (100D)',
-      sub: '100-Day Pool Payout',
-      type: 'CHAMPION_POOL_PAYOUT',
-      amount: lifetimeTotals.championPoolPayout,
-    },
-  ];
-
   const shareText = encodeURIComponent(`Join RIXOS GLOBAL with my referral link: ${referralLink}`);
+
+  const poolElapsedPct = (() => {
+    const started = poolData?.activeCycle?.startedAt ? new Date(poolData.activeCycle.startedAt).getTime() : NaN;
+    const ends = poolData?.activeCycle?.endsAt ? new Date(poolData.activeCycle.endsAt).getTime() : NaN;
+    if (!Number.isFinite(started) || !Number.isFinite(ends) || ends <= started) return 0;
+    return Math.min(100, Math.max(0, ((Date.now() - started) / (ends - started)) * 100));
+  })();
+  const poolRecentWinners = (poolData?.distributionHistory ?? []).filter((d) => d.winner).slice(0, 3);
+  const maskEmail = (email: string) => {
+    const at = email.indexOf('@');
+    if (at < 1) return email;
+    return `${email.slice(0, 1)}***${email.slice(at)}`;
+  };
+
+  const incomeTimeBars = [...incomeRows]
+    .sort((a, b) => a.period.localeCompare(b.period))
+    .slice(-6)
+    .map((r) => {
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const m = Number.parseInt(r.period.slice(5, 7), 10);
+      return {
+        label: monthNames[m - 1] ?? r.period.slice(2),
+        value: Number(r.totalIncomeUsdt) || 0,
+      };
+    });
+  const incomeTimeMax = Math.max(...incomeTimeBars.map((b) => b.value), 0);
+  const levelIncomeByLevel = new Map<number, number>();
+  for (const tx of incomeTxs) {
+    if (tx.incomeType !== 'GENERATION_LEVEL' || tx.entryStatus !== 'CREDITED' || !tx.levelNumber) continue;
+    levelIncomeByLevel.set(tx.levelNumber, (levelIncomeByLevel.get(tx.levelNumber) ?? 0) + (Number(tx.incomeAmount) || 0));
+  }
+  const maxPresentLevel = levelIncomeByLevel.size ? Math.max(...levelIncomeByLevel.keys()) : 0;
+  const levelBars = Array.from({ length: maxPresentLevel }, (_, i) => ({
+    label: `L${i + 1}`,
+    value: levelIncomeByLevel.get(i + 1) ?? 0,
+  }));
+  const levelMax = Math.max(...levelBars.map((b) => b.value), 0);
+  const excellenceRows = excellencePlans.length > 0
+    ? excellencePlans.map((pl) => ({ pair: String(pl.amountUsdt), reward: String(pl.excellenceAward ?? '0') }))
+    : [
+        { pair: '100', reward: '25' },
+        { pair: '500', reward: '100' },
+        { pair: '1000', reward: '200' },
+        { pair: '2500', reward: '500' },
+        { pair: '5000', reward: '1000' },
+      ];
+  const rewardSlabs = teamBv?.slabs ?? [];
+  const rewardAchieved = rewardSlabs.filter((s) => s.claimCount > 0).length;
+  const rewardPowerNum = Number(teamBv?.powerLegBv ?? 0) || 0;
+  const rewardOtherNum = Number(teamBv?.otherLegsBv ?? 0) || 0;
+  const rewardPowerPct = rewardPowerNum + rewardOtherNum > 0
+    ? (rewardPowerNum / (rewardPowerNum + rewardOtherNum)) * 100
+    : 0;
+  const recentTxRows = incomeTxs.slice(0, 5).map((tx) => ({
+    ...tx,
+    label: tx.incomeType
+      .replace(/_/g, ' ')
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase()),
+    levelLabel: tx.incomeType === 'GENERATION_LEVEL' && tx.levelNumber ? `L${tx.levelNumber}` : null,
+  }));
 
   return (
     <PortalShell>
@@ -587,175 +689,7 @@ export default function MemberDashboardHomePage() {
           </div>
         )}
 
-        {/* 1. Wealth Orbit-Style Profile Hero Card */}
-        <section className="rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '0ms' }}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-purple-300">
-              RIXOS GLOBAL · MEMBER HUB
-            </span>
-            <span
-              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
-                overview?.user.isActive
-                  ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
-                  : 'border-rose-400/50 bg-rose-500/20 text-rose-300'
-              }`}
-            >
-              {overview?.user.isActive ? 'ACCOUNT ACTIVE' : 'ACCOUNT INACTIVE'}
-            </span>
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-fuchsia-400/50 bg-gradient-to-br from-violet-600/70 to-blue-600/70 text-sm font-black text-white shadow-md shadow-purple-500/30">
-                {overview ? overview.user.username.slice(0, 2).toUpperCase() : 'RX'}
-              </div>
-              <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  WELCOME BACK
-                </div>
-                <h1 className="text-lg font-black text-white sm:text-xl">
-                  Hello, {overview?.user.username ?? (loading ? 'Loading…' : 'Member')}
-                </h1>
-                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-purple-200/80">
-                  <span>MEMBER ID: <strong>{overview?.user.referralCode ?? '—'}</strong></span>
-                  <button
-                    type="button"
-                    onClick={handleCopyId}
-                    className="rounded-md border border-purple-400/35 px-2 py-0.5 text-[10px] font-semibold text-purple-200 hover:bg-purple-500/20"
-                  >
-                    {copiedId ? 'Copied' : 'Copy ID'}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href="/dashboard/income"
-                className="rounded-xl border border-purple-400/35 rixos-tile px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-purple-900/30"
-              >
-                Statistics
-              </Link>
-              <Link
-                href="/dashboard/profile#change-password"
-                className="rounded-xl border border-purple-400/35 rixos-tile px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-purple-900/30"
-              >
-                Edit Profile
-              </Link>
-            </div>
-          </div>
-        </section>
-
-        {/* 1B. Investment Summary + Quick Actions (Phase B presentation) */}
-        <section className="rixos-enter" style={{ animationDelay: '40ms' }} aria-label="Investment summary">
-          <div className="rixos-glass grid gap-4 rounded-3xl p-4 sm:grid-cols-2 sm:gap-6 sm:p-5">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-200">
-                <svg viewBox="0 0 24 24" className="h-5 w-5 text-amber-300" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <ellipse cx="8" cy="6" rx="6" ry="3" /><path d="M2 6v6c0 1.7 2.7 3 6 3s6-1.3 6-3V6M2 12v6c0 1.7 2.7 3 6 3s6-1.3 6-3v-6" /><path d="M18.5 15.5h5M21 13v5" />
-                </svg>
-                My Investment
-              </div>
-              <div className="mt-1.5 text-3xl font-black tracking-tight text-white sm:text-4xl">
-                {hideBalance ? '••••••' : `$${formatUsdtDisplay(activePackageUsdt)}`}
-              </div>
-              <div className="mt-1 text-[11px] text-slate-400">
-                Active package{packagesData ? ` · ${packagesData.packages.filter((p) => p.status === 'ACTIVE').length} running` : ''}
-              </div>
-            </div>
-            <div className="grid grid-cols-1 gap-2 border-purple-400/20 sm:border-l sm:pl-6">
-              <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-2 text-[11px] font-semibold text-slate-300">
-                  <svg viewBox="0 0 24 24" className="h-4 w-4 text-fuchsia-300" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
-                  Total ROI Earned
-                </span>
-                <span className="text-sm font-black text-emerald-300">
-                  {hideBalance ? '••••••' : `$${formatUsdtDisplay(lifetimeTotals.personalRoi)}`}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-2 text-[11px] font-semibold text-slate-300">
-                  <svg viewBox="0 0 24 24" className="h-4 w-4 text-violet-300" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h13v3M3 7v10a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z" /><path d="M16.5 13.5h.01" /></svg>
-                  Total Withdrawal
-                </span>
-                <span className="text-sm font-black text-white">
-                  {hideBalance ? '••••••' : `$${formatUsdtDisplay(wallets?.totalWithdrawn ?? '0')}`}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-3 grid grid-cols-4 gap-2 sm:gap-3">
-            {[
-              {
-                label: 'Invest',
-                href: '/dashboard/packages',
-                icon: <><ellipse cx="9" cy="5.5" rx="6" ry="2.8" /><path d="M3 5.5v6c0 1.5 2.7 2.8 6 2.8s6-1.3 6-2.8v-6M3 11.5v6c0 1.5 2.7 2.8 6 2.8 1.2 0 2.3-.2 3.2-.5" /><path d="M18 15.5h4M20 13.5v4" /></>,
-                tone: 'border-fuchsia-400/40 from-fuchsia-600/25 to-purple-950/60 text-fuchsia-100',
-              },
-              {
-                label: 'Daily Spin',
-                href: '#daily-roi-spin',
-                icon: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="1.6" /><path d="M12 3v7.4M12 13.6V21M3 12h7.4M13.6 12H21M5.6 5.6l5.2 5.2M13.2 13.2l5.2 5.2M18.4 5.6l-5.2 5.2M10.8 13.2l-5.2 5.2" /></>,
-                tone: 'border-violet-400/40 from-violet-600/25 to-indigo-950/60 text-violet-100',
-              },
-              {
-                label: 'Casino Game',
-                href: '/dashboard/game-zone',
-                icon: <><path d="M6 11h4M8 9v4M15 12.5h.01M18 9.5h.01" /><path d="M17.3 5H6.7a4.7 4.7 0 0 0-4.6 5.6l.9 4.6A3 3 0 0 0 6 17.6c.8 0 1.6-.4 2.1-1L9.4 15h5.2l1.3 1.6c.5.6 1.3 1 2.1 1a3 3 0 0 0 3-2.4l.9-4.6A4.7 4.7 0 0 0 17.3 5z" /></>,
-                tone: 'border-amber-400/40 from-amber-500/20 to-yellow-950/60 text-amber-100',
-              },
-              {
-                label: 'Pool',
-                href: '/champion-pool',
-                icon: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>,
-                tone: 'border-cyan-400/40 from-cyan-500/20 to-sky-950/60 text-cyan-100',
-              },
-            ].map((tile) => (
-              <Link
-                key={tile.label}
-                href={tile.href}
-                className={`wo-quick-tile flex flex-col items-center gap-1.5 rounded-2xl border bg-gradient-to-b px-2 py-3 text-center text-[11px] font-bold sm:py-4 ${tile.tone}`}
-              >
-                <svg viewBox="0 0 24 24" className="h-6 w-6 sm:h-7 sm:w-7" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  {tile.icon}
-                </svg>
-                {tile.label}
-              </Link>
-            ))}
-          </div>
-        </section>
-
-        {/* 1C. Compact Daily ROI Spin Banner (Phase C presentation) */}
-        <a
-          href="#daily-roi-spin"
-          aria-label="Go to Daily ROI Spin wheel"
-          className="wo-roi-panel wo-spin-compact rixos-glass rixos-enter block rounded-3xl p-4 sm:p-5"
-          style={{ animationDelay: '60ms' }}
-        >
-          <div className="flex items-center gap-4">
-            <div className="min-w-0 flex-1">
-              <h2 className="text-lg font-black tracking-tight text-white sm:text-xl">
-                Daily ROI <span className="bg-gradient-to-r from-fuchsia-300 to-violet-400 bg-clip-text text-transparent">Spin</span>
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-300">Spin Daily &amp; Earn</p>
-              <div className="mt-1.5 text-base font-black text-amber-300 sm:text-lg">0.40% – 0.70% ROI</div>
-              <span className="mt-3 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-violet-600 via-fuchsia-600 to-purple-600 px-5 py-2 text-xs font-black uppercase tracking-widest text-white shadow-[0_8px_24px_rgba(217,70,239,0.4)]">
-                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current" aria-hidden="true"><path d="M6 4.5v15l13-7.5-13-7.5z" /></svg>
-                {spinning ? 'Spinning…' : latestSpin ? "Today's ROI" : 'Spin Now'}
-              </span>
-            </div>
-            <div className="wo-roi-wheel-wrap relative h-24 w-24 shrink-0 sm:h-28 sm:w-28" aria-hidden="true">
-              <SpinWheelSvg
-                rotation={wheelRotation}
-                highlightedIndex={highlightedIndex}
-                spinning={spinning}
-                className="h-full w-full drop-shadow-[0_0_14px_rgba(168,85,247,0.5)]"
-              />
-            </div>
-          </div>
-        </a>
-
+        {/* Casino banner — top of the portfolio home */}
         {/* 2. Casino Banner (Member Space Only) — top of dashboard */}
         <Link
           href="/dashboard/game-zone"
@@ -773,290 +707,182 @@ export default function MemberDashboardHomePage() {
           </span>
         </Link>
 
-{/* 3. Daily ROI Spin Wheel + 3X Income Capping (Side by Side on Desktop) */}
-        <div className="space-y-4">
-          {/* Daily ROI Spin Wheel — full-width banner (Phase A presentation) */}
-          <section id="daily-roi-spin" className="wo-roi-panel rixos-glass rounded-3xl p-4 sm:p-6 rixos-enter" style={{ animationDelay: '210ms' }} aria-label="Daily ROI Spin">
-            <div className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-              {/* Left: title + range + auto-roi note */}
-              <div className="order-1">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-fuchsia-400/40 bg-fuchsia-600/20 text-fuchsia-200">
-                    <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /><path d="m9 16 2 2 4-4" />
-                    </svg>
-                  </span>
-                  <div>
-                    <h2 className="text-xl font-black italic tracking-tight text-white sm:text-2xl">
-                      Daily ROI <span className="bg-gradient-to-r from-fuchsia-300 to-violet-400 bg-clip-text text-transparent">Spin</span>
-                    </h2>
-                    <p className="text-xs text-slate-300">Spin Daily &amp; Earn Your ROI</p>
-                  </div>
-                </div>
 
-                <div className="mt-4 flex items-center gap-3 rounded-2xl border border-purple-400/25 rixos-tile px-4 py-3">
-                  <svg viewBox="0 0 24 24" className="h-8 w-8 shrink-0 text-fuchsia-300" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-                    <path d="M6 20v-6M12 20V10M18 20v-10" />
-                  </svg>
-                  <div>
-                    <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">ROI Range</div>
-                    <div className="font-black text-amber-300 sm:text-lg">0.40% – 0.70%</div>
-                  </div>
-                </div>
-
-                <div className="mt-3 flex items-start gap-3 rounded-2xl border border-purple-400/25 rixos-tile px-4 py-3">
-                  <svg viewBox="0 0 24 24" className="mt-0.5 h-5 w-5 shrink-0 text-fuchsia-200" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" />
-                  </svg>
-                  <p className="text-xs leading-relaxed text-slate-300">
-                    If you don’t spin today, you will receive a default <strong className="text-amber-300">0.50% ROI</strong> for the day.
-                  </p>
-                </div>
-              </div>
-
-              {/* Center: wheel + pedestal + spin button */}
-              <div className="order-2 mx-auto w-full max-w-xs text-center">
-                <div className="wo-roi-wheel-wrap relative mx-auto h-56 w-56 sm:h-64 sm:w-64" aria-hidden="true">
-                  <span className="wo-spin-pointer" />
-                  <SpinWheelSvg
-                    rotation={wheelRotation}
-                    highlightedIndex={highlightedIndex}
-                    spinning={spinning}
-                    className="h-full w-full drop-shadow-[0_0_18px_rgba(168,85,247,0.5)]"
-                  />
-                </div>
-                <div className="wo-spin-pedestal" aria-hidden="true" />
-                <button
-                  type="button"
-                  disabled={spinning}
-                  onClick={handleSpinNow}
-                  className="wo-roi-spin-btn mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-violet-600 via-fuchsia-600 to-purple-600 px-6 py-3.5 text-sm font-black uppercase tracking-widest text-white shadow-[0_10px_30px_rgba(217,70,239,0.4)] transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
-                >
-                  <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current" aria-hidden="true"><path d="M6 4.5v15l13-7.5-13-7.5z" /></svg>
-                  {spinning ? 'Spinning…' : 'Spin Now'}
-                </button>
-                <p className="mt-2 text-[10px] text-slate-500">{latestSpin ? `Last spin ${latestSpin.roiDate}` : 'Ready to spin'}</p>
-              </div>
-
-              {/* Right: today's result + countdown */}
-              <div className="order-3">
-                <div className="rounded-3xl border border-purple-400/30 rixos-tile px-5 py-4 text-center">
-                  <div className="text-sm font-bold text-white">Today’s ROI Result</div>
-                  {spinResult || latestSpin ? (
-                    <>
-                      <div className="mt-1 text-5xl font-black tracking-tight text-emerald-400" style={{ textShadow: '0 0 26px rgba(52,211,153,0.45)' }}>
-                        {formatRoiDisplay((spinResult?.spinCycle ?? latestSpin)?.roiPct ?? '0')}%
-                      </div>
-                      <div className="mt-1 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-200">
-                        <svg viewBox="0 0 24 24" className="h-4 w-4 text-emerald-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <circle cx="12" cy="12" r="10" /><path d="m8 12.5 2.5 2.5L16 9.5" />
-                        </svg>
-                        {spinResult ? `ROI Credited · $${formatUsdtTrimmed(spinResult.capResult.creditedUsdt)} USDT` : 'ROI Credited for Today'}
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="mt-1 text-4xl font-black tracking-tight text-amber-300">Ready</div>
-                      <div className="mt-1 text-xs font-semibold text-slate-300">Spin now to reveal today’s ROI</div>
-                    </>
-                  )}
-                  <div className="my-4 border-t border-purple-400/20" />
-                  <div className="text-[11px] font-bold uppercase tracking-widest text-slate-400">Next Spin In</div>
-                  <div className="mx-auto mt-2 flex w-fit items-center gap-2 rounded-full border border-fuchsia-400/40 bg-gradient-to-r from-violet-700/70 to-fuchsia-700/70 px-5 py-2 shadow-[0_8px_22px_rgba(168,85,247,0.35)]">
-                    <svg viewBox="0 0 24 24" className="h-5 w-5 text-white" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                      <circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" />
-                    </svg>
-                    <span className="font-mono text-lg font-black text-white">{countdown.hh}:{countdown.mm}:{countdown.ss}</span>
-                  </div>
-                </div>
-              </div>
+        {/* My Portfolio — pure black glassmorphism (reference design) */}
+        <section className="rixos-portfolio rixos-enter" aria-label="My Portfolio">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="h-7 w-1.5 rounded-full bg-gradient-to-b from-fuchsia-400 to-violet-600 shadow-[0_0_12px_rgba(217,70,246,0.8)]" aria-hidden="true" />
+              <h2 className="text-xl font-black tracking-wide text-white sm:text-2xl">MY PORTFOLIO</h2>
             </div>
-
-            {spinResult && (
-              <div className="mt-4 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
-                Spin Rate: <strong>{formatRoiDisplay(spinResult.spinCycle.roiPct)}%</strong> · Credited:{' '}
-                <strong>${formatUsdtTrimmed(spinResult.capResult.creditedUsdt)} USDT</strong>
-              </div>
-            )}
-            {spinError && (
-              <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                {spinError}
-              </div>
-            )}
-          </section>
-
-          {/* 3X Income Capping Journey */}
-          <section className="wo-roi-panel rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '280ms' }}>
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
-                  EARNING CYCLE
-                </div>
-                <h2 className="text-sm font-bold text-white sm:text-base">
-                  {overview?.capSummary.capMultiplier ?? 3}X Income Capping Progress
-                </h2>
-              </div>
-              <span className="text-sm font-black text-fuchsia-300">
-                {capProgressPct.toFixed(1)}%
-              </span>
-            </div>
-
-            <div className="mt-3 flex items-baseline justify-between text-xs text-slate-300">
-              <span>Consumed: <strong className="text-white">${formatUsdtDisplay(capConsumedUsdt)}</strong></span>
-              <span>Max Cap: <strong className="text-white">${formatUsdtDisplay(capTotalUsdt)}</strong></span>
-            </div>
-
-            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-purple-950/70">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-sky-400 transition-all duration-500"
-                style={{ width: `${capProgressPct}%` }}
-              />
-            </div>
-
-            <div className="mt-4 grid grid-cols-2 gap-2.5">
-              <div className="rounded-xl border border-purple-400/20 rixos-tile p-3">
-                <div className="text-[10px] text-slate-400">Total Investment</div>
-                <div className="mt-0.5 text-sm font-extrabold text-white">
-                  ${formatUsdtDisplay(overview?.capSummary.combinedInvestmentUsdt ?? '0')}
-                </div>
-              </div>
-              <div className="rounded-xl border border-purple-400/20 rixos-tile p-3">
-                <div className="text-[10px] text-slate-400">Remaining Cap</div>
-                <div className="mt-0.5 text-sm font-extrabold text-emerald-300">
-                  ${formatUsdtDisplay(overview?.capSummary.remainingCapUsdt ?? '0')}
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
-
-{/* 4. Wealth Orbit-Style Current Holding + Wallet Tabs + Quick Actions */}
-        <section className="rixos-glass portfolio-glow rounded-3xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '70ms' }} aria-label="Portfolio">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                CURRENT HOLDING
-              </div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-4xl font-black tracking-tight text-white sm:text-5xl">
-                  {hideBalance ? '••••••' : <AnimatedMoney value={selectedHoldingUsdt} suffix="" />}
-                </span>
-                <span className="text-xs font-semibold text-fuchsia-300">USDT</span>
-              </div>
-              <div className="mt-0.5 text-[11px] text-slate-400">
-                Member ID · {overview?.user.referralCode ?? '—'} · Mode:{' '}
-                {overview?.user.isWorking ? 'Working' : 'Non-Working'}
-              </div>
-              {wallets?.totalDeposited && (
-                <div className="mt-1 text-[11px] text-slate-300">
-                  Overall deposited{' '}
-                  <strong className="text-emerald-300">${formatUsdtDisplay(wallets.totalDeposited)}</strong>
-                  {wallets.totalWithdrawn && (
-                    <>
-                      {' '}· Withdrawn{' '}
-                      <strong className="text-sky-300">${formatUsdtDisplay(wallets.totalWithdrawn)}</strong>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-
             <button
               type="button"
-              onClick={() => setHideBalance((v) => !v)}
-              className="rounded-xl border border-purple-400/35 rixos-tile px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-purple-900/30"
+              onClick={() => setPortfolioVisible((v) => !v)}
+              aria-pressed={portfolioVisible}
+              aria-label={portfolioVisible ? 'Hide total portfolio value' : 'Show total portfolio value'}
+              className="pf-eye-btn"
             >
-              {hideBalance ? 'Show Balance' : 'Hide Balance'}
+              <PfSvg size={18}>{portfolioVisible ? PfIcons.eyeOff : PfIcons.eye}</PfSvg>
+              {portfolioVisible ? 'Hide' : 'Show'}
             </button>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <div role="tablist" aria-label="Wallet selector" className="inline-flex rounded-xl border border-purple-400/25 rixos-tile p-1">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={walletTab === 'main'}
-                onClick={() => setWalletTab('main')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  walletTab === 'main'
-                    ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Main Wallet
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={walletTab === 'income'}
-                onClick={() => setWalletTab('income')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  walletTab === 'income'
-                    ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Total Income
-              </button>
-            </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-purple-200/80">
+            <span>
+              Hello, <strong className="text-purple-100">{overview?.user.username ?? (loading ? 'Loading…' : 'Member')}</strong>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              ID: <strong>{overview?.user.referralCode ?? '—'}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={handleCopyId}
+              className="rounded-md border border-purple-400/35 px-2 py-0.5 text-[10px] font-semibold text-purple-200 transition hover:bg-purple-500/20 active:scale-[0.97]"
+            >
+              {copiedId ? 'Copied' : 'Copy ID'}
+            </button>
+          </div>
 
-            <div className="grid grid-cols-4 gap-2">
-              <Link
-                href="/dashboard/wallets"
-                className="rounded-xl bg-gradient-to-r from-white via-fuchsia-100 to-fuchsia-300 px-3 py-2.5 text-center text-xs font-black text-purple-950 shadow-lg shadow-fuchsia-500/40 transition hover:brightness-110 active:scale-[0.98]"
-              >
-                ↑ Deposit
-              </Link>
-              <Link
-                href="/dashboard/wallets"
-                className="rounded-xl border border-purple-400/35 rixos-tile px-3 py-2 text-center text-xs font-bold text-slate-200 hover:bg-purple-900/30"
-              >
-                Wallet
-              </Link>
-              <Link
-                href="/dashboard/wallets"
-                className="rounded-xl border border-violet-400/40 bg-violet-500/15 px-3 py-2 text-center text-xs font-bold text-violet-200 hover:bg-violet-500/25"
-              >
-                Withdraw
-              </Link>
-              <Link
-                href="/dashboard/team"
-                className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-center text-xs font-bold text-emerald-200 hover:bg-emerald-500/25"
-              >
-                Team
-              </Link>
+          <div className="pf-hero mt-4 flex items-center gap-4 px-4 py-4 sm:px-6 sm:py-5">
+            <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500/60 to-fuchsia-700/40 text-purple-100 sm:h-20 sm:w-20" aria-hidden="true">
+              <PfSvg size={44}>{PfIcons.wallet}</PfSvg>
+              <span className="absolute -bottom-1.5 -right-1.5 flex h-7 w-7 items-center justify-center rounded-full border border-amber-200/80 bg-gradient-to-br from-amber-300 to-yellow-600 text-[13px] font-black text-amber-900 shadow-[0_0_14px_rgba(245,158,11,0.6)]">
+                ₮
+              </span>
+            </div>
+            <div className="h-14 w-px shrink-0 bg-purple-200/30 sm:h-16" aria-hidden="true" />
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-purple-200/90 sm:text-xs">
+                Total Portfolio Value
+              </div>
+              <div className="mt-1 whitespace-nowrap text-[clamp(17px,5.4vw,24px)] font-black tracking-tight text-white sm:text-4xl">
+                {portfolioVisible ? `$${formatUsdtDisplay(totalPortfolioUsdt)}` : '$••••••'}{' '}
+                <span className="text-base font-black text-purple-200 sm:text-2xl">USDT</span>
+              </div>
             </div>
           </div>
 
-          {/* 4 Wealth Orbit-Style KPI Tiles */}
-          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            <Link href="/dashboard/packages" className="rounded-xl border border-purple-400/25 rixos-tile p-3 hover:border-fuchsia-400/45">
-              <div className="text-[10px] text-slate-400">Active Package</div>
-              <div className="mt-0.5 text-sm font-extrabold text-white">${formatUsdtDisplay(activePackageUsdt)}</div>
-              <div className="mt-1 text-[10px] text-fuchsia-300">Open packages &rarr;</div>
-            </Link>
-            <Link href="/dashboard/wallets" className="rounded-xl border border-purple-400/25 rixos-tile p-3 hover:border-fuchsia-400/45">
-              <div className="text-[10px] text-slate-400">Main Balance</div>
-              <div className="mt-0.5 text-sm font-extrabold text-white">${formatUsdtDisplay(wallets?.mainUsdtBalance ?? '0')}</div>
-              <div className="mt-1 text-[10px] text-sky-300">Open wallet &rarr;</div>
-            </Link>
-            <Link href="/dashboard/team" className="rounded-xl border border-purple-400/25 rixos-tile p-3 hover:border-fuchsia-400/45">
-              <div className="text-[10px] text-slate-400">Unlocked Levels</div>
-              <div className="mt-0.5 text-sm font-extrabold text-white">
-                {overview && overview.user.unlockedGenerationLevels > 0 ? `L1 – L${overview.user.unlockedGenerationLevels}` : '0 / 21'}
+          <div className="mt-3 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3">
+            <div className="pf-glass flex items-center gap-2.5 p-3 sm:p-4">
+              <span className="pf-icon pf-icon--violet"><PfSvg>{PfIcons.layers}</PfSvg></span>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold leading-tight text-slate-300">Total Investment</div>
+                <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(totalInvestmentUsdt)}</div>
               </div>
-              <div className="mt-1 text-[10px] text-violet-300">{overview?.user.activeDirectCount ?? 0} active directs &rarr;</div>
+            </div>
+            <div className="pf-glass flex items-center gap-2.5 p-3 sm:p-4">
+              <span className="pf-icon pf-icon--cyan"><PfSvg>{PfIcons.balance}</PfSvg></span>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold leading-tight text-slate-300">Available Balance</div>
+                <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(availableBalanceUsdt)}</div>
+              </div>
+            </div>
+            <div className="pf-glass flex items-center gap-2.5 p-3 sm:p-4">
+              <span className="pf-icon pf-icon--green"><PfSvg>{PfIcons.roi}</PfSvg></span>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold leading-tight text-slate-300">Total ROI Earned</div>
+                <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(lifetimeTotals.personalRoi)}</div>
+              </div>
+            </div>
+            <div className="pf-glass flex items-center gap-2.5 p-3 sm:p-4">
+              <span className="pf-icon pf-icon--pink"><PfSvg>{PfIcons.withdrawn}</PfSvg></span>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold leading-tight text-slate-300">Total Withdrawn</div>
+                <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(wallets?.totalWithdrawn ?? '0')}</div>
+              </div>
+            </div>
+            <div className="pf-glass flex items-center gap-2.5 p-3 sm:p-4">
+              <span className="pf-icon pf-icon--amber"><PfSvg>{PfIcons.package}</PfSvg></span>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold leading-tight text-slate-300">Active Package</div>
+                <div className="flex min-w-0 items-baseline gap-1 whitespace-nowrap text-[15px] font-black text-white sm:text-lg"><span className="min-w-0 truncate">${formatUsdtDisplay(activePackageUsdt)}</span></div>
+              </div>
+            </div>
+            <div className="pf-glass flex items-center gap-2.5 p-3 sm:p-4">
+              <span className="pf-icon pf-icon--purple"><PfSvg>{PfIcons.percent}</PfSvg></span>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold leading-tight text-slate-300">Earning Cap Used</div>
+                <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">
+                  {capProgressPct.toFixed(2)}% <span className="text-[11px] font-bold text-purple-300">({earningCapUsedX.toFixed(2)}X)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-3 grid grid-cols-3 gap-2.5 sm:gap-3">
+            <Link href="/dashboard/wallets#wallet-deposit" className="pf-action">
+              <PfSvg size={28}>{PfIcons.deposit}</PfSvg>
+              Deposit
             </Link>
-            <Link href="/dashboard/team-rewards" className="rounded-xl border border-purple-400/25 rixos-tile p-3 hover:border-fuchsia-400/45">
-              <div className="text-[10px] text-slate-400">Team Fresh BV</div>
-              <div className="mt-0.5 text-sm font-extrabold text-white">{formatUsdtDisplay(teamBv?.totalFreshBv)} BV</div>
-              <div className="mt-1 text-[10px] text-emerald-300">Open rewards &rarr;</div>
+            <Link href="/dashboard/packages" className="pf-action pf-action--pink">
+              <PfSvg size={28}>{PfIcons.package}</PfSvg>
+              Buy Package
+            </Link>
+            <Link href="/dashboard/wallets#wallet-withdraw" className="pf-action">
+              <PfSvg size={28}>{PfIcons.withdraw}</PfSvg>
+              Withdraw
             </Link>
           </div>
         </section>
 
-                {/* 3. Wealth Orbit-Style Earnings Breakdown (8 RIXOS Income Streams) */}
-        {/* 4B. Team Overview + My Income Tiles (Phase D presentation) */}
+        {/* Daily ROI Spin — the only spin section on the dashboard */}
+        <section
+          id="daily-roi-spin"
+          aria-label="Daily ROI Spin"
+          className="wo-roi-panel rixos-glass rixos-enter rounded-3xl p-4 sm:p-5"
+          style={{ animationDelay: '60ms' }}
+        >
+          <div className="flex items-center gap-4">
+            <div className="wo-roi-wheel-wrap rixos-glow-pulse relative h-28 w-28 shrink-0 sm:h-32 sm:w-32" aria-hidden="true">
+              <SpinWheelSvg
+                rotation={wheelRotation}
+                highlightedIndex={highlightedIndex}
+                spinning={spinning}
+                className="h-full w-full drop-shadow-[0_0_14px_rgba(168,85,247,0.5)]"
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-lg font-black tracking-tight text-white sm:text-xl">
+                Daily ROI <span className="bg-gradient-to-r from-fuchsia-300 to-violet-400 bg-clip-text text-transparent">Spin</span>
+              </h2>
+              <div className="mt-1 flex items-center gap-1.5 text-sm font-black text-amber-300 sm:text-base">
+                <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-fuchsia-300" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M4 20h16" /><path d="M7.5 16.5v-4M12 16.5v-8M16.5 16.5v-6" />
+                </svg>
+                0.40% – 0.70% ROI
+              </div>
+              {spinResult ? (
+                <p className="mt-1 text-[11px] font-semibold text-emerald-300">
+                  ROI Credited · ${formatUsdtTrimmed(spinResult.capResult.creditedUsdt)} USDT
+                </p>
+              ) : (
+                <p className="mt-1 text-[11px] text-slate-400">
+                  {spinning ? 'Spinning…' : latestSpin ? `Last spin ${latestSpin.roiDate}` : 'Ready to spin'}
+                </p>
+              )}
+              {!countdown.ready && !spinning && (
+                <p className="mt-1 flex items-center gap-1.5 text-[11px] font-semibold text-purple-200/90">
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" />
+                  </svg>
+                  Next spin in <span className="spin-count-text font-mono font-black text-white">{countdown.hh}:{countdown.mm}:{countdown.ss}</span>
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={spinning}
+                onClick={handleSpinNow}
+                aria-haspopup="dialog"
+                className="mt-3 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-violet-600 via-fuchsia-600 to-purple-600 px-5 py-2.5 text-xs font-black uppercase tracking-widest text-white shadow-[0_8px_24px_rgba(217,70,239,0.4)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+              >
+                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current" aria-hidden="true"><path d="M6 4.5v15l13-7.5-13-7.5z" /></svg>
+                {spinning ? 'Spinning…' : 'Spin Now'}
+              </button>
+            </div>
+          </div>
+        </section>
+
         <section className="space-y-5" aria-label="Team overview and income summary">
           <div>
             <div className="flex items-center justify-between gap-2 px-0.5">
@@ -1070,21 +896,21 @@ export default function MemberDashboardHomePage() {
               <Link href="/dashboard/team" className="wo-quick-tile flex items-center gap-2.5 rounded-2xl border border-fuchsia-400/35 bg-gradient-to-b from-fuchsia-600/20 to-purple-950/60 px-3 py-3 sm:px-4">
                 <svg viewBox="0 0 24 24" className="h-7 w-7 shrink-0 text-fuchsia-300" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
                 <span className="min-w-0">
-                  <span className="block truncate text-[10px] font-semibold text-slate-300">Direct</span>
+                  <span className="block text-[10px] font-semibold leading-tight text-slate-300">Direct</span>
                   <span className="block truncate text-base font-black text-white sm:text-lg">{overview?.directs?.length ?? overview?.user.activeDirectCount ?? '—'}</span>
                 </span>
               </Link>
               <Link href="/dashboard/team" className="wo-quick-tile flex items-center gap-2.5 rounded-2xl border border-cyan-400/35 bg-gradient-to-b from-cyan-500/20 to-sky-950/60 px-3 py-3 sm:px-4">
                 <svg viewBox="0 0 24 24" className="h-7 w-7 shrink-0 text-cyan-300" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5" /><circle cx="5" cy="19" r="2.5" /><circle cx="19" cy="19" r="2.5" /><path d="M12 7.5v3M12 10.5 6.2 16.8M12 10.5l5.8 6.3" /></svg>
                 <span className="min-w-0">
-                  <span className="block truncate text-[10px] font-semibold text-slate-300">All Team</span>
+                  <span className="block text-[10px] font-semibold leading-tight text-slate-300">All Team</span>
                   <span className="block truncate text-base font-black text-white sm:text-lg">{teamSummary ? teamSummary.totalMembers : '—'}</span>
                 </span>
               </Link>
               <Link href="/dashboard/team" className="wo-quick-tile flex items-center gap-2.5 rounded-2xl border border-amber-400/35 bg-gradient-to-b from-amber-500/20 to-yellow-950/60 px-3 py-3 sm:px-4">
                 <svg viewBox="0 0 24 24" className="h-7 w-7 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5z" /><path d="m3 13 9 5 9-5" /></svg>
                 <span className="min-w-0">
-                  <span className="block truncate text-[10px] font-semibold text-slate-300">Team Business</span>
+                  <span className="block text-[10px] font-semibold leading-tight text-slate-300">Team Business</span>
                   <span className="block truncate text-base font-black text-white sm:text-lg">
                     {hideBalance || !teamSummary ? (hideBalance ? '••••' : '—') : `$${formatUsdtDisplay(sumUsdt4(teamSummary.levels.map((l) => l.combinedInvestmentUsdt)))}`}
                   </span>
@@ -1105,15 +931,15 @@ export default function MemberDashboardHomePage() {
               {[
                 { label: 'Direct Income', value: lifetimeTotals.directReferral, tone: 'border-fuchsia-400/35 from-fuchsia-600/20 to-purple-950/60', icon: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></> },
                 { label: 'Level Income', value: lifetimeTotals.generationLevel, tone: 'border-sky-400/35 from-sky-500/20 to-blue-950/60', icon: <><path d="M12 3v4M12 7H5m7 0h7M5 7v4h14V7M12 11v4m0 0H8m4 0h4m-4 4v2" /><circle cx="12" cy="3" r="0.5" /></> },
-                { label: 'Differential Income', value: lifetimeTotals.differentialIncome, tone: 'border-violet-400/35 from-violet-600/20 to-indigo-950/60', icon: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></> },
+                { label: 'Differential Income', value: lifetimeTotals.differentialIncome, href: '/differential', tone: 'border-violet-400/35 from-violet-600/20 to-indigo-950/60', icon: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></> },
                 { label: 'Excellence Award', value: lifetimeTotals.excellenceAward, tone: 'border-amber-400/35 from-amber-500/20 to-yellow-950/60', icon: <><circle cx="12" cy="14" r="5" /><path d="M8.5 9.5 6 3h4l2 3 2-3h4l-2.5 6.5M12 11.5l.8 1.6 1.8.3-1.3 1.2.3 1.8-1.6-.9-1.6.9.3-1.8-1.3-1.2 1.8-.3L12 11.5z" /></> },
                 { label: 'Team Reward', value: lifetimeTotals.teamBusinessReward, tone: 'border-cyan-400/35 from-cyan-500/20 to-teal-950/60', icon: <><ellipse cx="8" cy="6" rx="6" ry="3" /><path d="M2 6v6c0 1.7 2.7 3 6 3s6-1.3 6-3V6M2 12v6c0 1.7 2.7 3 6 3s6-1.3 6-3v-6" /></> },
                 { label: 'Champion Pool', value: lifetimeTotals.championPoolPayout, tone: 'border-indigo-400/35 from-indigo-600/20 to-blue-950/60', icon: <><path d="m12 3 9 5-9 5-9-5 9-5z" /><path d="m3 13 9 5 9-5" /></> },
               ].map((tile) => (
-                <Link key={tile.label} href="/dashboard/income" className={`wo-quick-tile flex items-center gap-2.5 rounded-2xl border bg-gradient-to-b to-transparent px-3 py-3 sm:px-4 ${tile.tone}`}>
+                <Link key={tile.label} href={('href' in tile && tile.href) || '/dashboard/income'} className={`wo-quick-tile flex items-center gap-2.5 rounded-2xl border bg-gradient-to-b to-transparent px-3 py-3 sm:px-4 ${tile.tone}`}>
                   <svg viewBox="0 0 24 24" className="h-7 w-7 shrink-0 text-white/85" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{tile.icon}</svg>
                   <span className="min-w-0">
-                    <span className="block truncate text-[10px] font-semibold text-slate-300">{tile.label}</span>
+                    <span className="block text-[10px] font-semibold leading-tight text-slate-300">{tile.label}</span>
                     <span className="block truncate text-sm font-black text-white sm:text-base">{hideBalance ? '••••••' : `$${formatUsdtDisplay(tile.value)}`}</span>
                   </span>
                 </Link>
@@ -1122,208 +948,491 @@ export default function MemberDashboardHomePage() {
           </div>
         </section>
 
-        <section className="rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" aria-label="Earnings breakdown" style={{ animationDelay: '140ms' }}>
-          <div className="mb-3 flex items-center justify-between">
+        {/* Differential income workflow infographic */}
+        {/* Generation income animated workflow infographic */}
+        <section className="wo-diff-panel rixos-glass rixos-enter overflow-hidden rounded-3xl p-4 sm:p-5" aria-label="Generation level income">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
-                EARNINGS BREAKDOWN
-              </div>
-              <h2 className="text-base font-extrabold text-white">RIXOS 8 Income Streams</h2>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-violet-300">GENERATION PLAN</div>
+              <h2 className="mt-0.5 text-sm font-black text-white sm:text-base">Generation Level Income (L1–L21)</h2>
             </div>
-            <div className="text-right">
-              <div className="text-[10px] text-slate-400">Total Earned</div>
-              <div className="text-base font-black text-emerald-300">
-                ${formatUsdtDisplay(lifetimeTotals.totalEarned)}
-              </div>
-            </div>
+            <Link href="/dashboard/team" className="shrink-0 text-xs font-semibold text-violet-300 hover:underline">
+              View Tree →
+            </Link>
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            {incomeStreams.map((stream) => (
-              <Link
-                key={stream.type}
-                href={`/dashboard/income?type=${stream.type}`}
-                className="flex flex-col justify-between rounded-xl border border-purple-400/25 rixos-tile p-3 transition hover:border-fuchsia-400/50"
-              >
-                <div>
-                  <div className="text-[10px] font-bold tracking-wider text-slate-400">{stream.title}</div>
-                  <div className="mt-1 text-base font-black text-white">
-                    <AnimatedMoney value={stream.amount} suffix="" />
-                  </div>
-                </div>
-                <div className="mt-1.5 text-[10px] text-purple-300">{stream.sub} &rarr;</div>
-              </Link>
-            ))}
+          <svg viewBox="0 0 640 150" className="mt-4 w-full" role="img" aria-label="Generation income flow diagram">
+            <defs>
+              <linearGradient id="genFlowGold" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#A855F7" />
+                <stop offset="100%" stopColor="#C084FC" />
+              </linearGradient>
+              <marker id="genFlowArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0 0L8 4L0 8z" fill="#C084FC" />
+              </marker>
+            </defs>
+            <path d="M150 62 L238 62" stroke="url(#genFlowGold)" strokeWidth="3" fill="none" markerEnd="url(#genFlowArrow)" className="flow-line" />
+            <path d="M402 62 L490 62" stroke="url(#genFlowGold)" strokeWidth="3" fill="none" markerEnd="url(#genFlowArrow)" className="flow-line" />
+            <g>
+              <rect x="10" y="26" width="140" height="72" rx="16" fill="rgba(147,51,234,0.22)" stroke="#A855F7" strokeWidth="1.5" />
+              <text x="80" y="52" textAnchor="middle" fontSize="12" fontWeight="800" fill="#C084FC">SPIN ROI</text>
+              <text x="80" y="76" textAnchor="middle" fontSize="15" fontWeight="700" fill="#fff">
+                {latestSpin ? `${Number(latestSpin.roiPct).toFixed(2)}%` : '—'}
+              </text>
+            </g>
+            <g>
+              <rect x="240" y="26" width="162" height="72" rx="16" fill="rgba(168,85,247,0.22)" stroke="#c084fc" strokeWidth="1.5" />
+              <text x="321" y="52" textAnchor="middle" fontSize="12" fontWeight="800" fill="#d8b4fe">UNLOCKED LEVELS</text>
+              <text x="321" y="76" textAnchor="middle" fontSize="15" fontWeight="700" fill="#fff">
+                {(overview?.user.unlockedGenerationLevels ?? 0) > 0 ? `L1 – L${overview?.user.unlockedGenerationLevels}` : '—'}
+              </text>
+            </g>
+            <g>
+              <rect x="492" y="26" width="138" height="72" rx="16" fill="rgba(16,185,129,0.2)" stroke="#34d399" strokeWidth="1.5" />
+              <text x="561" y="52" textAnchor="middle" fontSize="12" fontWeight="800" fill="#6ee7b7">CREDITED</text>
+              <text x="561" y="76" textAnchor="middle" fontSize="15" fontWeight="700" fill="#fff">${formatUsdtDisplay(lifetimeTotals.generationLevel)}</text>
+            </g>
+            <text x="320" y="132" textAnchor="middle" fontSize="11" fill="#c4b5fd">
+              2 active directs unlock 2 more levels, up to L21.
+            </text>
+          </svg>
+
+          <div className="mt-1 flex items-center justify-between text-xs">
+            <span className="text-slate-300">Unlocked: <strong className="text-white">{overview?.user.unlockedGenerationLevels ?? 0} / 21</strong></span>
+            <span className="font-bold text-violet-300">${formatUsdtDisplay(lifetimeTotals.generationLevel)}</span>
+          </div>
+          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-purple-950/70">
+            <AnimatedBar pct={unlockedGenPct} className="bg-gradient-to-r from-violet-500 to-sky-400" />
           </div>
         </section>
 
-        {/* 5. Dedicated Plan Sections (Generation, Differential, Excellence & Team Reward, Champion Pool) */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <section className="rixos-glass rounded-2xl p-4 rixos-enter" style={{ animationDelay: '350ms' }}>
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-violet-300">GENERATION PLAN</div>
-                <h2 className="text-sm font-bold text-white sm:text-base">Generation Level Income (L1–L21)</h2>
-              </div>
-              <Link href="/dashboard/team" className="text-xs font-semibold text-violet-300 hover:underline">
-                View Tree &rarr;
-              </Link>
+                <section className="wo-diff-panel rixos-glass rixos-enter overflow-hidden rounded-3xl p-4 sm:p-5" aria-label="Differential income overview">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">DIFFERENTIAL &amp; SAME RANK</div>
+              <h2 className="mt-0.5 text-sm font-black text-white sm:text-base">Differential &amp; Same Rank Extra (20%)</h2>
             </div>
-            <div className="mt-2.5 flex items-center justify-between text-xs">
-              <span className="text-slate-300">Unlocked: <strong className="text-white">{overview?.user.unlockedGenerationLevels ?? 0} / 21</strong></span>
-              <span className="font-bold text-violet-300">${formatUsdtDisplay(lifetimeTotals.generationLevel)}</span>
-            </div>
-            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-purple-950/70">
-              <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-sky-400" style={{ width: `${unlockedGenPct}%` }} />
-            </div>
-          </section>
+            <Link href="/differential" className="shrink-0 text-xs font-semibold text-fuchsia-300 hover:underline">
+              Details &rarr;
+            </Link>
+          </div>
 
-          <section className="wo-diff-panel rixos-glass rixos-enter overflow-hidden rounded-3xl p-4 sm:p-5" style={{ animationDelay: '420ms' }} aria-label="Differential and same rank">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">DIFFERENTIAL &amp; SAME RANK</div>
-                <h2 className="mt-0.5 text-sm font-black text-white sm:text-base">Differential &amp; Same Rank Extra (20%)</h2>
-              </div>
-              <Link href="/differential" className="shrink-0 text-xs font-semibold text-fuchsia-300 hover:underline">
-                Details &rarr;
-              </Link>
-            </div>
+          <svg viewBox="0 0 640 170" className="mt-4 w-full" role="img" aria-label="Differential income flow diagram">
+            <defs>
+              <linearGradient id="homeFlowGold" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#A855F7" />
+                <stop offset="100%" stopColor="#C084FC" />
+              </linearGradient>
+              <marker id="homeFlowArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0 0L8 4L0 8z" fill="#C084FC" />
+              </marker>
+              <marker id="homeFlowArrowAmber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0 0L8 4L0 8z" fill="#f59e0b" />
+              </marker>
+            </defs>
+            <path d="M150 62 L238 62" stroke="url(#homeFlowGold)" strokeWidth="3" fill="none" markerEnd="url(#homeFlowArrow)" className="flow-line" />
+            <path d="M402 62 L490 62" stroke="url(#homeFlowGold)" strokeWidth="3" fill="none" markerEnd="url(#homeFlowArrow)" className="flow-line" />
+            <path d="M402 88 C 450 118, 470 118, 518 104" stroke="#f59e0b" strokeWidth="2.5" fill="none" markerEnd="url(#homeFlowArrowAmber)" className="flow-line" opacity="0.85" />
+            <g>
+              <rect x="10" y="26" width="140" height="72" rx="16" fill="rgba(147,51,234,0.22)" stroke="#A855F7" strokeWidth="1.5" />
+              <text x="80" y="52" textAnchor="middle" fontSize="12" fontWeight="800" fill="#C084FC">DOWNLINE ROI</text>
+              <text x="80" y="76" textAnchor="middle" fontSize="15" fontWeight="700" fill="#fff">
+                {diffFlow?.recentEvents[0]?.downlineRoiPct ? `${Number(diffFlow.recentEvents[0].downlineRoiPct).toFixed(2)}%` : '—'}
+              </text>
+            </g>
+            <g>
+              <rect x="240" y="26" width="162" height="72" rx="16" fill="rgba(168,85,247,0.22)" stroke="#c084fc" strokeWidth="1.5" />
+              <text x="321" y="52" textAnchor="middle" fontSize="12" fontWeight="800" fill="#d8b4fe">DIFFERENTIAL RATE</text>
+              <text x="321" y="76" textAnchor="middle" fontSize="15" fontWeight="700" fill="#fff">
+                {diffFlow?.recentEvents[0]?.appliedDifferentialPct ? `${Number(diffFlow.recentEvents[0].appliedDifferentialPct).toFixed(2)}%` : '—'}
+              </text>
+            </g>
+            <g>
+              <rect x="492" y="26" width="138" height="72" rx="16" fill="rgba(16,185,129,0.2)" stroke="#34d399" strokeWidth="1.5" />
+              <text x="561" y="52" textAnchor="middle" fontSize="12" fontWeight="800" fill="#6ee7b7">CREDITED</text>
+              <text x="561" y="76" textAnchor="middle" fontSize="15" fontWeight="700" fill="#fff">${formatUsdtDisplay(diffFlow?.totalDifferentialIncomeUsdt ?? lifetimeTotals.differentialIncome)}</text>
+            </g>
+            <g>
+              <rect x="462" y="112" width="168" height="46" rx="14" fill="rgba(245,158,11,0.16)" stroke="#f59e0b" strokeWidth="1.5" />
+              <text x="546" y="132" textAnchor="middle" fontSize="11" fontWeight="800" fill="#fcd34d">BLOCKED (until qualified)</text>
+              <text x="546" y="150" textAnchor="middle" fontSize="13" fontWeight="700" fill="#fff">${formatUsdtDisplay(diffFlow?.blockedDifferentialUsdt ?? wallets?.blockedDifferential ?? '0')}</text>
+            </g>
+            <text x="320" y="162" textAnchor="middle" fontSize="11" fill="#c4b5fd">
+              Gap vs downline slab is credited; the rest stays blocked.
+            </text>
+          </svg>
 
-            <div className="mt-4 grid gap-4 sm:grid-cols-[168px_minmax(0,1fr)]">
-              {/* Rank medallion (reference-style framed badge) */}
-              <div className="wo-diff-medallion flex flex-col items-center px-3 py-4 text-center">
-                <DifferentialRankBadge rankId={overview?.user.differentialRankId ?? 0} />
-                <div className="mt-2 max-w-full truncate text-sm font-black text-white">
-                  {overview?.user.rankName ?? 'Unranked'}
+          <div className="mt-4 grid gap-4 sm:grid-cols-[168px_minmax(0,1fr)]">
+            <div className="wo-diff-medallion flex flex-col items-center px-3 py-4 text-center">
+              <DifferentialRankBadge rankId={overview?.user.differentialRankId ?? 0} />
+              <div className="mt-2 max-w-full truncate text-sm font-black text-white">
+                {overview?.user.rankName ?? 'Unranked'}
+              </div>
+              <span className="mt-1.5 rounded-full border border-purple-400/45 bg-purple-500/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-[#e9d5ff]">
+                Rank {overview?.user.differentialRankId ?? 0} / 9
+              </span>
+            </div>
+            <div className="min-w-0">
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <div className="rounded-2xl bg-black/40 px-3 py-2.5">
+                  <div className="text-[10px] font-semibold text-slate-400">Differential</div>
+                  <div className="mt-0.5 truncate font-black text-emerald-300">${formatUsdtDisplay(lifetimeTotals.differentialIncome)}</div>
                 </div>
-                <span className="mt-1.5 rounded-full border border-purple-400/45 bg-purple-500/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-[#e9d5ff]">
-                  Rank {overview?.user.differentialRankId ?? 0} / 9
+                <div className="rounded-2xl bg-black/40 px-3 py-2.5">
+                  <div className="text-[10px] font-semibold text-slate-400">Same Rank 20%</div>
+                  <div className="mt-0.5 truncate font-black text-amber-300">${formatUsdtDisplay(lifetimeTotals.sameRankExtra)}</div>
+                </div>
+                <div className="rounded-2xl bg-black/40 px-3 py-2.5">
+                  <div className="text-[10px] font-semibold text-slate-400">Blocked</div>
+                  <div className="mt-0.5 truncate font-black text-rose-300">${formatUsdtDisplay(wallets?.blockedDifferential ?? '0')}</div>
+                </div>
+              </div>
+              <div className="mt-3">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                  <span>Rank ladder</span>
+                  <span className="text-fuchsia-300">{overview?.user.differentialRankId ?? 0} / 9 achieved</span>
+                </div>
+                <div className="relative mt-2.5 px-1">
+                  <div className="h-2 overflow-hidden rounded-full bg-purple-950/80">
+                    <AnimatedBar pct={((overview?.user.differentialRankId ?? 0) / 9) * 100} className="bg-gradient-to-r from-[#9333EA] via-[#A855F7] to-amber-300" />
+                  </div>
+                  <div className="mt-1.5 flex justify-between" aria-hidden="true">
+                    {Array.from({ length: 9 }, (_, i) => (
+                      <span key={i} className={`h-2 w-2 rounded-full border ${i < (overview?.user.differentialRankId ?? 0) ? 'border-amber-300 bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.7)]' : 'border-purple-400/50 bg-purple-950'}`} />
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <DifferentialSparkline rows={incomeRows} />
+              <p className="text-[10px] text-slate-500">Monthly differential income</p>
+            </div>
+          </div>
+
+          <Link
+            href="/differential"
+            className="mt-4 block rounded-2xl bg-gradient-to-r from-[#9333EA] to-[#A855F7] px-3 py-2.5 text-center text-xs font-black uppercase tracking-wider text-white shadow-[0_10px_28px_rgba(147,51,234,0.4)] transition hover:brightness-110 active:scale-[0.99]"
+          >
+            Open Differential Dashboard →
+          </Link>
+        </section>
+
+        {/* Income over time + level business charts */}
+        <section className="grid gap-4 sm:grid-cols-2" aria-label="Income charts">
+          <div className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="text-sm font-black text-white">Income Over Time</h2>
+              <span className="text-xs font-black text-emerald-300">${formatUsdtDisplay(lifetimeTotals.totalEarned)}</span>
+            </div>
+            {incomeTimeBars.length === 0 ? (
+              <p className="py-8 text-center text-xs text-slate-500">No income recorded yet.</p>
+            ) : (
+              <div className="mt-4 flex h-28 items-end gap-2" aria-hidden="true">
+                {incomeTimeBars.map((b, i) => (
+                  <div key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+                    <div
+                      className="pf-bar w-full rounded-t-lg bg-gradient-to-t from-violet-700/70 to-fuchsia-500/90"
+                      style={{ height: `${incomeTimeMax > 0 ? Math.max(6, (b.value / incomeTimeMax) * 100) : 4}%`, minHeight: '4px', animationDelay: `${i * 70}ms` }}
+                      title={`$${formatUsdtDisplay(String(b.value))}`}
+                    />
+                    <span className="text-[9px] font-bold text-slate-500">{b.label}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="text-sm font-black text-white">Level Income by Level</h2>
+              <span className="text-[10px] font-bold text-slate-400">L1 – L{levelBars.length}</span>
+            </div>
+            {levelBars.length === 0 ? (
+              <p className="py-8 text-center text-xs text-slate-500">No level income yet.</p>
+            ) : (
+              <div className="mt-4 flex h-28 items-end gap-2" aria-hidden="true">
+                {levelBars.map((b, bi) => (
+                  <div key={b.label} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+                    <div
+                      className="pf-bar w-full rounded-t-lg bg-gradient-to-t from-sky-700/70 to-cyan-400/90"
+                      style={{ height: `${levelMax > 0 ? Math.max(6, (b.value / levelMax) * 100) : 4}%`, minHeight: '4px', animationDelay: `${bi * 70}ms` }}
+                      title={`$${formatUsdtDisplay(String(b.value))}`}
+                    />
+                    <span className="text-[9px] font-bold text-slate-500">{b.label}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Excellence Leadership Award (9 ranks) + Business Reward (15 levels) */}
+        {/* Excellence Leadership Award — direct matching (separate section) */}
+        <section className="rixos-glass rixos-enter overflow-hidden rounded-3xl p-4 sm:p-5" aria-label="Excellence leadership award" style={{ animationDelay: '490ms' }}>
+          <div className="grid gap-4 sm:grid-cols-[1fr_1.25fr] sm:items-center">
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-red-400">Direct Matching Business</div>
+              <h2 className="mt-1 text-xl font-black leading-tight text-white sm:text-2xl">
+                EXCELLENCE<br />
+                <span className="bg-gradient-to-r from-red-500 to-rose-400 bg-clip-text text-transparent">LEADERSHIP</span> AWARD
+              </h2>
+              <div className="mt-3 flex items-center justify-center gap-3" aria-hidden="true">
+                <svg viewBox="0 0 48 48" className="h-14 w-14 shrink-0">
+                  <circle cx="24" cy="24" r="21" fill="rgba(245,158,11,0.12)" stroke="#f59e0b" strokeWidth="2" />
+                  <circle cx="24" cy="18" r="6" fill="#e9d5ff" />
+                  <path d="M10 38c3-6 8-9 14-9s11 3 14 9" fill="#e9d5ff" />
+                </svg>
+                <svg viewBox="0 0 24 24" className="h-7 w-7 shrink-0 text-red-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 8h13M14 4l4 4-4 4" /><path d="M20 16H7m4 4-4-4 4-4" />
+                </svg>
+                <svg viewBox="0 0 48 48" className="h-14 w-14 shrink-0">
+                  <circle cx="24" cy="24" r="21" fill="rgba(245,158,11,0.12)" stroke="#f59e0b" strokeWidth="2" />
+                  <circle cx="24" cy="18" r="6" fill="#e9d5ff" />
+                  <path d="M10 38c3-6 8-9 14-9s11 3 14 9" fill="#e9d5ff" />
+                </svg>
+              </div>
+              <div className="mt-2 text-center text-[10px] font-black uppercase tracking-[0.25em] text-slate-300">Direct Matching</div>
+              <div className="mt-3 flex items-center justify-center gap-2 rounded-full border border-amber-400/40 bg-amber-500/10 px-3 py-1.5">
+                <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 12c-2-2.6-4-4.2-6.2-4.2a4.2 4.2 0 1 0 0 8.4C8 16.2 10 14.6 12 12Zm0 0c2-2.6 4-4.2 6.2-4.2a4.2 4.2 0 1 1 0 8.4C16 16.2 14 14.6 12 12Z" />
+                </svg>
+                <span className="text-[11px] font-black uppercase tracking-wider text-amber-200">Multiple Matching · Unlimited Rewards</span>
+              </div>
+              <div className="mt-3 text-center text-xs text-slate-400">
+                Excellence earned: <strong className="text-amber-300">${formatUsdtDisplay(lifetimeTotals.excellenceAward)}</strong>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex justify-end">
+                <span className="rounded-full bg-gradient-to-r from-red-600 to-rose-500 px-4 py-1 text-[11px] font-black uppercase tracking-widest text-white shadow-[0_6px_18px_rgba(225,29,72,0.45)]">
+                  24 Hours
                 </span>
               </div>
-
-              {/* Stats + rank ladder + monthly sparkline */}
-              <div className="min-w-0">
-                <div className="grid grid-cols-3 gap-2 text-xs">
-                  <div className="rounded-2xl bg-black/40 px-3 py-2.5">
-                    <div className="text-[10px] font-semibold text-slate-400">Differential</div>
-                    <div className="mt-0.5 truncate font-black text-emerald-300">${formatUsdtDisplay(lifetimeTotals.differentialIncome)}</div>
-                  </div>
-                  <div className="rounded-2xl bg-black/40 px-3 py-2.5">
-                    <div className="text-[10px] font-semibold text-slate-400">Same Rank 20%</div>
-                    <div className="mt-0.5 truncate font-black text-amber-300">${formatUsdtDisplay(lifetimeTotals.sameRankExtra)}</div>
-                  </div>
-                  <div className="rounded-2xl bg-black/40 px-3 py-2.5">
-                    <div className="text-[10px] font-semibold text-slate-400">Blocked</div>
-                    <div className="mt-0.5 truncate font-black text-rose-300">${formatUsdtDisplay(wallets?.blockedDifferential ?? '0')}</div>
-                  </div>
-                </div>
-
-                <div className="mt-3">
-                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                    <span>Rank ladder</span>
-                    <span className="text-fuchsia-300">{overview?.user.differentialRankId ?? 0} / 9 achieved</span>
-                  </div>
-                  <div className="relative mt-2.5 px-1">
-                    <div className="h-2 overflow-hidden rounded-full bg-purple-950/80">
-                      <AnimatedBar pct={((overview?.user.differentialRankId ?? 0) / 9) * 100} className="bg-gradient-to-r from-[#9333EA] via-[#A855F7] to-amber-300" />
+              <div className="mt-3 divide-y divide-red-400/15 rounded-2xl border border-red-400/25 bg-black/40">
+                {excellenceRows.map((row) => (
+                  <div key={row.pair} className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                    <div className="min-w-0">
+                      <div className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Direct Matching Business</div>
+                      <div className="truncate text-base font-black text-white sm:text-lg">
+                        ${formatUsdtDisplay(row.pair, 0)} <span className="text-slate-500">:</span> ${formatUsdtDisplay(row.pair, 0)}
+                      </div>
                     </div>
-                    <div className="mt-1.5 flex justify-between" aria-hidden="true">
-                      {Array.from({ length: 9 }, (_, i) => (
-                        <span key={i} className={`h-2 w-2 rounded-full border ${i < (overview?.user.differentialRankId ?? 0) ? 'border-amber-300 bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.7)]' : 'border-purple-400/50 bg-purple-950'}`} />
-                      ))}
+                    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-red-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M4 12h15M14 6l6 6-6 6" />
+                    </svg>
+                    <div className="shrink-0 text-right">
+                      <div className="text-lg font-black text-amber-300 sm:text-xl">${formatUsdtDisplay(row.reward, 0)}</div>
+                      <span className="rounded bg-red-600 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-widest text-white">Reward</span>
                     </div>
                   </div>
-                </div>
-
-                <DifferentialSparkline rows={incomeRows} />
-                <p className="text-[10px] text-slate-500">Monthly differential income (from income summary)</p>
+                ))}
               </div>
+              <p className="mt-2.5 text-[11px] leading-relaxed text-slate-400">
+                <strong className="text-red-300">Note:</strong> Multiple matchings in the same package allowed.
+              </p>
             </div>
-
-            <Link
-              href="/differential"
-              className="mt-4 block rounded-2xl bg-gradient-to-r from-[#9333EA] to-[#A855F7] px-3 py-2.5 text-center text-xs font-black uppercase tracking-wider text-white shadow-[0_10px_28px_rgba(147,51,234,0.4)] transition hover:brightness-110 active:scale-[0.99]"
-            >
-              Open Differential Dashboard →
-            </Link>
-          </section>
-
-          <section className="rixos-glass rounded-2xl p-4 rixos-enter" style={{ animationDelay: '490ms' }}>
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">AWARDS &amp; BV</div>
-                <h2 className="text-sm font-bold text-white sm:text-base">Excellence Award &amp; Team Business Reward</h2>
-              </div>
-              <Link href="/dashboard/team-rewards" className="text-xs font-semibold text-emerald-300 hover:underline">
-                Open &rarr;
-              </Link>
-            </div>
-            <div className="mt-2.5 grid grid-cols-3 gap-2 text-xs">
-              <div className="rounded-xl rixos-tile p-2.5">
-                <div className="text-[10px] text-slate-400">Excellence</div>
-                <div className="mt-0.5 font-bold text-amber-300">${formatUsdtDisplay(lifetimeTotals.excellenceAward)}</div>
-              </div>
-              <div className="rounded-xl rixos-tile p-2.5">
-                <div className="text-[10px] text-slate-400">Team Reward</div>
-                <div className="mt-0.5 font-bold text-emerald-300">${formatUsdtDisplay(lifetimeTotals.teamBusinessReward)}</div>
-              </div>
-              <div className="rounded-xl rixos-tile p-2.5">
-                <div className="text-[10px] text-slate-400">Fresh BV</div>
-                <div className="mt-0.5 font-bold text-sky-300">{formatUsdtDisplay(teamBv?.totalFreshBv)}</div>
-              </div>
-            </div>
-          </section>
-
-          <section className="rixos-glass rounded-2xl p-4 rixos-enter" style={{ animationDelay: '560ms' }}>
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-yellow-300">100-DAY POOL</div>
-                <h2 className="text-sm font-bold text-white sm:text-base">Champion Pool &amp; Game Zone</h2>
-              </div>
-              <Link href="/champion-pool" className="text-xs font-semibold text-yellow-300 hover:underline">
-                Pool Status &rarr;
-              </Link>
-            </div>
-            <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
-              <div className="rounded-xl rixos-tile p-2.5">
-                <div className="text-[10px] text-slate-400">Champion Pool Payout</div>
-                <div className="mt-0.5 font-bold text-yellow-300">${formatUsdtDisplay(lifetimeTotals.championPoolPayout)}</div>
-              </div>
-              <div className="rounded-xl rixos-tile p-2.5">
-                <div className="text-[10px] text-slate-400">Game Zone</div>
-                <div className="mt-0.5 truncate font-bold text-purple-200">{casinoStatus?.integrationStatus ?? 'READY'}</div>
-              </div>
-            </div>
-          </section>
-        </div>
-
-        {/* 6. My Wallets (USDT) */}
-        <section className="rixos-glass rounded-2xl p-4 rixos-enter" style={{ animationDelay: '560ms' }}>
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-white sm:text-base">My Wallets (USDT)</h2>
-            <Link
-              href="/dashboard/wallets"
-              className="rounded-lg border border-fuchsia-400/40 bg-purple-900/40 px-2.5 py-1 text-[11px] font-semibold text-fuchsia-200 hover:bg-purple-800/50"
-            >
-              Deposit / Withdraw &harr;
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {walletCards.map((card) => (
-              <div key={card.label} className={`rixos-tile rounded-xl border bg-gradient-to-r p-3 backdrop-blur-md ${card.tone}`}>
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-semibold text-slate-200">{card.label}</div>
-                    <div className="text-[10px] text-slate-300/80">{card.sub}</div>
-                  </div>
-                  <div className="text-base font-extrabold text-white"><AnimatedMoney value={card.amount} suffix="" /></div>
-                </div>
-              </div>
-            ))}
           </div>
         </section>
 
-        {/* 7. Wealth Orbit-Style Referral Link Card (Copy + WhatsApp + Telegram) */}
+        {/* Business Reward Income — 15 rewards, team ratio 40:60 (separate section) */}
+        <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" aria-label="Business reward income" style={{ animationDelay: '520ms' }}>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">RIXOS ECOSYSTEM REWARDS</div>
+              <h2 className="mt-0.5 text-sm font-black text-white sm:text-base">Business Reward Income</h2>
+            </div>
+            <div className="flex shrink-0 flex-col items-end gap-1.5">
+              <span className="rounded-full border border-amber-400/50 bg-amber-500/15 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-amber-200">
+                Team Ratio 40:60
+              </span>
+              <Link href="/dashboard/team-rewards" className="text-[11px] font-bold text-fuchsia-300 hover:underline">
+                Open →
+              </Link>
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
+            <span className="rounded-full border border-fuchsia-400/40 bg-fuchsia-500/15 px-2.5 py-1 font-black text-fuchsia-200">
+              Power Leg {rewardPowerPct.toFixed(1)}% actual
+            </span>
+            <span className="rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-1 font-black text-sky-200">
+              Weaker Leg {(100 - rewardPowerPct).toFixed(1)}% actual
+            </span>
+            <span className="ml-auto rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 font-black text-emerald-300">
+              {rewardAchieved} of 15 achieved
+            </span>
+          </div>
+          <div className="mt-2 flex h-2.5 overflow-hidden rounded-full bg-purple-950/80" role="img" aria-label="Power leg and weaker leg BV share">
+            <div className="bg-gradient-to-r from-fuchsia-500 to-purple-500" style={{ width: `${rewardPowerPct}%` }} />
+            <div className="bg-gradient-to-r from-sky-500 to-cyan-400" style={{ width: `${100 - rewardPowerPct}%` }} />
+          </div>
+
+          {rewardSlabs.length === 0 ? (
+            <p className="mt-3 text-xs text-slate-500">Reward data unavailable.</p>
+          ) : (
+            <div className="mt-4 overflow-hidden rounded-2xl border border-red-400/20">
+              <div className="grid grid-cols-[1.05fr_1fr_1.1fr_1fr_0.8fr] gap-1 bg-red-950/50 px-2.5 py-2 text-center text-[8.5px] font-black uppercase tracking-wide text-red-200">
+                <span>Reward</span>
+                <span>Power Leg BV (40%)</span>
+                <span>Weaker Leg BV (60%)</span>
+                <span>Total BV</span>
+                <span className="text-amber-300">Bonus</span>
+              </div>
+              <div className="divide-y divide-white/5 bg-black/40">
+                {rewardSlabs.map((s) => {
+                  const done = s.claimCount > 0;
+                  const eligible = !done && s.eligibleNow;
+                  const powerReq = s.requiredPowerBv ?? '0';
+                  const otherReq = s.requiredOtherBv ?? '0';
+                  const totalBv = (Number(powerReq) || 0) + (Number(otherReq) || 0);
+                  return (
+                    <div key={s.slabIndex} className="grid grid-cols-[1.05fr_1fr_1.1fr_1fr_0.8fr] items-center gap-1 px-2.5 py-2 text-center">
+                      <span className="flex items-center justify-start gap-1.5 text-[10px] font-black text-white">
+                        {done ? (
+                          <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-emerald-300" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8.2 12.4 2.6 2.6 5-5.4" /></svg>
+                        ) : eligible ? (
+                          <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3h12l1 5H5L6 3z" /><path d="M5 8a2.5 2.5 0 1 0 0 5M19 8a2.5 2.5 0 1 1 0 5" /><path d="M8 21h8M12 8v13" /></svg>
+                        ) : (
+                          <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+                        )}
+                        <span className="whitespace-nowrap">REWARD {String(s.slabIndex).padStart(2, '0')}</span>
+                      </span>
+                      <span className="whitespace-nowrap text-[10px] font-bold text-slate-200">${formatUsdtDisplay(powerReq, 0)}</span>
+                      <span className="whitespace-nowrap text-[10px] font-bold text-slate-200">${formatUsdtDisplay(otherReq, 0)}</span>
+                      <span className="whitespace-nowrap text-[10px] font-bold text-slate-300">${formatUsdtDisplay(String(totalBv), 0)}</span>
+                      <span className={`whitespace-nowrap text-[11px] font-black ${done ? 'text-emerald-300' : 'text-amber-300'}`}>${formatUsdtDisplay(String(s.rewardUsdt), 0)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
+            <strong className="text-amber-300">Note:</strong> Team Ratio 40:60 (Power Leg 40% / Weaker Leg 60%). Additional 5% commission after company turnover.
+          </p>
+        </section>
+
+        {/* Champion Pool winner infographic */}
+        <section className="pool-winner rixos-enter rounded-3xl p-4 sm:p-5" aria-label="Champion pool winner" style={{ animationDelay: '540ms' }}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-amber-300/40 bg-amber-500/15">
+                <TrophySvg className="h-7 w-7" />
+              </span>
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#C2A4F4]">Champion Pool · 100-Day Pool</div>
+                <h2 className="pool-title mt-0.5 text-lg font-black text-[#F0E8FF] sm:text-xl">Pool Winner</h2>
+              </div>
+            </div>
+            <span className="shrink-0 rounded-full border border-[#C2A4F4]/40 bg-white/5 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-[#F0E8FF]">
+              {poolData?.activeCycle ? `Cycle #${poolData.activeCycle.cycleNumber}` : 'No Active Cycle'}
+            </span>
+          </div>
+
+          <div className="mt-4 flex items-stretch gap-1.5 sm:gap-2" aria-hidden="true">
+            <div className="min-w-0 flex-1 rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-center backdrop-blur-md">
+              <div className="text-[8px] font-black uppercase tracking-wide text-[#C2A4F4]">5% Pool Share</div>
+              <div className="mt-1 truncate text-base font-black text-white sm:text-lg">${formatUsdtDisplay(poolData?.activeCycle?.totalPoolCollectionUsdt ?? '0')}</div>
+              <div className="text-[8px] font-bold text-slate-400">COLLECTED</div>
+            </div>
+            <svg viewBox="0 0 48 20" className="h-4 w-8 shrink-0 self-center sm:w-10">
+              <path d="M2 10 H38" stroke="url(#homePoolArrowGrad)" strokeWidth="3" strokeLinecap="round" className="flow-line" fill="none" />
+              <path d="M36 3 L46 10 L36 17 Z" fill="#f59e0b" />
+              <defs>
+                <linearGradient id="homePoolArrowGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#8B4AE3" />
+                  <stop offset="100%" stopColor="#f59e0b" />
+                </linearGradient>
+              </defs>
+            </svg>
+            <div className="min-w-0 flex-1 rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-center backdrop-blur-md">
+              <div className="text-[8px] font-black uppercase tracking-wide text-[#C2A4F4]">Day 100</div>
+              <div className="mt-1 truncate text-base font-black text-white sm:text-lg">
+                {poolData?.activeCycle ? `${poolData.activeCycle.remainingDaysCountdown}d` : '100d'}
+              </div>
+              <div className="text-[8px] font-bold text-slate-400">REMAINING</div>
+            </div>
+            <svg viewBox="0 0 48 20" className="h-4 w-8 shrink-0 self-center sm:w-10">
+              <path d="M2 10 H38" stroke="url(#homePoolArrowGrad)" strokeWidth="3" strokeLinecap="round" className="flow-line" fill="none" />
+              <path d="M36 3 L46 10 L36 17 Z" fill="#f59e0b" />
+            </svg>
+            <div className="min-w-0 flex-1 rounded-2xl border border-amber-300/35 bg-amber-500/10 px-3 py-3 text-center backdrop-blur-md">
+              <div className="text-[8px] font-black uppercase tracking-wide text-amber-200">Winner Gets</div>
+              <div className="mt-1 truncate text-base font-black text-amber-100 sm:text-lg">100%</div>
+              <div className="text-[8px] font-bold text-slate-400">OF THE POOL</div>
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <div className="flex items-center justify-between text-[10px] font-bold text-[#C2A4F4]">
+              <span>{poolData?.activeCycle?.startedAt ? new Date(poolData.activeCycle.startedAt).toLocaleDateString() : '—'}</span>
+              <span>Ends {poolData?.activeCycle?.endsAt ? new Date(poolData.activeCycle.endsAt).toLocaleDateString() : '—'}</span>
+            </div>
+            <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-black/50">
+              <AnimatedBar pct={poolElapsedPct} className="bg-gradient-to-r from-[#8B4AE3] via-[#C2A4F4] to-amber-400" />
+            </div>
+          </div>
+
+          {(poolData?.winnerDetails || poolData?.currentHighestRankHolder) && (
+            <div className={`mt-4 rounded-2xl border px-4 py-3 backdrop-blur-md ${poolData?.winnerDetails ? 'border-amber-300/50 bg-amber-500/10' : 'border-white/12 bg-white/5'}`}>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className={`text-[9px] font-black uppercase tracking-widest ${poolData?.winnerDetails ? 'text-amber-200' : 'text-[#C2A4F4]'}`}>
+                    {poolData?.winnerDetails ? 'Day-100 Winner' : 'Leading Now — Highest Active Rank'}
+                  </div>
+                  <div className="mt-0.5 truncate text-sm font-black text-white">
+                    {maskEmail((poolData?.winnerDetails ?? poolData?.currentHighestRankHolder)?.email ?? '')}
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="text-xs font-black text-white">{(poolData?.winnerDetails ?? poolData?.currentHighestRankHolder)?.rankName ?? ''}</div>
+                  <div className="text-[10px] font-bold text-slate-300">
+                    Rank {(poolData?.winnerDetails ?? poolData?.currentHighestRankHolder)?.differentialRankId ?? 0}
+                    {!poolData?.winnerDetails && poolData?.currentHighestRankHolder ? ` · $${formatUsdtDisplay(poolData.currentHighestRankHolder.cumulativeLegBusinessUsdt)}` : ''}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+            <div className="rounded-2xl border border-white/10 bg-black/35 px-3 py-2.5 backdrop-blur-md">
+              <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Pool Collected</div>
+              <div className="mt-0.5 truncate font-black text-white">${formatUsdtDisplay(poolData?.activeCycle?.totalPoolCollectionUsdt ?? '0')}</div>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-black/35 px-3 py-2.5 backdrop-blur-md">
+              <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Days Left</div>
+              <div className="mt-0.5 truncate font-black text-white">{poolData?.activeCycle ? `${poolData.activeCycle.remainingDaysCountdown}d` : '—'}</div>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-black/35 px-3 py-2.5 backdrop-blur-md">
+              <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Your Payout</div>
+              <div className="mt-0.5 truncate font-black text-amber-300">${formatUsdtDisplay(lifetimeTotals.championPoolPayout)}</div>
+            </div>
+          </div>
+
+          {poolRecentWinners.length > 0 && (
+            <div className="mt-3 divide-y divide-white/8 rounded-2xl border border-white/10 bg-black/30 px-3.5 backdrop-blur-md">
+              {poolRecentWinners.map((w) => (
+                <div key={w.cycleNumber} className="flex items-center justify-between gap-2 py-2 text-[11px]">
+                  <span className="truncate font-bold text-white">
+                    Cycle #{w.cycleNumber} · {maskEmail(w.winner?.email ?? '')}
+                  </span>
+                  <span className="shrink-0 font-black text-amber-300">${formatUsdtDisplay(w.winner?.amountUsdt ?? '0')}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <Link
+            href="/champion-pool"
+            className="mt-4 block rounded-2xl border border-[#C2A4F4]/40 bg-white/5 px-3 py-2.5 text-center text-[11px] font-black uppercase tracking-widest text-[#F0E8FF] backdrop-blur-md transition hover:bg-white/10 active:scale-[0.99]"
+          >
+            Open Champion Pool →
+          </Link>
+        </section>
+
+                                        {/* 7. Wealth Orbit-Style Referral Link Card (Copy + WhatsApp + Telegram) */}
         <section className="rixos-glass rounded-2xl p-4 sm:p-5 rixos-enter" style={{ animationDelay: '560ms' }}>
           <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
             MY REFERRAL LINK
@@ -1367,64 +1476,45 @@ export default function MemberDashboardHomePage() {
           </div>
         </section>
 
-        {/* 8. Portfolio Activity & Recent ROI History */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <section className="rixos-glass rounded-2xl p-4 rixos-enter" style={{ animationDelay: '560ms' }}>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-white sm:text-base">Active Packages</h2>
-              <Link href="/dashboard/packages" className="text-xs font-semibold text-fuchsia-300 hover:underline">
-                View all &rarr;
-              </Link>
-            </div>
-            {activePackages.length === 0 ? (
-              <p className="text-xs text-slate-400">No active packages yet.</p>
-            ) : (
-              <ul className="space-y-2">
-                {activePackages.map((pkg) => (
-                  <li key={pkg.id} className="flex items-center justify-between rounded-xl border border-fuchsia-400/25 rixos-tile px-3 py-2.5 text-xs">
-                    <div>
-                      <div className="font-extrabold text-white">
-                        ${formatUsdtDisplay(pkg.amountUsdt ?? pkg.plan?.amountUsdt ?? '0')} USDT
-                      </div>
-                      <div className="text-[10px] text-slate-400">{pkg.plan?.name ?? 'Daily Spin ROI'}</div>
-                    </div>
-                    <span className="rounded-lg border border-emerald-400/40 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                      {pkg.status}
+        {/* Transaction history (latest income entries) */}
+        <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" aria-label="Transaction history">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-black text-white sm:text-base">Transaction History</h2>
+            <Link href="/dashboard/income" className="shrink-0 text-[11px] font-bold text-fuchsia-300 hover:underline">
+              View All →
+            </Link>
+          </div>
+          {recentTxRows.length === 0 ? (
+            <p className="mt-3 rounded-xl border border-white/10 bg-black/40 px-4 py-6 text-center text-xs text-slate-500">No transactions yet.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-purple-400/15">
+              {recentTxRows.map((tx) => {
+                const status =
+                  tx.entryStatus === 'CREDITED'
+                    ? { label: 'Credited', cls: 'bg-emerald-500/15 text-emerald-300' }
+                    : tx.entryStatus === 'BLOCKED'
+                      ? { label: 'Blocked', cls: 'bg-amber-500/15 text-amber-300' }
+                      : tx.entryStatus === 'REVERSED'
+                        ? { label: 'Reversed', cls: 'bg-rose-500/15 text-rose-300' }
+                        : { label: tx.entryStatus, cls: 'bg-slate-500/15 text-slate-300' };
+                return (
+                  <li key={tx.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                    <span className="min-w-0">
+                      <span className="block truncate font-bold capitalize text-white">{tx.label}{tx.levelLabel ? ` · ${tx.levelLabel}` : ''}</span>
+                      <span className="block text-[10px] text-slate-500">{new Date(tx.transactionDate).toLocaleString()}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <strong className="text-white">${formatUsdtDisplay(tx.incomeAmount)}</strong>
+                      <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${status.cls}`}>{status.label}</span>
                     </span>
                   </li>
-                ))}
-              </ul>
-            )}
-          </section>
+                );
+              })}
+            </ul>
+          )}
+        </section>
 
-          <section className="rixos-glass rounded-2xl p-4 rixos-enter" style={{ animationDelay: '560ms' }}>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-white sm:text-base">Recent ROI History</h2>
-              <Link href="/dashboard/income?type=PERSONAL_ROI" className="text-xs font-semibold text-fuchsia-300 hover:underline">
-                Details &rarr;
-              </Link>
-            </div>
-            {spinHistory.length === 0 ? (
-              <p className="text-xs text-slate-400">No spins yet today.</p>
-            ) : (
-              <ul className="divide-y divide-purple-400/15">
-                {spinHistory.slice(0, 5).map((spin) => (
-                  <li key={spin.id} className="flex items-center justify-between gap-3 py-2 text-xs">
-                    <span className="text-slate-300">
-                      {spin.roiDate} <span className="text-slate-500">· {spin.roiSource}</span>
-                    </span>
-                    <span className="text-right">
-                      <strong className="text-white">{formatRoiDisplay(spin.roiPct)}%</strong>{' '}
-                      <span className="text-fuchsia-300">${formatUsdtDisplay(spin.roiAmount)} USDT</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-
-        {overview?.announcementBanner && (
+                {overview?.announcementBanner && (
           <div className="rounded-2xl border border-fuchsia-400/35 bg-fuchsia-500/10 px-4 py-2.5 text-xs font-medium text-fuchsia-100">
             <span className="mr-2 rounded bg-fuchsia-500/30 px-1.5 py-0.5 text-[10px] font-bold uppercase text-fuchsia-200">
               Notice

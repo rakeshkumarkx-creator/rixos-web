@@ -236,13 +236,9 @@ html[data-theme="light"] [class*="bg-[#060312]"] {
    glow, soft centre warmth over near-black — plus the fine grid. */
 body.rixos-cosmic-bg {
   background:
-    radial-gradient(1100px 620px at 85% -10%, #2a1503 0, transparent 55%),
-    radial-gradient(900px 560px at -10% 110%, #241254 0, transparent 52%),
-    radial-gradient(700px 420px at 55% 45%, rgba(120, 53, 4, 0.20) 0, transparent 60%),
-    linear-gradient(rgba(167, 139, 250, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(167, 139, 250, 0.045) 1px, transparent 1px),
+    radial-gradient(900px 520px at 88% -10%, rgba(124, 58, 237, 0.10), transparent 62%),
     #000000;
-  background-size: auto, auto, auto, 44px 44px, 44px 44px, auto;
+  background-size: auto;
   background-attachment: fixed;
 }
 
@@ -294,10 +290,8 @@ html[data-theme="light"] body.rixos-cosmic-bg {
   background:
     radial-gradient(900px 500px at 90% -10%, #e9ddff 0, transparent 60%),
     radial-gradient(700px 420px at -10% 110%, rgba(196, 181, 253, 0.35) 0, transparent 55%),
-    linear-gradient(rgba(124, 58, 237, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(124, 58, 237, 0.06) 1px, transparent 1px),
     #f4f6fb;
-  background-size: auto, auto, 44px 44px, 44px 44px, auto;
+  background-size: auto, auto;
   background-attachment: fixed;
 }
 html[data-theme="light"] .rixos-glass {

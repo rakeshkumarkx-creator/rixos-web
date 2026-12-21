@@ -58,8 +58,7 @@ const MEMBER_GROUPS: NavGroup[] = [
       { href: '/dashboard/wallets#wallet-withdraw', label: 'Withdrawal', icon: 'down' },
       { href: '/dashboard/wallets', label: 'Wallet Balance', icon: 'wallet' },
       { href: '/dashboard/wallets#wallet-history', label: 'Transaction History', icon: 'clock' },
-      { href: '/dashboard/wallets#wallet-history', label: 'Deposit History', icon: 'up' },
-      { href: '/dashboard/wallets#wallet-history', label: 'Withdrawal History', icon: 'down' },
+      { href: '/dashboard/wallets#wallet-deposit-history', label: 'Deposit History', icon: 'up' },
     ],
   },
   {
@@ -94,9 +93,9 @@ const MEMBER_GROUPS: NavGroup[] = [
     icon: 'chart',
     items: [
       { href: '/dashboard/income', label: 'Income Overview', icon: 'chart' },
+      { href: '/differential', label: 'Differential Income', icon: 'target' },
       { href: '/dashboard/income?type=DIRECT_REFERRAL', label: 'Direct Income', icon: 'user' },
       { href: '/dashboard/income?type=GENERATION_LEVEL', label: 'Generation Income', icon: 'layers' },
-      { href: '/differential', label: 'Differential Income', icon: 'target' },
       { href: '/dashboard/income?type=SAME_RANK_EXTRA_20', label: 'Same Rank Extra', icon: 'award' },
       { href: '/dashboard/income?type=EXCELLENCE_AWARD', label: 'Excellence Income', icon: 'trophy' },
       { href: '/dashboard/team-rewards', label: 'Team Business Reward', icon: 'briefcase' },
@@ -110,7 +109,6 @@ const MEMBER_GROUPS: NavGroup[] = [
     icon: 'award',
     items: [
       { href: '/dashboard/profile', label: 'My Rank', icon: 'award' },
-      { href: '/differential', label: 'Rank Progress', icon: 'target' },
       { href: '/dashboard/team-rewards', label: 'Rewards', icon: 'trophy' },
     ],
   },
@@ -656,7 +654,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
             className="fixed inset-0 bg-black/75 backdrop-blur-sm"
             onClick={() => setDrawerOpen(false)}
           />
-          <div className="relative z-10 flex w-72 flex-col border-r border-purple-500/30 bg-[#050505] p-4">
+          <div className="member-drawer relative z-10 flex w-72 flex-col border-r border-purple-500/30 bg-[#050505] p-4">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <img

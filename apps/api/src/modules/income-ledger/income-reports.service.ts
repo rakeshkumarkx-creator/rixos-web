@@ -127,6 +127,10 @@ export class IncomeReportsService {
       orderBy: { transactionDate: 'desc' },
       take: Math.min(Math.max(params.take ?? 100, 1), 500),
     });
+    const levelFromLockKey = (lockKey: string): number | null => {
+      const m = /:L(\d+)$/.exec(lockKey ?? '');
+      return m ? Number.parseInt(m[1], 10) : null;
+    };
     return rows.map((row) => ({
       id: row.id,
       memberId: row.memberId,
@@ -139,6 +143,7 @@ export class IncomeReportsService {
       incomeAmount: row.incomeAmount.toString(),
       entryStatus: row.entryStatus,
       qualificationStatus: row.qualificationStatus,
+      levelNumber: row.levelNumber ?? levelFromLockKey(row.lockKey),
       transactionDate: row.transactionDate,
     }));
   }

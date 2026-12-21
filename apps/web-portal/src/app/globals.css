@@ -336,3 +336,199 @@ html[data-theme="light"] .auth-dark-card [class*="text-purple-300"] { color: #d8
 html[data-theme="light"] .auth-dark-card [class*="text-amber-200"] { color: #fde68a !important; }
 html[data-theme="light"] .auth-dark-card [class*="text-amber-300"] { color: #fcd34d !important; }
 html[data-theme="light"] .auth-dark-card [class*="placeholder"]::placeholder { color: #9d97bb !important; }
+
+/* ===== My Portfolio (pure black + purple/pink glassmorphism) ===== */
+.rixos-portfolio {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  padding: 18px;
+  background:
+    radial-gradient(420px 220px at 85% -10%, rgba(192, 38, 211, 0.30), transparent 65%),
+    radial-gradient(380px 260px at -10% 110%, rgba(124, 58, 237, 0.32), transparent 65%),
+    #000000;
+  border: 1px solid rgba(216, 180, 254, 0.45);
+  box-shadow: 0 0 34px rgba(147, 51, 234, 0.38), inset 0 0 42px rgba(147, 51, 234, 0.10);
+}
+.pf-glass {
+  background: linear-gradient(145deg, rgba(147, 51, 234, 0.24), rgba(8, 5, 18, 0.72) 52%, rgba(190, 24, 93, 0.16));
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(216, 180, 254, 0.38);
+  border-radius: 20px;
+  box-shadow: 0 0 22px rgba(147, 51, 234, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.pf-glass:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 32px rgba(217, 70, 246, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.pf-hero {
+  background: linear-gradient(120deg, rgba(109, 40, 217, 0.52), rgba(76, 29, 149, 0.38) 46%, rgba(162, 28, 175, 0.36));
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid rgba(240, 171, 252, 0.5);
+  border-radius: 22px;
+  box-shadow: 0 0 30px rgba(168, 85, 247, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.pf-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+.pf-icon--violet { color: #e9d5ff; background: rgba(147, 51, 234, 0.30); }
+.pf-icon--cyan { color: #67e8f9; background: rgba(8, 145, 178, 0.26); }
+.pf-icon--green { color: #6ee7b7; background: rgba(5, 150, 105, 0.26); }
+.pf-icon--pink { color: #f9a8d4; background: rgba(219, 39, 119, 0.24); }
+.pf-icon--amber { color: #fcd34d; background: rgba(217, 119, 6, 0.24); }
+.pf-icon--purple { color: #d8b4fe; background: rgba(126, 34, 206, 0.28); }
+.pf-eye-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(216, 180, 254, 0.45);
+  background: rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #f3e8ff;
+  font-size: 12px;
+  font-weight: 800;
+  transition: background 0.2s ease, transform 0.15s ease;
+}
+.pf-eye-btn:hover { background: rgba(168, 85, 247, 0.25); }
+.pf-eye-btn:active { transform: scale(0.96); }
+.pf-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 92px;
+  padding: 14px 6px;
+  border-radius: 20px;
+  border: 1px solid rgba(240, 171, 252, 0.5);
+  background: linear-gradient(150deg, rgba(109, 40, 217, 0.85), rgba(162, 28, 175, 0.75));
+  box-shadow: 0 0 24px rgba(168, 85, 247, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 900;
+  text-align: center;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+.pf-action.pf-action--pink {
+  background: linear-gradient(150deg, rgba(192, 38, 211, 0.9), rgba(219, 39, 119, 0.8));
+}
+.pf-action:hover { transform: translateY(-2px); filter: brightness(1.12); box-shadow: 0 0 36px rgba(217, 70, 246, 0.55); }
+.pf-action:active { transform: scale(0.97); }
+@media (max-width: 380px) {
+  .rixos-portfolio { padding: 14px; }
+  .pf-icon { width: 38px; height: 38px; border-radius: 12px; }
+}
+
+/* ===== Champion Pool Winner (brand palette infographic) ===== */
+.pool-winner {
+  background:
+    radial-gradient(440px 220px at 85% -10%, rgba(139, 74, 227, 0.38), transparent 65%),
+    radial-gradient(360px 240px at -10% 115%, rgba(74, 29, 120, 0.55), transparent 60%),
+    linear-gradient(150deg, #190B2E 0%, #2A1450 55%, #4A1D78 100%);
+  border: 1px solid rgba(194, 164, 244, 0.35);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(240, 232, 255, 0.08);
+}
+.pool-winner .pool-title {
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  letter-spacing: 0.01em;
+}
+@keyframes pfBarGrow {
+  from { transform: scaleY(0.12); }
+  to { transform: scaleY(1); }
+}
+.pf-bar {
+  transform-origin: bottom;
+  animation: pfBarGrow 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-bar { animation: none !important; }
+}
+
+/* ===== Light-mode adaptation: every dashboard section =====
+   The global light theme already remaps white/slate text to dark;
+   these rules give the custom dark surfaces (portfolio, pool winner,
+   sidebar pills) light counterparts so text stays readable. */
+html[data-theme="light"] [class*="bg-[#0d0d13]"] { background-color: #ffffff !important; }
+html[data-theme="light"] [class*="border-white/10"] { border-color: #ddd0fb !important; }
+html[data-theme="light"] .rixos-portfolio {
+  background:
+    radial-gradient(420px 220px at 85% -10%, rgba(192, 38, 211, 0.14), transparent 65%),
+    radial-gradient(380px 260px at -10% 110%, rgba(124, 58, 237, 0.14), transparent 65%),
+    linear-gradient(150deg, #F5F0FF, #FFFFFF 58%, #F3E8FF);
+  border-color: #d9cdf8;
+  box-shadow: 0 14px 34px rgba(76, 29, 149, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+html[data-theme="light"] .pf-glass {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.92), rgba(243, 240, 255, 0.85));
+  border-color: #ddd0fb;
+  box-shadow: 0 6px 18px rgba(76, 29, 149, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+html[data-theme="light"] .pf-hero {
+  background: linear-gradient(120deg, #EDE9FE, #F5F0FF 55%, #FAE8FF);
+  border-color: #c4b5fd;
+  box-shadow: 0 10px 24px rgba(76, 29, 149, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+html[data-theme="light"] .pf-eye-btn { color: #4c1d95; background: rgba(255, 255, 255, 0.7); }
+html[data-theme="light"] .pool-winner {
+  background:
+    radial-gradient(440px 220px at 85% -10%, rgba(139, 74, 227, 0.20), transparent 65%),
+    radial-gradient(360px 240px at -10% 115%, rgba(74, 29, 120, 0.14), transparent 60%),
+    linear-gradient(150deg, #F5F0FF, #EDE9FE 60%, #FAE8FF);
+  border-color: #cfbef8;
+  box-shadow: 0 12px 30px rgba(76, 29, 149, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+html[data-theme="light"] .pool-winner [class*="text-[#F0E8FF]"] { color: #2A1450 !important; }
+html[data-theme="light"] .pool-winner [class*="text-[#C2A4F4]"] { color: #7c3aed !important; }
+html[data-theme="light"] .pool-winner [class~="bg-white/5"] { background-color: rgba(255, 255, 255, 0.65) !important; }
+html[data-theme="light"] .pool-winner [class~="bg-black/35"],
+html[data-theme="light"] .pool-winner [class~="bg-black/30"] { background-color: rgba(255, 255, 255, 0.7) !important; }
+html[data-theme="light"] .wo-diff-panel svg text[fill="#fff"] { fill: #2A1450 !important; }
+html[data-theme="light"] [class*="bg-gradient-to-r"].text-white,
+html[data-theme="light"] .spin-count-text,
+html[data-theme="light"] [class*="bg-red-600"] { color: #ffffff !important; }
+html[data-theme="light"] .wo-wallet-card {
+  background: linear-gradient(180deg, #ffffff, #f4efff);
+  border-color: #ddd0fb;
+  box-shadow: 0 14px 34px rgba(76, 29, 149, 0.12);
+}
+html[data-theme="light"] .wo-pkg-card {
+  background: linear-gradient(165deg, #ffffff, #f3efff 70%);
+  box-shadow: 0 12px 30px rgba(76, 29, 149, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+html[data-theme="light"] .wo-pkg-badge--available { color: #7c3aed; }
+html[data-theme="light"] .wo-pkg-badge--active { color: #047857; }
+html[data-theme="light"] .wo-pkg-badge--upgrade { color: #b45309; }
+html[data-theme="light"] .auth-dark-card select {
+  background-color: #120d26 !important;
+  color: #ffffff !important;
+}
+
+/* ===== Member/Admin drawer shell: palette gradient (no flat black) ===== */
+.member-drawer {
+  background:
+    radial-gradient(480px 280px at 85% -10%, rgba(139, 74, 227, 0.14), transparent 62%),
+    linear-gradient(180deg, #050505 0%, #000000 100%) !important;
+  border-right-color: rgba(194, 164, 244, 0.22) !important;
+}
+html[data-theme="light"] .member-drawer {
+  background:
+    radial-gradient(480px 280px at 85% -10%, rgba(139, 74, 227, 0.16), transparent 62%),
+    radial-gradient(380px 260px at -10% 112%, rgba(124, 58, 237, 0.12), transparent 60%),
+    linear-gradient(180deg, #F5F0FF 0%, #FFFFFF 58%, #EDE9FE 100%) !important;
+  border-right-color: #ddd0fb !important;
+}
+html[data-theme="light"] .member-drawer [class~="bg-[#0d141d]"] {
+  background-color: rgba(255, 255, 255, 0.85) !important;
+}

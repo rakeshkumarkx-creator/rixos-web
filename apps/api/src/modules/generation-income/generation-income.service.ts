@@ -109,6 +109,7 @@ export class GenerationIncomeService {
                 targetWalletField: 'directLevelWallet',
                 requestedAmountUsdt: amountStr,
                 lockKey,
+                levelNumber: level,
                 actorId: params.actorId,
                 reason: `L${level} Generation Income (${REV9_GENERATION_LEVEL_RATES_PCT[level - 1]}%) from spin ${params.spinCycleId}`,
               },

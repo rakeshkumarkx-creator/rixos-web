@@ -66,6 +66,7 @@ export interface ApplyIncomeWithCapInput {
   lockKey: string;
   actorId: string;
   reason?: string;
+  levelNumber?: number | null;
   differentialSnapshot?: DifferentialSnapshotInput;
   /** Generic reporting snapshot for non-differential streams (e.g. SAME_RANK_EXTRA_20). */
   ledgerEligibleRoiBase?: string;
@@ -361,6 +362,7 @@ export class CappingService {
                 }),
             capMultiplierSnapshot: capState.summary.capMultiplier,
             capAppliedAmount: overflowStr,
+            levelNumber: input.levelNumber ?? null,
             incomeType: input.incomeType,
             incomeAmount: creditedStr,
             entryStatus: 'CREDITED',

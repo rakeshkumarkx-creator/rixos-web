@@ -30,9 +30,7 @@ export default function PortalRegisterPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [sponsorReferralCode, setSponsorReferralCode] = useState('');
-  const [placementSide, setPlacementSide] = useState<'' | 'LEFT' | 'RIGHT'>('');
   const [preferredPackage, setPreferredPackage] = useState('');
-  const [bep20WalletAddress, setBep20WalletAddress] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -41,13 +39,9 @@ export default function PortalRegisterPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const ref = params.get('ref');
-    const side = params.get('side')?.toUpperCase();
     if (ref) {
       setSponsorReferralCode(ref);
       setRefApplied(true);
-    }
-    if (side === 'LEFT' || side === 'RIGHT') {
-      setPlacementSide(side);
     }
   }, []);
 
@@ -63,9 +57,7 @@ export default function PortalRegisterPage() {
           email,
           password,
           ...(sponsorReferralCode.trim() ? { sponsorReferralCode: sponsorReferralCode.trim() } : {}),
-          ...(placementSide ? { placementSide } : {}),
           ...(preferredPackage ? { preferredPackage } : {}),
-          ...(bep20WalletAddress.trim() ? { bep20WalletAddress: bep20WalletAddress.trim() } : {}),
         }),
       });
       if (data.accessToken) setAccessToken(data.accessToken);
@@ -161,38 +153,17 @@ export default function PortalRegisterPage() {
             ))}
           </select>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <input
-              type="text"
-              value={sponsorReferralCode}
-              onChange={(e) => setSponsorReferralCode(e.target.value)}
-              placeholder="Referral Code (Optional)"
-              aria-label="Referral Code (Optional)"
-              className="w-full rounded-xl border border-white/25 bg-white/[0.06] px-3.5 py-2.5 text-xs text-white placeholder-slate-300/70 outline-none focus:border-fuchsia-400"
-            />
-            <select
-              value={placementSide}
-              onChange={(e) => setPlacementSide(e.target.value as '' | 'LEFT' | 'RIGHT')}
-              aria-label="Placement Side (Optional)"
-              className="w-full rounded-xl border border-white/25 bg-[#120d26] px-3 py-2.5 text-xs text-white outline-none focus:border-fuchsia-400"
-            >
-              <option value="">Side: Optional</option>
-              <option value="LEFT">Left Leg</option>
-              <option value="RIGHT">Right Leg</option>
-            </select>
-          </div>
+          <input
+            type="text"
+            value={sponsorReferralCode}
+            onChange={(e) => setSponsorReferralCode(e.target.value)}
+            placeholder="Referral Code (Optional)"
+            aria-label="Referral Code (Optional)"
+            className="w-full rounded-xl border border-white/25 bg-white/[0.06] px-3.5 py-2.5 text-xs text-white placeholder-slate-300/70 outline-none focus:border-fuchsia-400"
+          />
           {refApplied && (
             <p className="text-[11px] text-emerald-300">Sponsor code applied from your invite link.</p>
           )}
-
-          <input
-            type="text"
-            value={bep20WalletAddress}
-            onChange={(e) => setBep20WalletAddress(e.target.value)}
-            placeholder="BEP-20 Wallet 0x... (Optional)"
-            aria-label="BEP-20 Wallet Address (Optional)"
-            className="w-full rounded-xl border border-white/25 bg-white/[0.06] px-4 py-2.5 text-xs text-white placeholder-slate-300/70 outline-none focus:border-fuchsia-400"
-          />
 
           {success && (
             <div className="rounded-xl border border-emerald-400/50 bg-emerald-500/20 px-3 py-2 text-xs text-emerald-100">
