@@ -113,6 +113,21 @@ function txStatusLabel(status: string): string {
   return status;
 }
 
+function toAtomicUnits(value: string): string | null {
+  const amt = value.trim();
+  if (!/^\d+(\.\d{1,18})?$/.test(amt)) return null;
+  const [whole, frac = ''] = amt.split('.');
+  return (BigInt(whole || '0') * 10n ** 18n + BigInt((frac + '0'.repeat(18)).slice(0, 18) || '0')).toString();
+}
+
+function maskAddress(addr: string): string {
+  return addr ? `${addr.slice(0, 6)}\u2026${addr.slice(-4)}` : '';
+}
+
+type Eip1193Provider = {
+  request: (args: { method: string; params?: unknown }) => Promise<unknown>;
+};
+
 export default function MemberWalletsPage() {
   const realMoneyEnabled = isRealMoneyOperationsEnabled();
 
@@ -132,6 +147,11 @@ export default function MemberWalletsPage() {
   const [txHash, setTxHash] = useState('');
   const [depositAmount, setDepositAmount] = useState('100');
   const [addressCopied, setAddressCopied] = useState(false);
+  const [showManualHash, setShowManualHash] = useState(false);
+  const [connectedAddress, setConnectedAddress] = useState('');
+  const [connectedBalance, setConnectedBalance] = useState<string | null>(null);
+  const [walletBusy, setWalletBusy] = useState<'connect' | 'pay' | null>(null);
+  const [walletError, setWalletError] = useState<string | null>(null);
   const [wdAmount, setWdAmount] = useState('10');
   const [wdAddress, setWdAddress] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -173,11 +193,7 @@ export default function MemberWalletsPage() {
     const contract = depositConfig?.usdtContractAddress ?? '';
     const chainId = depositConfig?.chainId ?? 56;
     const amt = depositAmount.trim();
-    let atomic: string | null = null;
-    if (/^\d+(\.\d{1,18})?$/.test(amt)) {
-      const [whole, frac = ''] = amt.split('.');
-      atomic = (BigInt(whole || '0') * 10n ** 18n + BigInt((frac + '0'.repeat(18)).slice(0, 18) || '0')).toString();
-    }
+    const atomic = toAtomicUnits(amt);
     const eip681 = to && contract && atomic
       ? `ethereum:${contract}@${chainId}/transfer?address=${to}&uint256=${atomic}`
       : to;
@@ -196,6 +212,14 @@ export default function MemberWalletsPage() {
         : '',
     };
   }, [depositConfig, depositAmount]);
+
+  const minAtomic = depositConfig ? toAtomicUnits(depositConfig.minDepositUsdt) : null;
+  const belowMinimum = !!(
+    depositPayment.atomic &&
+    minAtomic &&
+    BigInt(depositPayment.atomic) < BigInt(minAtomic)
+  );
+  const payDisabled = !depositPayment.atomic || belowMinimum || !realMoneyEnabled;
 
   const handleCopyDepositAddress = useCallback(async () => {
     const addr = depositConfig?.companyDepositWalletAddress ?? '';
@@ -343,6 +367,138 @@ export default function MemberWalletsPage() {
       setSubmitting(false);
     }
   };
+
+  const getWalletProvider = useCallback((): Eip1193Provider | null => {
+      if (typeof window === 'undefined') return null;
+      return ((window as unknown as { ethereum?: Eip1193Provider }).ethereum ?? null) as Eip1193Provider | null;
+    }, []);
+
+  const ensureBscNetwork = useCallback(async (provider: Eip1193Provider) => {
+    const chainId = (await provider.request({ method: 'eth_chainId' })) as string;
+    if (chainId === '0x38') return;
+    try {
+      await provider.request({
+        method: 'wallet_switchEthereumChain',
+        params: [{ chainId: '0x38' }],
+      });
+    } catch (err) {
+      const code = (err as { code?: number })?.code;
+      if (code === 4902) {
+        await provider.request({
+          method: 'wallet_addEthereumChain',
+          params: [{
+            chainId: '0x38',
+            chainName: 'BNB Smart Chain',
+            nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+            rpcUrls: ['https://bsc-dataseed.binance.org/'],
+            blockExplorerUrls: ['https://bscscan.com/'],
+          }],
+        });
+      } else {
+        throw err;
+      }
+    }
+  }, []);
+
+  const refreshWalletBalance = useCallback(async (provider: Eip1193Provider, account: string) => {
+    const contract = depositConfig?.usdtContractAddress;
+    if (!contract) return;
+    try {
+      const raw = (await provider.request({
+        method: 'eth_call',
+        params: [{ to: contract, data: '0x70a08231' + '0'.repeat(24) + account.slice(2).toLowerCase() }, 'latest'],
+      })) as string;
+      const atomic = BigInt(raw || '0x0');
+      const whole = atomic / 10n ** 18n;
+      const frac = (atomic % 10n ** 18n).toString().padStart(18, '0').slice(0, 4);
+      setConnectedBalance(frac === '0000' ? whole.toString() : `${whole}.${frac}`);
+    } catch {
+      setConnectedBalance(null);
+    }
+  }, [depositConfig]);
+
+  const handleConnectWallet = useCallback(async () => {
+    setWalletError(null);
+    const provider = getWalletProvider();
+    if (!provider) {
+      setWalletError('No wallet found in this browser. Open this page inside MetaMask or Trust Wallet, or pay with the buttons or QR code below.');
+      return;
+    }
+    setWalletBusy('connect');
+    try {
+      const accounts = (await provider.request({ method: 'eth_requestAccounts' })) as string[];
+      const account = accounts?.[0] ?? '';
+      if (!account) throw new Error('No account was returned by the wallet.');
+      await ensureBscNetwork(provider);
+      setConnectedAddress(account);
+      await refreshWalletBalance(provider, account);
+    } catch (err) {
+      const msg = (err as { message?: string })?.message ?? 'Wallet connection failed.';
+      setWalletError(msg.includes('rejected') ? 'Connection request was rejected in your wallet.' : msg);
+    } finally {
+      setWalletBusy(null);
+    }
+  }, [getWalletProvider, ensureBscNetwork, refreshWalletBalance]);
+
+  const handlePayWithConnectedWallet = useCallback(async () => {
+    setWalletError(null);
+    setNotice(null);
+    const provider = getWalletProvider();
+    if (!provider) {
+      setWalletError('No wallet found in this browser. Open this page inside MetaMask or Trust Wallet, or pay with the buttons or QR code below.');
+      return;
+    }
+    if (!realMoneyEnabled) return;
+    if (!depositPayment.to || !depositPayment.contract || !depositPayment.atomic) {
+      setWalletError('Enter a valid amount first.');
+      return;
+    }
+    if (depositPayment.atomic && minAtomic && BigInt(depositPayment.atomic) < BigInt(minAtomic)) {
+      setWalletError(`Minimum deposit is ${depositConfig?.minDepositUsdt ?? '100'} USDT.`);
+      return;
+    }
+    setWalletBusy('pay');
+    try {
+      let account = connectedAddress;
+      if (!account) {
+        const accounts = (await provider.request({ method: 'eth_requestAccounts' })) as string[];
+        account = accounts?.[0] ?? '';
+        if (!account) throw new Error('No account was returned by the wallet.');
+        setConnectedAddress(account);
+      }
+      await ensureBscNetwork(provider);
+      const data =
+        '0xa9059cbb' +
+        depositPayment.to.slice(2).toLowerCase().padStart(64, '0') +
+        BigInt(depositPayment.atomic).toString(16).padStart(64, '0');
+      const hash = (await provider.request({
+        method: 'eth_sendTransaction',
+        params: [{ from: account, to: depositPayment.contract, value: '0x0', data }],
+      })) as string;
+      await refreshWalletBalance(provider, account);
+      setShowManualHash(false);
+      try {
+        const created = await apiFetch<{ id: string }>('/deposits', {
+          method: 'POST',
+          body: JSON.stringify({ txHash: hash }),
+        });
+        try {
+          const text = await runVerifyDeposit(created.id);
+          setNotice({ text });
+        } catch {
+          setNotice({ text: 'Payment sent. Tap \u201cVerify Now\u201d on the transaction once it appears on-chain.' });
+        }
+      } catch {
+        setNotice({ text: `Payment sent (${hash.slice(0, 10)}\u2026). Open \u201cAlready paid?\u201d below and paste the transaction hash to finish.` });
+      }
+      await loadWalletsData();
+    } catch (err) {
+      const msg = (err as { message?: string })?.message ?? 'Payment failed.';
+      setWalletError(msg.includes('rejected') ? 'Payment was rejected in your wallet.' : msg);
+    } finally {
+      setWalletBusy(null);
+    }
+  }, [getWalletProvider, realMoneyEnabled, depositPayment, minAtomic, depositConfig, connectedAddress, ensureBscNetwork, refreshWalletBalance, loadWalletsData]);
 
   const handleWithdrawalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -610,118 +766,197 @@ export default function MemberWalletsPage() {
         {/* Deposit & Withdrawal Forms */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <section className="wo-wallet-card rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5" id="wallet-deposit">
-            <h2 className="text-base font-bold text-white">BEP-20 USDT Deposit</h2>
-            <p className="mt-1 text-xs text-slate-400">
-              Network: BSC (BEP-20 USDT only) · Minimum Deposit:{' '}
-              <strong className="text-slate-200">{depositConfig?.minDepositUsdt ?? '100'} USDT</strong>
-            </p>
-
-            <div className="mt-3 space-y-1.5 rounded-xl border border-white/10 bg-black/50 p-3 text-xs text-slate-300">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <span className="text-slate-400">Company Deposit Address: </span>
-                <code className="break-all text-purple-200">
-                  {depositConfig?.companyDepositWalletAddress ?? 'Configured on backend'}
-                </code>
+                <h2 className="text-lg font-black text-white">Deposit USDT</h2>
+                <p className="mt-0.5 text-xs text-slate-400">BNB Smart Chain (BEP-20)</p>
               </div>
-              <div>
-                <span className="text-slate-400">USDT Contract: </span>
-                <code className="break-all text-slate-300">
-                  {depositConfig?.usdtContractAddress ?? 'Configured on backend'}
-                </code>
-              </div>
-              <div>
-                <span className="text-slate-400">Required Confirmations: </span>
-                <span>{depositConfig?.requiredConfirmations ?? 15}</span>
-              </div>
+              <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
+                Min {depositConfig?.minDepositUsdt ?? '100'} USDT
+              </span>
             </div>
 
-            <div className="mt-3 space-y-3">
-              <div>
-                <label className="mb-1 block text-xs text-slate-300">Amount to Pay (USDT)</label>
+            <div className="mt-3 flex items-center gap-1.5 text-[10px] font-semibold text-slate-500">
+              <span className="text-purple-300">1. Amount</span>
+              <span className="h-px flex-1 bg-white/10" />
+              <span>2. Pay</span>
+              <span className="h-px flex-1 bg-white/10" />
+              <span>3. Done</span>
+            </div>
+
+            <div className="mt-4">
+              <label className="mb-1 block text-xs font-medium text-slate-300">Amount</label>
+              <div className="relative">
                 <input
                   type="text"
                   inputMode="decimal"
                   value={depositAmount}
                   onChange={(e) => setDepositAmount(e.target.value)}
-                  placeholder="100"
-                  className="w-full rounded-xl border border-white/15 bg-[#061733] px-3 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-fuchsia-400"
+                  placeholder={depositConfig?.minDepositUsdt ?? '100'}
+                  className="w-full rounded-2xl border border-white/15 bg-[#061733] px-4 py-3.5 pr-16 text-lg font-bold text-white placeholder-slate-500 outline-none transition focus:border-fuchsia-400"
                 />
-                {!depositPayment.atomic && (
-                  <p className="mt-1 text-[11px] text-amber-300">Enter a valid amount to enable wallet pay &amp; QR (min. {depositConfig?.minDepositUsdt ?? '100'}).</p>
-                )}
+                <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black tracking-wider text-slate-400">USDT</span>
               </div>
-
-              <div className="grid grid-cols-1 gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleCopyDepositAddress()}
-                  disabled={!depositPayment.to}
-                  className="min-h-11 rounded-xl border border-purple-400/50 bg-purple-500/15 px-3 py-2.5 text-xs font-black uppercase tracking-wider text-purple-200 transition hover:bg-purple-500/25 active:scale-[0.99] disabled:opacity-40"
-                >
-                  {addressCopied ? '✓ Address Copied' : 'Copy Deposit Address'}
-                </button>
-                <div className="grid grid-cols-2 gap-2">
-                  {depositPayment.metamask ? (
-                    <a
-                      href={depositPayment.metamask}
-                      className="flex min-h-11 items-center justify-center rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 px-3 py-2.5 text-center text-[11px] font-black uppercase tracking-wider text-white transition hover:brightness-110 active:scale-[0.99]"
-                    >
-                      Pay with MetaMask
-                    </a>
-                  ) : (
-                    <button type="button" disabled className="min-h-11 rounded-xl bg-slate-700 px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-slate-300 opacity-50">
-                      Pay with MetaMask
-                    </button>
-                  )}
-                  {depositPayment.trust ? (
-                    <a
-                      href={depositPayment.trust}
-                      className="flex min-h-11 items-center justify-center rounded-xl bg-gradient-to-r from-sky-600 to-blue-500 px-3 py-2.5 text-center text-[11px] font-black uppercase tracking-wider text-white transition hover:brightness-110 active:scale-[0.99]"
-                    >
-                      Pay with Trust Wallet
-                    </a>
-                  ) : (
-                    <button type="button" disabled className="min-h-11 rounded-xl bg-slate-700 px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-slate-300 opacity-50">
-                      Pay with Trust Wallet
-                    </button>
-                  )}
-                </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(depositConfig?.minDepositUsdt ? [depositConfig.minDepositUsdt, '500', '1000', '5000'] : ['100', '500', '1000', '5000']).map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setDepositAmount(chip)}
+                    className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition active:scale-[0.97] ${
+                      depositAmount.trim() === chip
+                        ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white'
+                        : 'border border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    {chip}
+                  </button>
+                ))}
               </div>
-
-              {depositPayment.to && (
-                <div className="flex flex-col items-center gap-2 rounded-xl border border-white/10 bg-black/50 p-4">
-                  <div className="rounded-lg bg-white p-3">
-                    <QRCode value={depositPayment.eip681} size={160} />
-                  </div>
-                  <p className="text-center text-[11px] leading-relaxed text-slate-400">
-                    Wallet app se is QR ko scan karein — company address + amount auto-fill ho jayega, bas Pay confirm karein.
-                    <br />Network BSC (BEP-20) hi select rakhein.
-                  </p>
-                </div>
+              {!depositPayment.atomic && (
+                <p className="mt-1.5 text-[11px] text-amber-300">Enter a valid amount to continue.</p>
+              )}
+              {belowMinimum && (
+                <p className="mt-1.5 text-[11px] text-amber-300">Minimum deposit is {depositConfig?.minDepositUsdt ?? '100'} USDT.</p>
               )}
             </div>
 
-            <form onSubmit={handleDepositSubmit} className="mt-3 space-y-3">
-              <div>
-                <label className="mb-1 block text-xs text-slate-300">BEP-20 Transaction Hash</label>
-                <input
-                  type="text"
-                  required
-                  value={txHash}
-                  onChange={(e) => setTxHash(e.target.value)}
-                  placeholder="0x..."
-                  disabled={!realMoneyEnabled || submitting}
-                  className="w-full rounded-xl border border-white/15 bg-[#061733] px-3 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-fuchsia-400 disabled:opacity-50"
-                />
+            <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-black/40 px-3.5 py-3">
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Deposit address</div>
+                <div className="truncate font-mono text-sm text-purple-200">
+                  {depositPayment.to ? maskAddress(depositPayment.to) : 'Loading\u2026'}
+                </div>
               </div>
               <button
-                type="submit"
-                disabled={!realMoneyEnabled || submitting}
-                className="w-full rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-purple-600 px-4 py-3 text-xs font-black uppercase tracking-widest text-white shadow-[0_10px_28px_rgba(168,85,247,0.35)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                type="button"
+                onClick={() => void handleCopyDepositAddress()}
+                disabled={!depositPayment.to}
+                className="shrink-0 rounded-lg border border-purple-400/50 bg-purple-500/15 px-3 py-2 text-[11px] font-black uppercase tracking-wider text-purple-200 transition hover:bg-purple-500/25 active:scale-[0.97] disabled:opacity-40"
               >
-                {realMoneyEnabled ? 'Submit BEP-20 Deposit' : 'Disabled (REAL_MONEY_OPERATIONS_ENABLED=false)'}
+                {addressCopied ? 'Copied' : 'Copy'}
               </button>
-            </form>
+            </div>
+
+            <div className="mt-4 space-y-2">
+              {connectedAddress ? (
+                <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+                      <span className="truncate font-mono text-xs font-semibold text-emerald-200">{maskAddress(connectedAddress)}</span>
+                      {connectedBalance !== null && (
+                        <span className="shrink-0 text-[11px] font-bold text-slate-300">{connectedBalance} USDT</span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => { setConnectedAddress(''); setConnectedBalance(null); setWalletError(null); }}
+                      className="shrink-0 text-[11px] font-bold text-slate-400 underline-offset-2 hover:text-white hover:underline"
+                    >
+                      Disconnect
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handlePayWithConnectedWallet()}
+                    disabled={payDisabled || walletBusy !== null}
+                    className="mt-3 w-full rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-purple-600 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-white shadow-[0_10px_28px_rgba(168,85,247,0.35)] transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {walletBusy === 'pay' ? 'Confirm in your wallet\u2026' : `Pay ${depositAmount.trim() || '0'} USDT with Connected Wallet`}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleConnectWallet()}
+                  disabled={walletBusy !== null}
+                  className="w-full rounded-2xl border border-purple-400/60 bg-purple-500/15 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-purple-100 transition hover:bg-purple-500/25 active:scale-[0.99] disabled:opacity-50"
+                >
+                  {walletBusy === 'connect' ? 'Connecting\u2026' : 'Connect Wallet'}
+                </button>
+              )}
+              {walletError && <p className="text-[11px] leading-relaxed text-rose-300">{walletError}</p>}
+              {!connectedAddress && (
+                <p className="text-center text-[11px] text-slate-500">
+                  Wallet connect works inside the MetaMask or Trust Wallet app browser, or with a desktop wallet extension.
+                </p>
+              )}
+            </div>
+
+            <div className="mt-4 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+              <span className="h-px flex-1 bg-white/10" />
+              or pay from a wallet app
+              <span className="h-px flex-1 bg-white/10" />
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {depositPayment.metamask && !payDisabled ? (
+                <a
+                  href={depositPayment.metamask}
+                  className="flex min-h-12 items-center justify-center rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 px-3 py-3 text-center text-[11px] font-black uppercase tracking-wider text-white transition hover:brightness-110 active:scale-[0.99]"
+                >
+                  MetaMask
+                </a>
+              ) : (
+                <button type="button" disabled className="min-h-12 rounded-2xl bg-slate-700 px-3 py-3 text-[11px] font-black uppercase tracking-wider text-slate-300 opacity-50">
+                  MetaMask
+                </button>
+              )}
+              {depositPayment.trust && !payDisabled ? (
+                <a
+                  href={depositPayment.trust}
+                  className="flex min-h-12 items-center justify-center rounded-2xl bg-gradient-to-r from-sky-600 to-blue-500 px-3 py-3 text-center text-[11px] font-black uppercase tracking-wider text-white transition hover:brightness-110 active:scale-[0.99]"
+                >
+                  Trust Wallet
+                </a>
+              ) : (
+                <button type="button" disabled className="min-h-12 rounded-2xl bg-slate-700 px-3 py-3 text-[11px] font-black uppercase tracking-wider text-slate-300 opacity-50">
+                  Trust Wallet
+                </button>
+              )}
+            </div>
+
+            {depositPayment.to && (
+              <div className="mt-4 flex flex-col items-center gap-2.5 rounded-2xl border border-white/10 bg-black/40 p-4">
+                <div className="rounded-xl bg-white p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
+                  <QRCode value={depositPayment.eip681} size={168} />
+                </div>
+                <p className="max-w-xs text-center text-[11px] leading-relaxed text-slate-400">
+                  Scan with your wallet app — recipient and amount are pre-filled. Keep the network on BNB Smart Chain (BEP-20).
+                </p>
+              </div>
+            )}
+
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={() => setShowManualHash((v) => !v)}
+                className="text-[11px] font-bold text-purple-300 underline-offset-2 hover:underline"
+              >
+                {showManualHash ? 'Hide transaction hash form' : 'Already paid? Submit transaction hash'}
+              </button>
+              {showManualHash && (
+                <form onSubmit={handleDepositSubmit} className="mt-3 space-y-3">
+                  <input
+                    type="text"
+                    required
+                    value={txHash}
+                    onChange={(e) => setTxHash(e.target.value)}
+                    placeholder="Transaction hash (0x\u2026)"
+                    disabled={!realMoneyEnabled || submitting}
+                    className="w-full rounded-xl border border-white/15 bg-[#061733] px-3 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-fuchsia-400 disabled:opacity-50"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!realMoneyEnabled || submitting}
+                    className="w-full rounded-2xl border border-white/20 bg-white/5 px-4 py-3 text-xs font-black uppercase tracking-widest text-white transition hover:bg-white/10 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {submitting ? 'Submitting\u2026' : 'Verify Deposit'}
+                  </button>
+                </form>
+              )}
+            </div>
           </section>
 
           <section className="wo-wallet-card rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5" id="wallet-withdraw">
