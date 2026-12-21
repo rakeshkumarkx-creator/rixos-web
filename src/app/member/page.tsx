@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { PACKAGE_TIERS } from "@/lib/mlm";
 
 interface DashboardData {
@@ -177,9 +176,9 @@ export default function MemberPanelPage() {
           <p style={{ color: "var(--text-muted)", margin: "0.75rem 0 1.25rem" }}>
             Sign in to access your RIXOS USDT wallet, packages, referral tree, and Casino lobby.
           </p>
-          <Link href="/login" className="btn btn-crimson">
+          <a href="/portal/login" className="btn btn-crimson">
             Go to Login &rarr;
-          </Link>
+          </a>
         </div>
       </main>
     );
@@ -196,8 +195,8 @@ export default function MemberPanelPage() {
   const { user, packages, transactions, directs, unlockedLevels, settings } = data;
   const inviteLink =
     typeof window !== "undefined"
-      ? `${window.location.origin}/register?ref=${user.referral_code}`
-      : `/register?ref=${user.referral_code}`;
+      ? `${window.location.origin}/portal/register?ref=${user.referral_code}`
+      : `/portal/register?ref=${user.referral_code}`;
 
   const inputStyle: React.CSSProperties = {
     width: "100%",

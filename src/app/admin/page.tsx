@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 
 interface AdminOverview {
   stats: {
@@ -98,9 +97,9 @@ export default function AdminPanelPage() {
           <p style={{ color: "var(--text-muted)", margin: "0.75rem 0 1.25rem" }}>
             Please sign in with an Administrator account (<code>admin</code> / <code>admin123</code>) to manage RIXOS.
           </p>
-          <Link href="/login" className="btn btn-crimson">
+          <a href="/portal/login" className="btn btn-crimson">
             Go to Admin Login &rarr;
-          </Link>
+          </a>
         </div>
       </main>
     );

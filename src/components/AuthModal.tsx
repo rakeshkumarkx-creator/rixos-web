@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const PORTAL = ""; // fixed: was external vercel URL that caused fetch failure
+const PORTAL = "/portal"; // same-domain portal (Caddy routes /portal* to web-portal)
 type Tab = "login" | "register";
 
 /** In-page Phase-2 auth form: any [data-auth-open] click opens this modal. */

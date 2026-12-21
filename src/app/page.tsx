@@ -51,13 +51,13 @@ export default function HomePage() {
               <Link href="/ecosystem" className="btn btn-crimson">
                 Explore Ecosystem &rarr;
               </Link>
-              <Link
-                href="/register"
+              <a
+                href="/portal/register"
                 data-auth-open="register"
                 className="btn btn-web3"
               >
                 Join RIXOS
-              </Link>
+              </a>
             </div>
           </div>
 

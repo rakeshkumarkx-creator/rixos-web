@@ -1,5 +1,4 @@
 import React from "react";
-import Link from "next/link";
 import { GENERATION_LEVEL_RATES, PACKAGE_TIERS, RANK_TIERS } from "@/lib/mlm";
 
 export default function BusinessPlanPage() {
@@ -178,9 +177,9 @@ export default function BusinessPlanPage() {
           </div>
 
           <div style={{ marginTop: "2rem" }}>
-            <Link href="/register" className="btn btn-crimson">
+            <a href="/portal/register" className="btn btn-crimson">
               Get Started Now &rarr;
-            </Link>
+            </a>
           </div>
         </div>
       </section>

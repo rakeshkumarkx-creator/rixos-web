@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 
 interface HeaderUser {
   username: string;
@@ -11,7 +11,6 @@ interface HeaderUser {
 
 export default function SiteHeader() {
   const pathname = usePathname();
-  const router = useRouter();
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [user, setUser] = useState<HeaderUser | null>(null);
@@ -41,8 +40,7 @@ export default function SiteHeader() {
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
     setUser(null);
-    router.push("/login");
-    router.refresh();
+    window.location.href = "/portal/login";
   };
 
   const navLinks = [
@@ -110,12 +108,12 @@ export default function SiteHeader() {
             </>
           ) : (
             <>
-              <Link href="/login" data-auth-open="login" className="btn btn-outline">
+              <a href="/portal/login" data-auth-open="login" className="btn btn-outline">
                 Login
-              </Link>
-              <Link href="/register" data-auth-open="register" className="btn btn-crimson">
+              </a>
+              <a href="/portal/register" data-auth-open="register" className="btn btn-crimson">
                 Register
-              </Link>
+              </a>
             </>
           )}
         </div>
@@ -180,24 +178,24 @@ export default function SiteHeader() {
             </>
           ) : (
             <>
-              <Link
-                href="/login"
+              <a
+                href="/portal/login"
                 data-auth-open="login"
                 className="btn btn-outline"
                 style={{ flex: 1 }}
                 onClick={() => setMobileOpen(false)}
               >
                 Login
-              </Link>
-              <Link
-                href="/register"
+              </a>
+              <a
+                href="/portal/register"
                 data-auth-open="register"
                 className="btn btn-crimson"
                 style={{ flex: 1 }}
                 onClick={() => setMobileOpen(false)}
               >
                 Register
-              </Link>
+              </a>
             </>
           )}
         </div>
