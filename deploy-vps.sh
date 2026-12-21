@@ -54,7 +54,7 @@ fi
 
 if [ -n "${DOMAIN:-}" ]; then
   echo "==> Using DOMAIN=$DOMAIN for Caddy (HTTPS)"
-  sed -i "s|^:80 {|${DOMAIN} {|" Caddyfile
+  sed -i "s|^:80 {|${DOMAIN}, www.${DOMAIN} {|" Caddyfile
 fi
 
 echo "==> Starting all services..."
