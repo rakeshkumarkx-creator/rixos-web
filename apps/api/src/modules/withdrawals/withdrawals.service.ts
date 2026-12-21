@@ -77,18 +77,20 @@ export class WithdrawalsService {
       });
 
       // Withdrawable balance = main wallet + all earning sub-wallets
-      // (blocked differential excluded). Debit waterfall order:
-      // MAIN_USDT -> PERSONAL_ROI -> DIRECT_LEVEL -> DIFFERENTIAL ->
-      // SAME_RANK_EXTRA -> REWARD_POOL. A later rejection refunds the
-      // full gross amount to MAIN_USDT (see rejectWithdrawal), so the
-      // member's total withdrawable balance is conserved either way.
+      // (blocked differential excluded). Debit waterfall order
+      // (earning first, main wallet last):
+      // PERSONAL_ROI -> DIRECT_LEVEL -> DIFFERENTIAL ->
+      // SAME_RANK_EXTRA -> REWARD_POOL -> MAIN_USDT. A later rejection
+      // refunds the full gross amount to MAIN_USDT (see
+      // rejectWithdrawal), so the member's total withdrawable balance
+      // is conserved either way.
       const buckets = [
-        { field: 'mainUsdtBalance', account: 'MAIN_USDT' },
         { field: 'personalRoiWallet', account: 'PERSONAL_ROI' },
         { field: 'directLevelWallet', account: 'DIRECT_LEVEL' },
         { field: 'differentialWallet', account: 'DIFFERENTIAL' },
         { field: 'sameRankExtraWallet', account: 'SAME_RANK_EXTRA' },
         { field: 'rewardPoolWallet', account: 'REWARD_POOL' },
+        { field: 'mainUsdtBalance', account: 'MAIN_USDT' },
       ] as const;
       let totalAvailableScaled = 0n;
       let remainingScaled = grossScaled;
@@ -301,6 +303,52 @@ export class WithdrawalsService {
         tx,
       );
 
+      // Withdrawn counters: increment ONCE here, only on the PENDING ->
+      // COMPLETED transition (COMPLETED dedup returns above, REJECTED
+      // refunds never reach settlement). The earning-sourced portion is
+      // derived from the WITHDRAWAL_HOLD batch debits recorded at request
+      // time (all buckets except MAIN_USDT), so it stays exact even for
+      // requests created before this counter existed.
+      const EARNING_WALLET_ACCOUNTS = new Set([
+        'PERSONAL_ROI',
+        'DIRECT_LEVEL',
+        'DIFFERENTIAL',
+        'SAME_RANK_EXTRA',
+        'REWARD_POOL',
+      ]);
+      let earningWithdrawnScaled = 0n;
+      const holdBatch =
+        typeof tx.doubleEntryBatch?.findUnique === 'function'
+          ? await tx.doubleEntryBatch.findUnique({
+              where: { idempotencyKey: `wd:hold:${wd.idempotencyKey}` },
+              include: { entries: true },
+            })
+          : null;
+      for (const entry of holdBatch?.entries ?? []) {
+        const account = entry.debitAccount ?? '';
+        const bucket = account.slice(account.lastIndexOf(':') + 1);
+        if (EARNING_WALLET_ACCOUNTS.has(bucket)) {
+          earningWithdrawnScaled += parseNonNegativeUsdt4(entry.amount.toString());
+        }
+      }
+      const grossScaled = parsePositiveUsdt4(grossStr);
+      if (earningWithdrawnScaled > grossScaled) {
+        earningWithdrawnScaled = grossScaled;
+      }
+      const earningWithdrawnStr = formatUsdt4(earningWithdrawnScaled);
+
+      if (typeof tx.wallet?.update === 'function') {
+        await tx.wallet.update({
+          where: { userId: wd.userId },
+          data: {
+            totalWithdrawn: { increment: grossStr },
+            ...(earningWithdrawnScaled > 0n
+              ? { earningWithdrawn: { increment: earningWithdrawnStr } }
+              : {}),
+          } as never,
+        });
+      }
+
       const updated = await tx.withdrawalRequest.update({
         where: { id: wd.id },
         data: {
@@ -322,6 +370,8 @@ export class WithdrawalsService {
             netUserAmount: netStr,
             companyFee: companyStr,
             poolFee: poolStr,
+            totalWithdrawnIncrement: grossStr,
+            earningWithdrawnIncrement: earningWithdrawnStr,
             txHash: normalizedTxHash,
             toAddress: wd.toAddress,
           },

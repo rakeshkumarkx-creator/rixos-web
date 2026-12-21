@@ -341,8 +341,8 @@ html[data-theme="light"] .auth-dark-card [class*="placeholder"]::placeholder { c
 .rixos-portfolio {
   position: relative;
   overflow: hidden;
-  border-radius: 28px;
-  padding: 18px;
+  border-radius: 26px;
+  padding: 12px;
   background:
     radial-gradient(420px 220px at 85% -10%, rgba(192, 38, 211, 0.30), transparent 65%),
     radial-gradient(380px 260px at -10% 110%, rgba(124, 58, 237, 0.32), transparent 65%),
@@ -351,9 +351,7 @@ html[data-theme="light"] .auth-dark-card [class*="placeholder"]::placeholder { c
   box-shadow: 0 0 34px rgba(147, 51, 234, 0.38), inset 0 0 42px rgba(147, 51, 234, 0.10);
 }
 .pf-glass {
-  background: linear-gradient(145deg, rgba(147, 51, 234, 0.24), rgba(8, 5, 18, 0.72) 52%, rgba(190, 24, 93, 0.16));
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  backdrop-filter: blur(14px) saturate(140%);
+  background: linear-gradient(145deg, rgba(76, 29, 149, 0.92), rgba(13, 8, 25, 0.97) 52%, rgba(112, 26, 117, 0.88));
   border: 1px solid rgba(216, 180, 254, 0.38);
   border-radius: 20px;
   box-shadow: 0 0 22px rgba(147, 51, 234, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.09);
@@ -364,20 +362,38 @@ html[data-theme="light"] .auth-dark-card [class*="placeholder"]::placeholder { c
   box-shadow: 0 0 32px rgba(217, 70, 246, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .pf-hero {
-  background: linear-gradient(120deg, rgba(109, 40, 217, 0.52), rgba(76, 29, 149, 0.38) 46%, rgba(162, 28, 175, 0.36));
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  backdrop-filter: blur(16px) saturate(150%);
-  border: 1px solid rgba(240, 171, 252, 0.5);
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(120deg, rgba(139, 92, 246, 0.42), rgba(76, 29, 149, 0.30) 46%, rgba(192, 38, 211, 0.30));
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(240, 171, 252, 0.55);
   border-radius: 22px;
-  box-shadow: 0 0 30px rgba(168, 85, 247, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 40px rgba(88, 28, 135, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.pf-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.16) 48%, transparent 64%);
+  transform: translateX(-120%);
+  animation: pfCardShine 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes pfCardShine {
+  0% { transform: translateX(-120%); }
+  45%, 100% { transform: translateX(120%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-hero::after { animation: none !important; }
 }
 .pf-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
   flex-shrink: 0;
 }
 .pf-icon--violet { color: #e9d5ff; background: rgba(147, 51, 234, 0.30); }
@@ -408,15 +424,15 @@ html[data-theme="light"] .auth-dark-card [class*="placeholder"]::placeholder { c
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 92px;
-  padding: 14px 6px;
-  border-radius: 20px;
+  gap: 3px;
+  min-height: 56px;
+  padding: 8px 6px;
+  border-radius: 18px;
   border: 1px solid rgba(240, 171, 252, 0.5);
-  background: linear-gradient(150deg, rgba(109, 40, 217, 0.85), rgba(162, 28, 175, 0.75));
-  box-shadow: 0 0 24px rgba(168, 85, 247, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  background: linear-gradient(180deg, rgba(192, 132, 252, 0.95) 0%, rgba(147, 51, 234, 0.92) 45%, rgba(112, 26, 117, 0.95) 100%);
+  box-shadow: 0 10px 22px rgba(88, 28, 135, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -3px 0 rgba(0, 0, 0, 0.35);
   color: #ffffff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 900;
   text-align: center;
   transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
@@ -424,11 +440,11 @@ html[data-theme="light"] .auth-dark-card [class*="placeholder"]::placeholder { c
 .pf-action.pf-action--pink {
   background: linear-gradient(150deg, rgba(192, 38, 211, 0.9), rgba(219, 39, 119, 0.8));
 }
-.pf-action:hover { transform: translateY(-2px); filter: brightness(1.12); box-shadow: 0 0 36px rgba(217, 70, 246, 0.55); }
-.pf-action:active { transform: scale(0.97); }
+.pf-action:hover { transform: translateY(-2px); filter: brightness(1.12); box-shadow: 0 14px 28px rgba(88, 28, 135, 0.5), 0 0 32px rgba(217, 70, 246, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -3px 0 rgba(0, 0, 0, 0.35); }
+.pf-action:active { transform: translateY(1px) scale(0.98); box-shadow: 0 4px 12px rgba(88, 28, 135, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25), inset 0 -1px 0 rgba(0, 0, 0, 0.35); }
 @media (max-width: 380px) {
-  .rixos-portfolio { padding: 14px; }
-  .pf-icon { width: 38px; height: 38px; border-radius: 12px; }
+  .rixos-portfolio { padding: 12px; }
+  .pf-icon { width: 32px; height: 32px; border-radius: 10px; }
 }
 
 /* ===== Champion Pool Winner (brand palette infographic) ===== */
@@ -476,9 +492,11 @@ html[data-theme="light"] .pf-glass {
   box-shadow: 0 6px 18px rgba(76, 29, 149, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 html[data-theme="light"] .pf-hero {
-  background: linear-gradient(120deg, #EDE9FE, #F5F0FF 55%, #FAE8FF);
+  background: linear-gradient(120deg, rgba(237, 233, 254, 0.72), rgba(245, 240, 255, 0.55) 55%, rgba(250, 232, 255, 0.60));
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: blur(12px) saturate(140%);
   border-color: #c4b5fd;
-  box-shadow: 0 10px 24px rgba(76, 29, 149, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: 0 10px 24px rgba(76, 29, 149, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 html[data-theme="light"] .pf-eye-btn { color: #4c1d95; background: rgba(255, 255, 255, 0.7); }
 html[data-theme="light"] .pool-winner {
@@ -531,4 +549,77 @@ html[data-theme="light"] .member-drawer {
 }
 html[data-theme="light"] .member-drawer [class~="bg-[#0d141d]"] {
   background-color: rgba(255, 255, 255, 0.85) !important;
+}
+
+/* ===== Portfolio 3D flip wallet switch ===== */
+.pf-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(216, 180, 254, 0.35);
+  background: rgba(255, 255, 255, 0.05);
+}
+.pf-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 6px;
+  border-radius: 999px;
+  color: #c4b5fd;
+  font-size: 10px;
+  white-space: nowrap;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition: background 0.25s ease, color 0.25s ease, box-shadow 0.25s ease, transform 0.15s ease;
+}
+.pf-switch-btn:active { transform: scale(0.97); }
+.pf-switch-btn.is-active {
+  background: linear-gradient(135deg, #7c3aed, #c026d3);
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(147, 51, 234, 0.45);
+}
+.pf-flip-scene { perspective: 1400px; }
+.pf-flip-inner {
+  position: relative;
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 0.75s cubic-bezier(0.22, 0.8, 0.26, 1);
+}
+.pf-flip-inner.is-flipped { transform: rotateY(180deg); }
+.pf-flip-face {
+  grid-area: 1 / 1;
+  min-width: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.pf-flip-back { transform: rotateY(180deg); }
+.pf-flip-inner:not(.is-flipped) .pf-flip-back { pointer-events: none; }
+.pf-flip-inner.is-flipped .pf-flip-front { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pf-flip-inner { transition: none !important; }
+}
+html[data-theme="light"] .pf-switch {
+  background: rgba(255, 255, 255, 0.75);
+  border-color: #ddd0fb;
+}
+html[data-theme="light"] .pf-switch-btn { color: #6d28d9; }
+html[data-theme="light"] .pf-switch-btn.is-active { color: #ffffff; }
+html[data-theme="light"] .pf-glass {
+  background: linear-gradient(150deg, #ffffff, #f6f1ff);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.pf-flip-front { transition: visibility 0s; }
+.pf-flip-inner.is-flipped .pf-flip-front { visibility: hidden; transition-delay: 0.37s; }
+.pf-flip-back { visibility: hidden; transition: visibility 0s 0.37s; }
+.pf-flip-inner.is-flipped .pf-flip-back { visibility: visible; transition-delay: 0s; }
+
+.pf-switch-btn svg { flex-shrink: 0; }
+@media (min-width: 640px) {
+  .pf-switch-btn { font-size: 11px; padding: 9px 10px; }
 }

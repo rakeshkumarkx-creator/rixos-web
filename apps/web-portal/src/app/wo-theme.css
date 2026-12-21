@@ -597,3 +597,60 @@ main:has(.auth-dark-card) > div:first-child { opacity: .5; }
   border: 1px solid rgba(168,85,247,.45);
   box-shadow: 0 18px 44px rgba(0,0,0,.5), 0 0 34px rgba(147,51,234,.2), inset 0 1px 0 rgba(255,255,255,.1);
 }
+
+/* ===== Wallet premium credit card (glass + shine) ===== */
+.wallet-premium-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(130deg, rgba(139, 92, 246, 0.42), rgba(76, 29, 149, 0.32) 45%, rgba(192, 38, 211, 0.30));
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(240, 171, 252, 0.5);
+  box-shadow: 0 18px 40px rgba(88, 28, 135, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.wallet-premium-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.16) 48%, transparent 64%);
+  transform: translateX(-120%);
+  animation: pfCardShine 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wallet-premium-card::after { animation: none !important; }
+}
+html[data-theme="light"] .wallet-premium-card {
+  background: linear-gradient(130deg, rgba(237, 233, 254, 0.78), rgba(245, 240, 255, 0.62) 45%, rgba(250, 232, 255, 0.66));
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: blur(12px) saturate(140%);
+  border-color: #c4b5fd;
+  box-shadow: 0 14px 34px rgba(76, 29, 149, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Casino banner Play button: premium lighting glow + shine sweep */
+.wo-casino-play {
+  position: relative;
+  overflow: hidden;
+  animation: casinoPlayGlow 2s ease-in-out infinite;
+}
+.wo-casino-play::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.45) 48%, transparent 64%);
+  transform: translateX(-130%);
+  animation: casinoPlayShine 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes casinoPlayGlow {
+  0%, 100% { box-shadow: 0 8px 22px rgba(245, 158, 11, 0.45), 0 0 14px rgba(251, 191, 36, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.6); }
+  50% { box-shadow: 0 8px 26px rgba(245, 158, 11, 0.65), 0 0 30px rgba(251, 191, 36, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.6); }
+}
+@keyframes casinoPlayShine {
+  0% { transform: translateX(-130%); }
+  45%, 100% { transform: translateX(130%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wo-casino-play, .wo-casino-play::after { animation: none !important; }
+}

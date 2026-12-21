@@ -8,6 +8,7 @@ import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
 import QRCode from 'react-qr-code';
 
 interface WalletSummaryResponse {
+  userId?: string;
   mainUsdtBalance: string;
   personalRoiWallet: string;
   directLevelWallet: string;
@@ -17,6 +18,7 @@ interface WalletSummaryResponse {
   blockedDifferential: string;
   totalDeposited: string;
   totalWithdrawn: string;
+  earningWithdrawn?: string;
 }
 
 interface DepositConfigResponse {
@@ -273,6 +275,18 @@ export default function MemberWalletsPage() {
         pendingWithdrawal,
       ]),
     [wallets, pendingWithdrawal],
+  );
+
+  const earningWithdrawableTotal = useMemo(
+    () =>
+      sumUsdt4([
+        wallets?.personalRoiWallet ?? '0',
+        wallets?.directLevelWallet ?? '0',
+        wallets?.differentialWallet ?? '0',
+        wallets?.sameRankExtraWallet ?? '0',
+        wallets?.rewardPoolWallet ?? '0',
+      ]),
+    [wallets],
   );
 
   const withdrawableTotal = useMemo(
@@ -628,13 +642,11 @@ export default function MemberWalletsPage() {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-          <strong>Safety Gate:</strong>{' '}
-          <code>REAL_MONEY_OPERATIONS_ENABLED={String(realMoneyEnabled)}</code> —{' '}
-          {realMoneyEnabled
-            ? 'Live BEP-20 financial operations enabled.'
-            : 'Development mode active. Real deposits, withdrawals, payouts, and transfers are disabled.'}
-        </div>
+        {!realMoneyEnabled && (
+          <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+            Deposits and withdrawals are currently unavailable.
+          </div>
+        )}
 
         {error && (
           <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
@@ -654,71 +666,70 @@ export default function MemberWalletsPage() {
           </div>
         )}
 
-        {/* Wallet Overview */}
-        <section className="wo-wallet-card rixos-enter rounded-3xl p-5 sm:p-6" aria-label="Wallet overview">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">
-                Total Wallet Balance
-                <button
-                  type="button"
-                  onClick={() => setHideBalance((v) => !v)}
-                  aria-label={hideBalance ? 'Show balance' : 'Hide balance'}
-                  className="rounded-full border border-purple-400/40 bg-purple-950/50 px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-fuchsia-100 transition hover:bg-purple-800/50"
-                >
-                  {hideBalance ? 'Show' : 'Hide'}
-                </button>
-              </div>
-              <div className="mt-1 truncate text-4xl font-black tracking-tight text-white sm:text-5xl">
-                {hideBalance ? '••••••' : <AnimatedMoney value={totalBalance} />}
-              </div>
-              <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/20 text-[10px] font-black text-emerald-300">₮</span>
-                USDT (BEP-20)
-              </div>
-            </div>
-            <svg viewBox="0 0 120 120" className="h-20 w-20 shrink-0 sm:h-24 sm:w-24" aria-hidden="true">
+        {/* Wallet Overview — premium glass credit card */}
+        <section className="wallet-premium-card rixos-enter rounded-3xl p-5 sm:p-6" aria-label="Wallet overview">
+          <div className="flex items-start justify-between gap-3">
+            <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-purple-200/90">USDT (BEP-20)</span>
+            <button
+              type="button"
+              onClick={() => setHideBalance((v) => !v)}
+              aria-label={hideBalance ? 'Show balance' : 'Hide balance'}
+              className="rounded-full border border-purple-400/40 bg-purple-950/50 px-2.5 py-1 text-[10px] font-bold text-fuchsia-100 transition hover:bg-purple-800/50"
+            >
+              {hideBalance ? 'Show' : 'Hide'}
+            </button>
+          </div>
+
+          <div className="mt-4 flex items-center gap-3" aria-hidden="true">
+            <svg viewBox="0 0 56 40" className="h-9 w-12 shrink-0 sm:h-10 sm:w-14">
               <defs>
-                <radialGradient id="woCoin" cx="0.35" cy="0.3" r="0.9">
-                  <stop offset="0%" stopColor="#c084fc" />
-                  <stop offset="55%" stopColor="#7c3aed" />
-                  <stop offset="100%" stopColor="#2e1065" />
-                </radialGradient>
+                <linearGradient id="walletChipGold" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#fde68a" />
+                  <stop offset="55%" stopColor="#f59e0b" />
+                  <stop offset="100%" stopColor="#b45309" />
+                </linearGradient>
               </defs>
-              <ellipse cx="60" cy="104" rx="42" ry="9" fill="rgba(168,85,247,0.45)" />
-              <circle cx="60" cy="58" r="44" fill="url(#woCoin)" stroke="#ddd6fe" strokeWidth="2.5" />
-              <circle cx="60" cy="58" r="36" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1.5" />
-              <text x="60" y="74" textAnchor="middle" fontSize="42" fontWeight="900" fill="#ffffff">₮</text>
+              <rect x="2" y="4" width="52" height="32" rx="7" fill="url(#walletChipGold)" stroke="#92400e" strokeWidth="1.6" />
+              <rect x="17" y="12" width="22" height="16" rx="3" fill="none" stroke="#92400e" strokeWidth="1.4" />
+              <path d="M17 20h22M28 12v16M17 16.5h6M33 16.5h6M17 23.5h6M33 23.5h6" stroke="#92400e" strokeWidth="1.3" fill="none" />
+            </svg>
+            <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0 rotate-90 text-purple-200/90" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M5 12a7 7 0 0 1 14 0M8 12a4 4 0 0 1 8 0" />
             </svg>
           </div>
 
-          <div className="my-4 border-t border-white/10" />
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Available Balance</div>
-              <div className="mt-0.5 text-lg font-black text-white sm:text-xl">
-                {mask(`$${formatUsdtDisplay(wallets?.mainUsdtBalance ?? '0')}`)}
+          <div className="mt-4 flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-purple-200/90">Withdrawal Amount</div>
+              <div className="mt-1 whitespace-nowrap text-[clamp(26px,8vw,38px)] font-black tracking-tight text-white sm:text-5xl">
+                {hideBalance ? '••••••' : <AnimatedMoney value={earningWithdrawableTotal} />}
+              </div>
+              <div className="mt-0.5 text-[11px] font-semibold text-slate-300">
+                Main Balance: {hideBalance ? '••••••' : `$${formatUsdtDisplay(wallets?.mainUsdtBalance ?? '0')}`}
               </div>
             </div>
-            <div className="border-l border-white/10 pl-4">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Pending Withdrawal</div>
-              <div className="mt-0.5 text-lg font-black text-white sm:text-xl">
-                {mask(`$${formatUsdtDisplay(pendingWithdrawal)}`)}
-              </div>
+            <div className="shrink-0 text-right font-mono text-xs font-bold text-purple-200/80" aria-hidden="true">
+              •• {wallets?.userId ? wallets.userId.slice(-4) : '0000'}
             </div>
           </div>
 
-          <div className="mt-4 flex flex-wrap gap-1.5">
+          <div className="my-4 border-t border-white/15" />
+
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span className="font-semibold text-slate-300">Pending Withdrawal</span>
+            <span className="font-black text-white">{mask(`$${formatUsdtDisplay(pendingWithdrawal)}`)}</span>
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-1.5">
             {subWallets.map((s) => (
-              <span key={s.label} className="rounded-full border border-white/10 bg-black/40 px-2.5 py-1 text-[10px] font-semibold text-slate-300">
+              <span key={s.label} className="rounded-full border border-white/15 bg-black/35 px-2.5 py-1 text-[10px] font-semibold text-slate-200">
                 {s.label}: <span className="text-white">{hideBalance ? '••••' : `$${formatUsdtDisplay(s.amount)}`}</span>
               </span>
             ))}
           </div>
         </section>
 
-        {/* Action Buttons */}
+                {/* Action Buttons */}
         <div className="grid grid-cols-2 gap-3">
           <a
             href="#wallet-deposit"
@@ -1194,12 +1205,11 @@ export default function MemberWalletsPage() {
           </section>
 
           <section className="wo-wallet-card rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5" id="wallet-withdraw">
-            <h2 className="text-base font-bold text-white">Request Withdrawal (90 / 5 / 5)</h2>
+                        <h2 className="text-base font-bold text-white">Withdraw USDT</h2>
             <p className="mt-1 text-xs text-slate-400">
-              Min: <strong className="text-slate-200">10 USDT</strong> · Max: <strong className="text-slate-200">Not Configured</strong> · Total Deduction:{' '}
-            <p className="mt-1 text-[11px] text-slate-400">Withdrawable (Main + Earnings): <strong className="text-emerald-300">${formatUsdtDisplay(withdrawableTotal)} USDT</strong></p>
-              <strong className="text-slate-200">10%</strong>
+              Min <strong className="text-slate-200">10 USDT</strong> · Fee <strong className="text-slate-200">10%</strong> — you receive 90%
             </p>
+            <p className="mt-1 text-[11px] text-slate-400">Withdrawable (Main + Earnings): <strong className="text-emerald-300">${formatUsdtDisplay(withdrawableTotal)} USDT</strong></p>
 
             <form onSubmit={handleWithdrawalSubmit} className="mt-3 space-y-3">
               <div>
@@ -1216,7 +1226,7 @@ export default function MemberWalletsPage() {
 
               <div className="rounded-xl border border-white/10 bg-black/50 p-3 text-xs">
                 <div className="flex justify-between text-slate-300">
-                  <span>Member Receives (90%):</span>
+                  <span>You Receive (90%):</span>
                   <strong className="text-emerald-300">${wdPreview.net90} USDT</strong>
                 </div>
                 <div className="mt-1 flex justify-between text-slate-400">
@@ -1247,7 +1257,7 @@ export default function MemberWalletsPage() {
                 disabled={!realMoneyEnabled || !wdPreview.valid || submitting}
                 className="w-full rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-purple-600 px-4 py-3 text-xs font-black uppercase tracking-widest text-white shadow-[0_10px_28px_rgba(168,85,247,0.35)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {realMoneyEnabled ? 'Request Withdrawal' : 'Disabled (REAL_MONEY_OPERATIONS_ENABLED=false)'}
+                {realMoneyEnabled ? 'Request Withdrawal' : 'Withdrawals unavailable right now'}
               </button>
             </form>
           </section>

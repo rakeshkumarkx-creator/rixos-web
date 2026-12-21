@@ -177,6 +177,7 @@ model Wallet {
   blockedDifferential   Decimal  @default(0) @db.Decimal(18, 4)
   totalDeposited        Decimal  @default(0) @db.Decimal(18, 4)
   totalWithdrawn        Decimal  @default(0) @db.Decimal(18, 4)
+  earningWithdrawn      Decimal  @default(0) @db.Decimal(18, 4)
   updatedAt             DateTime @updatedAt
 }
 

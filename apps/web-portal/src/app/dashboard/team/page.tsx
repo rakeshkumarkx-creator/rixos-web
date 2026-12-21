@@ -452,7 +452,7 @@ export default function MemberTeamPage() {
                 </div>
               )}
               <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                Left/Right here are only the binary placements explicitly chosen at registration and stored in the backend. Members without a stored placement are grouped under Placement Pending and are never assumed to be Left or Right. This is separate from Differential Income First/Second leg, which ranks direct subtrees by business size.
+                Left and Right show the placement chosen at registration. Members without a placement are shown under Placement Pending.
               </p>
             </div>
           )}
@@ -623,7 +623,7 @@ export default function MemberTeamPage() {
             {data && data.levels.length > 0 && (
               <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" aria-label="Team volume by level" style={{ animationDelay: '200ms' }}>
                 <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">Team Volume by Level</h2>
-                <p className="mt-0.5 text-[11px] text-slate-400">Members and combined investment per generation level from the backend tree.</p>
+                <p className="mt-0.5 text-[11px] text-slate-400">Members and combined investment at each generation level.</p>
                 <div className="mt-3 space-y-2">
                   {data.levels.map((lvl) => {
                     const maxCount = Math.max(...data.levels.map((l) => l.count), 1);
@@ -647,7 +647,7 @@ export default function MemberTeamPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">Direct Referrals</h2>
-                  <p className="mt-0.5 text-[11px] text-slate-400">{model.directs.length} direct member(s) · combined investment from backend</p>
+                  <p className="mt-0.5 text-[11px] text-slate-400">{model.directs.length} direct members · total investment</p>
                 </div>
                 <span className="text-[11px] text-slate-400">{filteredDirects.length} shown</span>
               </div>

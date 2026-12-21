@@ -33,6 +33,7 @@ export class WalletsService {
       blockedDifferential: wallet.blockedDifferential.toString(),
       totalDeposited: wallet.totalDeposited.toString(),
       totalWithdrawn: wallet.totalWithdrawn.toString(),
+      earningWithdrawn: ((wallet as unknown as { earningWithdrawn?: { toString(): string } }).earningWithdrawn ?? { toString: () => '0' }).toString(),
       updatedAt: wallet.updatedAt,
     };
   }

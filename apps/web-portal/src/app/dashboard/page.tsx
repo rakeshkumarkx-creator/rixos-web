@@ -60,6 +60,7 @@ interface WalletSummaryResponse {
   blockedDifferential: string;
   totalDeposited?: string;
   totalWithdrawn?: string;
+  earningWithdrawn?: string;
 }
 
 interface SpinCycleItem {
@@ -364,6 +365,23 @@ function PfSvg({ children, size = 24 }: { children: React.ReactNode; size?: numb
   );
 }
 
+function PfCardChip() {
+  return (
+    <svg viewBox="0 0 56 40" className="h-9 w-12 sm:h-11 sm:w-14" aria-hidden="true">
+      <defs>
+        <linearGradient id="pfChipGold" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#fde68a" />
+          <stop offset="55%" stopColor="#f59e0b" />
+          <stop offset="100%" stopColor="#b45309" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="4" width="52" height="32" rx="7" fill="url(#pfChipGold)" stroke="#92400e" strokeWidth="1.6" />
+      <rect x="17" y="12" width="22" height="16" rx="3" fill="none" stroke="#92400e" strokeWidth="1.4" />
+      <path d="M17 20h22M28 12v16M17 16.5h6M33 16.5h6M17 23.5h6M33 23.5h6" stroke="#92400e" strokeWidth="1.3" fill="none" />
+    </svg>
+  );
+}
+
 const PfIcons = {
   eye: (<><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="3" /></>),
   eyeOff: (<><path d="M3 3l18 18" /><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a17.6 17.6 0 0 1-2.9 3.6M6.6 7.6A16.8 16.8 0 0 0 2.5 12S6 18 12 18c1.2 0 2.3-.2 3.3-.6" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></>),
@@ -376,6 +394,8 @@ const PfIcons = {
   percent: (<><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-7 7" /><circle cx="9.2" cy="9.2" r="1.15" fill="currentColor" stroke="none" /><circle cx="14.8" cy="14.8" r="1.15" fill="currentColor" stroke="none" /></>),
   deposit: (<><path d="M12 3v10" /><path d="m8 9 4 4 4-4" /><path d="M4 16.5V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2.5" /></>),
   withdraw: (<><path d="M6.5 17.5 17 7" /><path d="M8.5 7H17v8.5" /></>),
+  withdrawOut: (<><path d="M4 10V6a2 2 0 0 1 2-2h8.5" /><path d="M4 10v8a2 2 0 0 0 2 2h8" /><path d="M13.5 4.5H20V11" /><path d="M19.5 4.5 11 13" /></>),
+  banknote: (<><rect x="2.5" y="5.5" width="19" height="13" rx="2.5" /><circle cx="12" cy="12" r="3.2" /><path d="M6 9.2v.01M18 14.8v.01" /></>),
 };
 
 export default function MemberDashboardHomePage() {
@@ -393,7 +413,21 @@ export default function MemberDashboardHomePage() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [hideBalance, setHideBalance] = useState(false);
   const [portfolioVisible, setPortfolioVisible] = useState(false);
-  const [earningOpen, setEarningOpen] = useState(false);
+  const [walletSide, setWalletSide] = useState<'main' | 'earning'>('main');
+  const [completedWithdrawn, setCompletedWithdrawn] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<Array<{ status: string; grossAmount: string }>>('/withdrawals')
+      .then((v) => {
+        if (cancelled || !Array.isArray(v)) return;
+        setCompletedWithdrawn(
+          sumUsdt4(v.filter((w) => w.status === 'COMPLETED').map((w) => String(w.grossAmount))),
+        );
+      })
+      .catch(() => { if (!cancelled) setCompletedWithdrawn(null); });
+    return () => { cancelled = true; };
+  }, []);
   const [teamSummary, setTeamSummary] = useState<TeamSummaryResponse | null>(null);
 
   // Phase D tiles only: team totals are best-effort — a failure here must never
@@ -539,6 +573,29 @@ export default function MemberDashboardHomePage() {
 
   const latestSpin = spinHistory[0] ?? null;
   const countdown = formatCountdown(latestSpin?.nextSpinAt, nowMs);
+  const todayKeyUtc = new Date(nowMs).toISOString().slice(0, 10);
+  const spinsToday = spinHistory.filter(
+    (s) =>
+      (s.roiDate || '').slice(0, 10) === todayKeyUtc ||
+      (s.spunAt || '').slice(0, 10) === todayKeyUtc,
+  ).length;
+  const todayRoiFromTxsUsdt = sumUsdt4(
+    incomeTxs
+      .filter(
+        (tx) =>
+          tx.incomeType === 'PERSONAL_ROI' &&
+          tx.entryStatus === 'CREDITED' &&
+          (tx.transactionDate || '').slice(0, 10) === todayKeyUtc,
+      )
+      .map((tx) => tx.incomeAmount),
+  );
+  const todayRoiEarningUsdt =
+    spinResult &&
+    !spinResult.demoRepeat &&
+    (spinResult.spinCycle.roiDate || '').slice(0, 10) === todayKeyUtc &&
+    Number(todayRoiFromTxsUsdt || 0) === 0
+      ? spinResult.capResult.creditedUsdt
+      : todayRoiFromTxsUsdt;
   const referralLink =
     typeof window !== 'undefined' && overview?.user.referralCode
       ? `${window.location.origin}/portal/register?ref=${overview.user.referralCode}`
@@ -592,6 +649,9 @@ export default function MemberDashboardHomePage() {
       setHighlightedIndex(winnerIndex);
       setSpinResult(res);
       await loadDashboard();
+      apiFetch<typeof incomeTxs>('/income-reports/transactions?take=500')
+        .then((v) => { if (Array.isArray(v)) setIncomeTxs(v); })
+        .catch(() => undefined);
     } catch (err) {
       setSpinError(err instanceof Error ? err.message : 'Daily spin failed.');
     } finally {
@@ -610,7 +670,16 @@ export default function MemberDashboardHomePage() {
     ? Math.min(100, Math.max(0, (Number(capConsumedUsdt) / Number(capTotalUsdt)) * 100))
     : 0;
   const totalInvestmentUsdt = overview?.capSummary.combinedInvestmentUsdt ?? activePackageUsdt;
-  const availableBalanceUsdt = wallets?.mainUsdtBalance ?? '0';
+  const availableBalanceUsdt = sumUsdt4([
+    wallets?.mainUsdtBalance ?? '0',
+    wallets?.personalRoiWallet ?? '0',
+    wallets?.directLevelWallet ?? '0',
+    wallets?.differentialWallet ?? '0',
+    wallets?.sameRankExtraWallet ?? '0',
+    wallets?.rewardPoolWallet ?? '0',
+  ]);
+  const totalWithdrawnDisplay = completedWithdrawn ?? wallets?.totalWithdrawn ?? '0';
+  const totalEarningWithdrawnDisplay = wallets?.earningWithdrawn ?? completedWithdrawn ?? wallets?.totalWithdrawn ?? '0';
   const totalEarningUsdt = sumUsdt4([
     wallets?.personalRoiWallet ?? '0',
     wallets?.directLevelWallet ?? '0',
@@ -618,15 +687,7 @@ export default function MemberDashboardHomePage() {
     wallets?.sameRankExtraWallet ?? '0',
     wallets?.rewardPoolWallet ?? '0',
   ]);
-  const totalPortfolioUsdt = sumUsdt4([
-    availableBalanceUsdt,
-    wallets?.personalRoiWallet ?? '0',
-    wallets?.directLevelWallet ?? '0',
-    wallets?.differentialWallet ?? '0',
-    wallets?.sameRankExtraWallet ?? '0',
-    wallets?.rewardPoolWallet ?? '0',
-    activePackageUsdt,
-  ]);
+  const totalPortfolioUsdt = sumUsdt4([availableBalanceUsdt, activePackageUsdt]);
   const earningCapUsedX = Number(totalInvestmentUsdt) > 0
     ? Number(capConsumedUsdt) / Number(totalInvestmentUsdt)
     : 0;
@@ -688,6 +749,21 @@ export default function MemberDashboardHomePage() {
   const rewardPowerPct = rewardPowerNum + rewardOtherNum > 0
     ? (rewardPowerNum / (rewardPowerNum + rewardOtherNum)) * 100
     : 0;
+  const earningRows = [
+    { label: 'Personal ROI', amount: lifetimeTotals.personalRoi, tone: 'text-emerald-300' },
+    {
+      label: 'Direct & Level Income',
+      amount: sumUsdt4([lifetimeTotals.directReferral, lifetimeTotals.generationLevel, lifetimeTotals.excellenceAward]),
+      tone: 'text-sky-300',
+    },
+    { label: 'Differential Income', amount: lifetimeTotals.differentialIncome, tone: 'text-violet-300' },
+    { label: 'Same Rank Extra', amount: lifetimeTotals.sameRankExtra, tone: 'text-amber-300' },
+    {
+      label: 'Reward Pool',
+      amount: sumUsdt4([lifetimeTotals.teamBusinessReward, lifetimeTotals.championPoolPayout]),
+      tone: 'text-fuchsia-300',
+    },
+  ];
   const recentTxRows = incomeTxs.slice(0, 5).map((tx) => ({
     ...tx,
     label: tx.incomeType
@@ -699,7 +775,7 @@ export default function MemberDashboardHomePage() {
 
   return (
     <PortalShell>
-      <div className="space-y-5">
+      <div className="space-y-3">
         {loadError && (
           <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
             {loadError}
@@ -725,173 +801,186 @@ export default function MemberDashboardHomePage() {
         </Link>
 
 
-        {/* My Portfolio — pure black glassmorphism (reference design) */}
+        {/* My Portfolio — 3D flip wallet (Main front / Earning back) */}
         <section className="rixos-portfolio rixos-enter" aria-label="My Portfolio">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="h-7 w-1.5 rounded-full bg-gradient-to-b from-fuchsia-400 to-violet-600 shadow-[0_0_12px_rgba(217,70,246,0.8)]" aria-hidden="true" />
-              <h2 className="text-xl font-black tracking-wide text-white sm:text-2xl">MY PORTFOLIO</h2>
-            </div>
+          <div className="flex items-center gap-2.5">
+            <span className="h-7 w-1.5 rounded-full bg-gradient-to-b from-fuchsia-400 to-violet-600 shadow-[0_0_12px_rgba(217,70,246,0.8)]" aria-hidden="true" />
+            <h2 className="text-xl font-black tracking-wide text-white sm:text-2xl">MY PORTFOLIO</h2>
+          </div>
+
+          <div className="pf-switch mt-2.5" role="tablist" aria-label="Wallet switch">
             <button
               type="button"
-              onClick={() => setPortfolioVisible((v) => !v)}
-              aria-pressed={portfolioVisible}
-              aria-label={portfolioVisible ? 'Hide total portfolio value' : 'Show total portfolio value'}
-              className="pf-eye-btn"
+              role="tab"
+              aria-selected={walletSide === 'main'}
+              onClick={() => setWalletSide('main')}
+              className={`pf-switch-btn ${walletSide === 'main' ? 'is-active' : ''}`}
             >
-              <PfSvg size={18}>{portfolioVisible ? PfIcons.eyeOff : PfIcons.eye}</PfSvg>
-              {portfolioVisible ? 'Hide' : 'Show'}
+              <PfSvg size={16}>{PfIcons.wallet}</PfSvg>
+              Main Wallet
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={walletSide === 'earning'}
+              onClick={() => setWalletSide('earning')}
+              className={`pf-switch-btn ${walletSide === 'earning' ? 'is-active' : ''}`}
+            >
+              <PfSvg size={16}>{PfIcons.roi}</PfSvg>
+              Earning Wallet
             </button>
           </div>
 
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-purple-200/80">
-            <span>
-              Hello, <strong className="text-purple-100">{overview?.user.username ?? (loading ? 'Loading…' : 'Member')}</strong>
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              ID: <strong>{overview?.user.referralCode ?? '—'}</strong>
-            </span>
-            <button
-              type="button"
-              onClick={handleCopyId}
-              className="rounded-md border border-purple-400/35 px-2 py-0.5 text-[10px] font-semibold text-purple-200 transition hover:bg-purple-500/20 active:scale-[0.97]"
-            >
-              {copiedId ? 'Copied' : 'Copy ID'}
-            </button>
-          </div>
+          <div className="pf-flip-scene mt-2.5">
+            <div className={`pf-flip-inner ${walletSide === 'earning' ? 'is-flipped' : ''}`}>
+              {/* FRONT — Main Wallet */}
+              <div className="pf-flip-face pf-flip-front flex flex-col" role="tabpanel" aria-label="Main wallet">
+                <div className="pf-hero px-4 py-2.5 sm:px-6 sm:py-3">
+                  <div className="flex items-start gap-3">
+                    <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500/60 to-fuchsia-700/40 sm:h-14 sm:w-14" aria-hidden="true">
+                      <PfCardChip />
+                      <span className="absolute -bottom-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full border border-amber-200/80 bg-gradient-to-br from-amber-300 to-yellow-600 text-[10px] font-black text-amber-900 shadow-[0_0_14px_rgba(245,158,11,0.6)]">
+                        ₮
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-black text-white sm:text-base">
+                        Hi, {overview?.user.username ?? (loading ? 'Loading…' : 'Member')}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-purple-200/80">
+                        <span className="truncate">ID: <strong>{overview?.user.referralCode ?? '—'}</strong></span>
+                        <button
+                          type="button"
+                          onClick={handleCopyId}
+                          className="shrink-0 rounded-md border border-purple-400/35 px-2 py-0.5 text-[9px] font-semibold text-purple-200 transition hover:bg-purple-500/20 active:scale-[0.97]"
+                        >
+                          {copiedId ? 'Copied' : 'Copy ID'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-2 flex items-end justify-between gap-3 border-t border-white/15 pt-2.5">
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-purple-200/90 sm:text-xs">
+                        Total Portfolio Value
+                      </div>
+                      <div className="mt-1 whitespace-nowrap text-[clamp(18px,5.4vw,24px)] font-black tracking-tight text-white sm:text-3xl">
+                        {portfolioVisible ? `$${formatUsdtDisplay(totalPortfolioUsdt)}` : '$••••••'}{' '}
+                        <span className="text-base font-black text-purple-200 sm:text-2xl">USDT</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPortfolioVisible((v) => !v)}
+                      aria-pressed={portfolioVisible}
+                      aria-label={portfolioVisible ? 'Hide total portfolio value' : 'Show total portfolio value'}
+                      className="pf-eye-btn shrink-0"
+                    >
+                      <PfSvg size={16}>{portfolioVisible ? PfIcons.eyeOff : PfIcons.eye}</PfSvg>
+                      {portfolioVisible ? 'Hide' : 'Show'}
+                    </button>
+                  </div>
+                </div>
 
-          <div className="pf-hero mt-4 flex items-center gap-4 px-4 py-4 sm:px-6 sm:py-5">
-            <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500/60 to-fuchsia-700/40 text-purple-100 sm:h-20 sm:w-20" aria-hidden="true">
-              <PfSvg size={44}>{PfIcons.wallet}</PfSvg>
-              <span className="absolute -bottom-1.5 -right-1.5 flex h-7 w-7 items-center justify-center rounded-full border border-amber-200/80 bg-gradient-to-br from-amber-300 to-yellow-600 text-[13px] font-black text-amber-900 shadow-[0_0_14px_rgba(245,158,11,0.6)]">
-                ₮
-              </span>
-            </div>
-            <div className="h-14 w-px shrink-0 bg-purple-200/30 sm:h-16" aria-hidden="true" />
-            <div className="min-w-0">
-              <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-purple-200/90 sm:text-xs">
-                Total Portfolio Value
-              </div>
-              <div className="mt-1 whitespace-nowrap text-[clamp(17px,5.4vw,24px)] font-black tracking-tight text-white sm:text-4xl">
-                {portfolioVisible ? `$${formatUsdtDisplay(totalPortfolioUsdt)}` : '$••••••'}{' '}
-                <span className="text-base font-black text-purple-200 sm:text-2xl">USDT</span>
-              </div>
-            </div>
-          </div>
+                                <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:gap-3">
+                  <div className="pf-glass flex items-center gap-2.5 p-2.5 sm:p-3">
+                    <span className="pf-icon pf-icon--violet"><PfSvg>{PfIcons.layers}</PfSvg></span>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold leading-tight text-slate-300">Total Investment</div>
+                      <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(totalInvestmentUsdt)}</div>
+                    </div>
+                  </div>
+                  <div className="pf-glass flex items-center gap-2.5 p-2.5 sm:p-3">
+                    <span className="pf-icon pf-icon--cyan"><PfSvg>{PfIcons.balance}</PfSvg></span>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold leading-tight text-slate-300">Available Balance</div>
+                      <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(availableBalanceUsdt)}</div>
+                    </div>
+                  </div>
+                  <div className="pf-glass flex items-center gap-2.5 p-2.5 sm:p-3">
+                    <span className="pf-icon pf-icon--pink"><PfSvg>{PfIcons.banknote}</PfSvg></span>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold leading-tight text-slate-300">Total Withdrawn</div>
+                      <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(totalWithdrawnDisplay)}</div>
+                    </div>
+                  </div>
+                  <div className="pf-glass flex items-center gap-2.5 p-2.5 sm:p-3">
+                    <span className="pf-icon pf-icon--amber"><PfSvg>{PfIcons.package}</PfSvg></span>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold leading-tight text-slate-300">Active Package</div>
+                      <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(activePackageUsdt)}</div>
+                    </div>
+                  </div>
+                </div>
 
-          <div className="mt-3 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3">
-            <div className="pf-glass flex items-center gap-2.5 p-3 sm:p-4">
-              <span className="pf-icon pf-icon--violet"><PfSvg>{PfIcons.layers}</PfSvg></span>
-              <div className="min-w-0">
-                <div className="text-[11px] font-semibold leading-tight text-slate-300">Total Investment</div>
-                <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(totalInvestmentUsdt)}</div>
-              </div>
-            </div>
-            <div className="pf-glass flex items-center gap-2.5 p-3 sm:p-4">
-              <span className="pf-icon pf-icon--cyan"><PfSvg>{PfIcons.balance}</PfSvg></span>
-              <div className="min-w-0">
-                <div className="text-[11px] font-semibold leading-tight text-slate-300">Available Balance</div>
-                <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(availableBalanceUsdt)}</div>
-              </div>
-            </div>
-            <div className="pf-glass flex items-center gap-2.5 p-3 sm:p-4">
-              <span className="pf-icon pf-icon--green"><PfSvg>{PfIcons.roi}</PfSvg></span>
-              <div className="min-w-0">
-                <div className="text-[11px] font-semibold leading-tight text-slate-300">Total ROI Earned</div>
-                <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(lifetimeTotals.personalRoi)}</div>
-              </div>
-            </div>
-            <div className="pf-glass flex items-center gap-2.5 p-3 sm:p-4">
-              <span className="pf-icon pf-icon--pink"><PfSvg>{PfIcons.withdrawn}</PfSvg></span>
-              <div className="min-w-0">
-                <div className="text-[11px] font-semibold leading-tight text-slate-300">Total Withdrawn</div>
-                <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(wallets?.totalWithdrawn ?? '0')}</div>
-              </div>
-            </div>
-            <div className="pf-glass flex items-center gap-2.5 p-3 sm:p-4">
-              <span className="pf-icon pf-icon--amber"><PfSvg>{PfIcons.package}</PfSvg></span>
-              <div className="min-w-0">
-                <div className="text-[11px] font-semibold leading-tight text-slate-300">Active Package</div>
-                <div className="flex min-w-0 items-baseline gap-1 whitespace-nowrap text-[15px] font-black text-white sm:text-lg"><span className="min-w-0 truncate">${formatUsdtDisplay(activePackageUsdt)}</span></div>
-              </div>
-            </div>
-            <div className="pf-glass flex items-center gap-2.5 p-3 sm:p-4">
-              <span className="pf-icon pf-icon--purple"><PfSvg>{PfIcons.percent}</PfSvg></span>
-              <div className="min-w-0">
-                <div className="text-[11px] font-semibold leading-tight text-slate-300">Earning Cap Used</div>
-                <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">
-                  {capProgressPct.toFixed(2)}% <span className="text-[11px] font-bold text-purple-300">({earningCapUsedX.toFixed(2)}X)</span>
+                <div className="mt-auto grid grid-cols-3 gap-2.5 pt-2 sm:gap-3">
+                  <Link href="/dashboard/wallets#wallet-deposit" className="pf-action">
+                    <PfSvg size={20}>{PfIcons.deposit}</PfSvg>
+                    Deposit
+                  </Link>
+                  <Link href="/dashboard/packages" className="pf-action pf-action--pink">
+                    <PfSvg size={20}>{PfIcons.package}</PfSvg>
+                    Buy Package
+                  </Link>
+                  <Link href="/dashboard/wallets#wallet-withdraw" className="pf-action">
+                    <PfSvg size={20}>{PfIcons.withdrawOut}</PfSvg>
+                    Withdraw
+                  </Link>
                 </div>
               </div>
-            </div>
-          </div>
 
-          <div className="mt-3 grid grid-cols-3 gap-2.5 sm:gap-3">
-            <Link href="/dashboard/wallets#wallet-deposit" className="pf-action">
-              <PfSvg size={28}>{PfIcons.deposit}</PfSvg>
-              Deposit
-            </Link>
-            <Link href="/dashboard/packages" className="pf-action pf-action--pink">
-              <PfSvg size={28}>{PfIcons.package}</PfSvg>
-              Buy Package
-            </Link>
-            <Link href="/dashboard/wallets#wallet-withdraw" className="pf-action">
-              <PfSvg size={28}>{PfIcons.withdraw}</PfSvg>
-              Withdraw
-            </Link>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setEarningOpen((v) => !v)}
-            aria-expanded={earningOpen}
-            className="pf-glass mt-2.5 flex w-full items-center gap-3 px-4 py-3 text-left"
-          >
-            <span className="pf-icon pf-icon--green"><PfSvg size={22}>{PfIcons.wallet}</PfSvg></span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-black text-white">Earning Wallet</span>
-              <span className="block truncate text-[10px] text-slate-400">ROI · Direct &amp; Level · Differential · Same Rank · Reward Pool</span>
-            </span>
-            <span className="shrink-0 text-right">
-              <span className="block whitespace-nowrap text-sm font-black text-emerald-300 sm:text-base">${formatUsdtDisplay(totalEarningUsdt)}</span>
-              <span className="block text-[8px] font-bold uppercase tracking-widest text-slate-500">Total Earning</span>
-            </span>
-            <svg viewBox="0 0 24 24" className={`h-4 w-4 shrink-0 text-purple-300 transition-transform duration-300 ${earningOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </button>
-
-          {earningOpen && (
-            <div className="pf-glass rixos-enter mt-2 px-4 py-2">
-              {[
-                { label: 'Personal ROI Wallet', amount: wallets?.personalRoiWallet ?? '0', tone: 'text-emerald-300' },
-                { label: 'Direct & Level Wallet', amount: wallets?.directLevelWallet ?? '0', tone: 'text-sky-300' },
-                { label: 'Differential Wallet', amount: wallets?.differentialWallet ?? '0', tone: 'text-violet-300' },
-                { label: 'Same Rank Extra Wallet', amount: wallets?.sameRankExtraWallet ?? '0', tone: 'text-amber-300' },
-                { label: 'Reward Pool Wallet', amount: wallets?.rewardPoolWallet ?? '0', tone: 'text-fuchsia-300' },
-              ].map((row) => (
-                <div key={row.label} className="flex items-center justify-between gap-3 border-b border-white/5 py-2.5 text-xs last:border-b-0">
-                  <span className="min-w-0 truncate font-semibold text-slate-300">{row.label}</span>
-                  <span className={`shrink-0 font-black ${row.tone}`}>${formatUsdtDisplay(row.amount)}</span>
+              {/* BACK — Earning Wallet */}
+              <div className="pf-flip-face pf-flip-back flex flex-col" role="tabpanel" aria-label="Earning wallet" aria-hidden={walletSide !== 'earning'}>
+                <div className="pf-hero flex items-center gap-4 px-4 py-2 sm:px-6">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500/60 to-fuchsia-700/40 sm:h-14 sm:w-14" aria-hidden="true">
+                    <PfCardChip />
+                  </div>
+                  <div className="h-12 w-px shrink-0 bg-purple-200/30 sm:h-14" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-purple-200/90 sm:text-xs">
+                      Total Earning
+                    </div>
+                    <div className="mt-1 whitespace-nowrap text-[clamp(17px,5.4vw,24px)] font-black tracking-tight text-white sm:text-3xl">
+                      ${formatUsdtDisplay(lifetimeTotals.totalEarned)}{' '}
+                      <span className="text-base font-black text-purple-200 sm:text-xl">USDT</span>
+                    </div>
+                  </div>
                 </div>
-              ))}
-              <div className="flex items-center justify-between gap-3 border-t border-dashed border-purple-400/25 py-2.5 text-xs">
-                <span className="font-black text-white">Total Earning</span>
-                <span className="font-black text-emerald-300">${formatUsdtDisplay(totalEarningUsdt)}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3 border-t border-white/10 py-2.5 text-xs">
-                <span className="flex min-w-0 items-center gap-2 font-semibold text-slate-400">
-                  Blocked Differential
-                  <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider text-amber-300">Blocked</span>
-                </span>
-                <span className="shrink-0 font-black text-amber-300">${formatUsdtDisplay(wallets?.blockedDifferential ?? '0')}</span>
+
+                <div className="pf-glass mt-2 px-4 py-0.5">
+                  {earningRows.map((row) => (
+                    <div key={row.label} className="flex items-center justify-between gap-3 border-b border-white/5 py-1 text-xs last:border-b-0">
+                      <span className="min-w-0 truncate font-semibold text-slate-300">{row.label}</span>
+                      <span className={`shrink-0 font-black ${row.tone}`}>${formatUsdtDisplay(row.amount)}</span>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between gap-3 border-t border-dashed border-amber-400/25 py-1.5 text-xs">
+                    <span className="flex min-w-0 items-center gap-2 font-semibold text-slate-400">
+                      Blocked Differential
+                      <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider text-amber-300">Blocked</span>
+                    </span>
+                    <span className="shrink-0 font-black text-amber-300">${formatUsdtDisplay(wallets?.blockedDifferential ?? '0')}</span>
+                  </div>
+                </div>
+
+                <div className="pf-glass mt-2 flex items-center justify-between gap-3 px-3.5 py-1.5">
+                  <div className="min-w-0">
+                    <div className="truncate text-[10px] font-bold uppercase tracking-wider text-slate-400">Withdrawal Amount</div>
+                    <div className="text-[9px] font-semibold text-slate-500">Available to withdraw</div>
+                  </div>
+                  <div className="whitespace-nowrap text-base font-black text-emerald-300 sm:text-lg">${formatUsdtDisplay(totalEarningUsdt)}</div>
+                </div>
+
+                <Link href="/dashboard/wallets#wallet-withdraw" className="pf-action mt-auto w-full" style={{ minHeight: 56 }}>
+                  <PfSvg size={22}>{PfIcons.withdrawOut}</PfSvg>
+                  Withdraw Now
+                </Link>
               </div>
             </div>
-          )}
+          </div>
         </section>
 
-        {/* Daily ROI Spin — the only spin section on the dashboard */}
+                {/* Daily ROI Spin — the only spin section on the dashboard */}
         <section
           id="daily-roi-spin"
           aria-label="Daily ROI Spin"
@@ -946,6 +1035,20 @@ export default function MemberDashboardHomePage() {
                 <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current" aria-hidden="true"><path d="M6 4.5v15l13-7.5-13-7.5z" /></svg>
                 {spinning ? 'Spinning…' : 'Spin Now'}
               </button>
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            <div className="rounded-xl border border-white/10 bg-black/30 px-2 py-2 text-center">
+              <div className="truncate text-[9px] font-bold uppercase tracking-wider text-slate-400">Today's Earning</div>
+              <div className="mt-0.5 truncate text-sm font-black text-emerald-300">${formatUsdtDisplay(todayRoiEarningUsdt)}</div>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-black/30 px-2 py-2 text-center">
+              <div className="truncate text-[9px] font-bold uppercase tracking-wider text-slate-400">Spins Today</div>
+              <div className="mt-0.5 truncate text-sm font-black text-white">{spinsToday}</div>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-black/30 px-2 py-2 text-center">
+              <div className="truncate text-[9px] font-bold uppercase tracking-wider text-slate-400">Last ROI</div>
+              <div className="mt-0.5 truncate text-sm font-black text-fuchsia-300">{latestSpin ? `${formatRoiDisplay(latestSpin.roiPct)}%` : '—'}</div>
             </div>
           </div>
         </section>
