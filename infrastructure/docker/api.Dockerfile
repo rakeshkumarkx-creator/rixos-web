@@ -13,6 +13,7 @@ COPY packages/shared-types packages/shared-types
 COPY packages/shared-config packages/shared-config
 COPY apps/api apps/api
 
+RUN pnpm --filter @rixos/shared-types build && pnpm --filter @rixos/shared-config build
 RUN pnpm --filter @rixos/api prisma:generate
 RUN pnpm --filter @rixos/api build
 
