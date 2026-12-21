@@ -5,6 +5,7 @@ import { isRealMoneyOperationsEnabled } from '@rixos/shared-config';
 import PortalShell from '@/components/PortalShell';
 import { AnimatedMoney } from '@/components/viz';
 import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
+import QRCode from 'react-qr-code';
 
 interface WalletSummaryResponse {
   mainUsdtBalance: string;
@@ -129,6 +130,8 @@ export default function MemberWalletsPage() {
   const [hideBalance, setHideBalance] = useState(false);
   const [showAllTx, setShowAllTx] = useState(false);
   const [txHash, setTxHash] = useState('');
+  const [depositAmount, setDepositAmount] = useState('100');
+  const [addressCopied, setAddressCopied] = useState(false);
   const [wdAmount, setWdAmount] = useState('10');
   const [wdAddress, setWdAddress] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -164,6 +167,54 @@ export default function MemberWalletsPage() {
   }, [loadWalletsData]);
 
   const wdPreview = useMemo(() => computeWithdrawalPreview(wdAmount), [wdAmount]);
+
+  const depositPayment = useMemo(() => {
+    const to = depositConfig?.companyDepositWalletAddress ?? '';
+    const contract = depositConfig?.usdtContractAddress ?? '';
+    const chainId = depositConfig?.chainId ?? 56;
+    const amt = depositAmount.trim();
+    let atomic: string | null = null;
+    if (/^\d+(\.\d{1,18})?$/.test(amt)) {
+      const [whole, frac = ''] = amt.split('.');
+      atomic = (BigInt(whole || '0') * 10n ** 18n + BigInt((frac + '0'.repeat(18)).slice(0, 18) || '0')).toString();
+    }
+    const eip681 = to && contract && atomic
+      ? `ethereum:${contract}@${chainId}/transfer?address=${to}&uint256=${atomic}`
+      : to;
+    return {
+      to,
+      contract,
+      chainId,
+      amt,
+      atomic,
+      eip681,
+      metamask: to && contract && atomic
+        ? `https://link.metamask.io/send/${contract}@${chainId}/transfer?address=${to}&uint256=${atomic}`
+        : '',
+      trust: to && contract && atomic
+        ? `https://link.trustwallet.com/send?asset=c714_t${contract}&address=${to}&amount=${amt}`
+        : '',
+    };
+  }, [depositConfig, depositAmount]);
+
+  const handleCopyDepositAddress = useCallback(async () => {
+    const addr = depositConfig?.companyDepositWalletAddress ?? '';
+    if (!addr) return;
+    try {
+      await navigator.clipboard.writeText(addr);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = addr;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    setAddressCopied(true);
+    window.setTimeout(() => setAddressCopied(false), 2000);
+  }, [depositConfig]);
 
   const pendingWithdrawal = useMemo(
     () => sumUsdt4(withdrawals.filter((w) => w.status === 'PENDING').map((w) => w.grossAmount)),
@@ -582,6 +633,72 @@ export default function MemberWalletsPage() {
                 <span className="text-slate-400">Required Confirmations: </span>
                 <span>{depositConfig?.requiredConfirmations ?? 15}</span>
               </div>
+            </div>
+
+            <div className="mt-3 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs text-slate-300">Amount to Pay (USDT)</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={depositAmount}
+                  onChange={(e) => setDepositAmount(e.target.value)}
+                  placeholder="100"
+                  className="w-full rounded-xl border border-white/15 bg-[#061733] px-3 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-fuchsia-400"
+                />
+                {!depositPayment.atomic && (
+                  <p className="mt-1 text-[11px] text-amber-300">Enter a valid amount to enable wallet pay &amp; QR (min. {depositConfig?.minDepositUsdt ?? '100'}).</p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyDepositAddress()}
+                  disabled={!depositPayment.to}
+                  className="min-h-11 rounded-xl border border-purple-400/50 bg-purple-500/15 px-3 py-2.5 text-xs font-black uppercase tracking-wider text-purple-200 transition hover:bg-purple-500/25 active:scale-[0.99] disabled:opacity-40"
+                >
+                  {addressCopied ? '✓ Address Copied' : 'Copy Deposit Address'}
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  {depositPayment.metamask ? (
+                    <a
+                      href={depositPayment.metamask}
+                      className="flex min-h-11 items-center justify-center rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 px-3 py-2.5 text-center text-[11px] font-black uppercase tracking-wider text-white transition hover:brightness-110 active:scale-[0.99]"
+                    >
+                      Pay with MetaMask
+                    </a>
+                  ) : (
+                    <button type="button" disabled className="min-h-11 rounded-xl bg-slate-700 px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-slate-300 opacity-50">
+                      Pay with MetaMask
+                    </button>
+                  )}
+                  {depositPayment.trust ? (
+                    <a
+                      href={depositPayment.trust}
+                      className="flex min-h-11 items-center justify-center rounded-xl bg-gradient-to-r from-sky-600 to-blue-500 px-3 py-2.5 text-center text-[11px] font-black uppercase tracking-wider text-white transition hover:brightness-110 active:scale-[0.99]"
+                    >
+                      Pay with Trust Wallet
+                    </a>
+                  ) : (
+                    <button type="button" disabled className="min-h-11 rounded-xl bg-slate-700 px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-slate-300 opacity-50">
+                      Pay with Trust Wallet
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {depositPayment.to && (
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-white/10 bg-black/50 p-4">
+                  <div className="rounded-lg bg-white p-3">
+                    <QRCode value={depositPayment.eip681} size={160} />
+                  </div>
+                  <p className="text-center text-[11px] leading-relaxed text-slate-400">
+                    Wallet app se is QR ko scan karein — company address + amount auto-fill ho jayega, bas Pay confirm karein.
+                    <br />Network BSC (BEP-20) hi select rakhein.
+                  </p>
+                </div>
+              )}
             </div>
 
             <form onSubmit={handleDepositSubmit} className="mt-3 space-y-3">
