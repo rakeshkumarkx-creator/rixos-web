@@ -84,7 +84,8 @@ function initSchema(db: DatabaseSync) {
     min_deposit: "100",
     min_withdrawal: "10",
     withdrawal_fee_pct: "10",
-    deposit_bep20_address: "0x742d35Cc6634C0532925a3b844Bc454e4438f44e",
+    // No hardcoded deposit address: set DEPOSIT_BEP20_ADDRESS in env (or via admin settings UI).
+    deposit_bep20_address: process.env.DEPOSIT_BEP20_ADDRESS?.trim() || "",
     casino_api_mode: "sandbox",
     maintenance_mode: "off",
   };

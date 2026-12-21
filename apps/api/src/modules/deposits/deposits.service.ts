@@ -3,10 +3,17 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
 } from '@nestjs/common';
 import { Prisma, Role, TxStatus } from '@prisma/client';
-import { RIXOS_SAFETY_DEFAULTS, isRealMoneyOperationsEnabled } from '@rixos/shared-config';
+import {
+  RIXOS_SAFETY_DEFAULTS,
+  isFinancialSandboxAllowed,
+  isRealMoneyOperationsEnabled,
+} from '@rixos/shared-config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertRealMoneyEnabled } from '../../common/assert-real-money';
 import { parsePositiveUsdt4 } from '../double-entry/double-entry.types';
@@ -18,13 +25,66 @@ const TX_HASH_REGEX = /^0x[0-9a-fA-F]{64}$/;
 const EVM_ADDRESS_REGEX = /^0x[0-9a-fA-F]{40}$/;
 
 @Injectable()
-export class DepositsService {
+export class DepositsService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(DepositsService.name);
+  private verifyTimer: NodeJS.Timeout | null = null;
+  private verifying = false;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly settingsService: SystemSettingsService,
     private readonly walletsService: WalletsService,
     private readonly bscVerifier: BscRpcVerifierService,
   ) {}
+
+  /**
+   * Automatic on-chain verification tick: periodically re-checks PENDING
+   * deposits older than 60s by calling the same verifyDeposit() path a member
+   * would trigger manually (owner actor, so wallet-binding rules still apply).
+   * Only runs where financial writes are allowed (sandbox gate), so it is a
+   * no-op in production until the gate is deliberately redesigned.
+   */
+  onModuleInit() {
+    if (process.env.ENABLE_DEPOSIT_AUTO_VERIFY !== 'true') return;
+    if (!isFinancialSandboxAllowed()) return;
+    const intervalMs = Number(process.env.DEPOSIT_VERIFY_INTERVAL_MS ?? 60_000);
+    this.verifyTimer = setInterval(() => {
+      void this.runAutoVerifyTick().catch((err) => {
+        this.logger.error(`Auto deposit verification tick failed: ${err instanceof Error ? err.message : String(err)}`);
+      });
+    }, Number.isFinite(intervalMs) && intervalMs >= 10_000 ? intervalMs : 60_000);
+  }
+
+  onModuleDestroy() {
+    if (this.verifyTimer) clearInterval(this.verifyTimer);
+  }
+
+  private async runAutoVerifyTick() {
+    if (this.verifying) return;
+    this.verifying = true;
+    try {
+      const staleBefore = new Date(Date.now() - 60_000);
+      const pending = await this.prisma.depositRequest.findMany({
+        where: { status: TxStatus.PENDING, createdAt: { lt: staleBefore } },
+        orderBy: { createdAt: 'asc' },
+        take: 20,
+        select: { id: true, userId: true },
+      });
+      for (const dep of pending) {
+        try {
+          await this.verifyDeposit(dep.id, { actorId: dep.userId, actorRole: Role.MEMBER });
+        } catch (err) {
+          // Expected for not-yet-mined / insufficient-confirmation txs — stay
+          // PENDING and retry next tick; log at debug via logger.warn once per tick item.
+          this.logger.warn(
+            `Auto-verify deposit ${dep.id} not ready: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      }
+    } finally {
+      this.verifying = false;
+    }
+  }
 
   async getPublicDepositConfig() {
     const companyWallet = await this.getCompanyDepositWallet();

@@ -5,7 +5,10 @@ export const RIXOS_SAFETY_DEFAULTS = {
 } as const;
 
 export function isRealMoneyOperationsEnabled(
-  envValue: string | undefined = process.env.REAL_MONEY_OPERATIONS_ENABLED,
+  envValue: string | undefined =
+    process.env.REAL_MONEY_OPERATIONS_ENABLED ??
+    // Browser bundles only inline NEXT_PUBLIC_* vars; accept it as a display fallback.
+    process.env.NEXT_PUBLIC_REAL_MONEY_OPERATIONS_ENABLED,
 ): boolean {
   return envValue === 'true';
 }
