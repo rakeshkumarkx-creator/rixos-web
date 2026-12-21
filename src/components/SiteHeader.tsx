@@ -25,8 +25,11 @@ export default function SiteHeader() {
     fetch("/api/auth/me", { credentials: "include" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data?.user) setUser(data.user);
-        else setUser(null);
+        // /auth/me returns the flat user object (login wraps it in {user}).
+        const u = data?.user ?? data;
+        if (u?.username || u?.id || u?.userId) {
+          setUser({ username: u.username, role: u.role ?? "MEMBER" });
+        } else setUser(null);
       })
       .catch(() => setUser(null));
   }, [pathname]);
