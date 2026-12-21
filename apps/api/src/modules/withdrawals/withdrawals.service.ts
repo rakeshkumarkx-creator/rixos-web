@@ -75,10 +75,42 @@ export class WithdrawalsService {
       const wallet = await tx.wallet.findUnique({
         where: { userId: params.userId },
       });
-      const mainScaled = wallet ? parseNonNegativeUsdt4(wallet.mainUsdtBalance) : 0n;
-      if (mainScaled < grossScaled) {
+
+      // Withdrawable balance = main wallet + all earning sub-wallets
+      // (blocked differential excluded). Debit waterfall order:
+      // MAIN_USDT -> PERSONAL_ROI -> DIRECT_LEVEL -> DIFFERENTIAL ->
+      // SAME_RANK_EXTRA -> REWARD_POOL. A later rejection refunds the
+      // full gross amount to MAIN_USDT (see rejectWithdrawal), so the
+      // member's total withdrawable balance is conserved either way.
+      const buckets = [
+        { field: 'mainUsdtBalance', account: 'MAIN_USDT' },
+        { field: 'personalRoiWallet', account: 'PERSONAL_ROI' },
+        { field: 'directLevelWallet', account: 'DIRECT_LEVEL' },
+        { field: 'differentialWallet', account: 'DIFFERENTIAL' },
+        { field: 'sameRankExtraWallet', account: 'SAME_RANK_EXTRA' },
+        { field: 'rewardPoolWallet', account: 'REWARD_POOL' },
+      ] as const;
+      let totalAvailableScaled = 0n;
+      let remainingScaled = grossScaled;
+      const debits: Array<{ field: string; account: string; amount: string }> = [];
+      for (const bucket of buckets) {
+        const rawBalance = wallet
+          ? (wallet as unknown as Record<string, unknown>)[bucket.field]
+          : undefined;
+        const balanceScaled =
+          rawBalance === undefined || rawBalance === null
+            ? 0n
+            : parseNonNegativeUsdt4(rawBalance as never);
+        totalAvailableScaled += balanceScaled;
+        if (remainingScaled > 0n && balanceScaled > 0n) {
+          const take = balanceScaled < remainingScaled ? balanceScaled : remainingScaled;
+          debits.push({ field: bucket.field, account: bucket.account, amount: formatUsdt4(take) });
+          remainingScaled -= take;
+        }
+      }
+      if (remainingScaled > 0n) {
         throw new BadRequestException(
-          `Insufficient mainUsdtBalance (${formatUsdt4(mainScaled)} < ${split.grossAmountUsdt}).`,
+          `Insufficient balance (${formatUsdt4(totalAvailableScaled)} < ${split.grossAmountUsdt}).`,
         );
       }
 
@@ -91,10 +123,10 @@ export class WithdrawalsService {
           actorId: params.actorId,
           reason: `Hold ${split.grossAmountUsdt} USDT for withdrawal (90/5/5 split)`,
           entries: [
-            {
-              debitAccount: `WALLET:${params.userId}:MAIN_USDT`,
-              amount: split.grossAmountUsdt,
-            },
+            ...debits.map((d) => ({
+              debitAccount: `WALLET:${params.userId}:${d.account}`,
+              amount: d.amount,
+            })),
             {
               creditAccount: 'TREASURY:WITHDRAWAL_ESCROW',
               amount: split.grossAmountUsdt,
@@ -104,9 +136,13 @@ export class WithdrawalsService {
         tx,
       );
 
+      const walletDecrements: Record<string, { decrement: string }> = {};
+      for (const d of debits) {
+        walletDecrements[d.field] = { decrement: d.amount };
+      }
       await tx.wallet.update({
         where: { userId: params.userId },
-        data: { mainUsdtBalance: { decrement: split.grossAmountUsdt } },
+        data: walletDecrements as never,
       });
 
       await tx.systemTreasuryWallet.upsert({

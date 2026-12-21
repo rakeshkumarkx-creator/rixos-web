@@ -393,6 +393,7 @@ export default function MemberDashboardHomePage() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [hideBalance, setHideBalance] = useState(false);
   const [portfolioVisible, setPortfolioVisible] = useState(false);
+  const [earningOpen, setEarningOpen] = useState(false);
   const [teamSummary, setTeamSummary] = useState<TeamSummaryResponse | null>(null);
 
   // Phase D tiles only: team totals are best-effort — a failure here must never
@@ -610,7 +611,22 @@ export default function MemberDashboardHomePage() {
     : 0;
   const totalInvestmentUsdt = overview?.capSummary.combinedInvestmentUsdt ?? activePackageUsdt;
   const availableBalanceUsdt = wallets?.mainUsdtBalance ?? '0';
-  const totalPortfolioUsdt = sumUsdt4([availableBalanceUsdt, activePackageUsdt]);
+  const totalEarningUsdt = sumUsdt4([
+    wallets?.personalRoiWallet ?? '0',
+    wallets?.directLevelWallet ?? '0',
+    wallets?.differentialWallet ?? '0',
+    wallets?.sameRankExtraWallet ?? '0',
+    wallets?.rewardPoolWallet ?? '0',
+  ]);
+  const totalPortfolioUsdt = sumUsdt4([
+    availableBalanceUsdt,
+    wallets?.personalRoiWallet ?? '0',
+    wallets?.directLevelWallet ?? '0',
+    wallets?.differentialWallet ?? '0',
+    wallets?.sameRankExtraWallet ?? '0',
+    wallets?.rewardPoolWallet ?? '0',
+    activePackageUsdt,
+  ]);
   const earningCapUsedX = Number(totalInvestmentUsdt) > 0
     ? Number(capConsumedUsdt) / Number(totalInvestmentUsdt)
     : 0;
@@ -825,6 +841,54 @@ export default function MemberDashboardHomePage() {
               Withdraw
             </Link>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setEarningOpen((v) => !v)}
+            aria-expanded={earningOpen}
+            className="pf-glass mt-2.5 flex w-full items-center gap-3 px-4 py-3 text-left"
+          >
+            <span className="pf-icon pf-icon--green"><PfSvg size={22}>{PfIcons.wallet}</PfSvg></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-black text-white">Earning Wallet</span>
+              <span className="block truncate text-[10px] text-slate-400">ROI · Direct &amp; Level · Differential · Same Rank · Reward Pool</span>
+            </span>
+            <span className="shrink-0 text-right">
+              <span className="block whitespace-nowrap text-sm font-black text-emerald-300 sm:text-base">${formatUsdtDisplay(totalEarningUsdt)}</span>
+              <span className="block text-[8px] font-bold uppercase tracking-widest text-slate-500">Total Earning</span>
+            </span>
+            <svg viewBox="0 0 24 24" className={`h-4 w-4 shrink-0 text-purple-300 transition-transform duration-300 ${earningOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+
+          {earningOpen && (
+            <div className="pf-glass rixos-enter mt-2 px-4 py-2">
+              {[
+                { label: 'Personal ROI Wallet', amount: wallets?.personalRoiWallet ?? '0', tone: 'text-emerald-300' },
+                { label: 'Direct & Level Wallet', amount: wallets?.directLevelWallet ?? '0', tone: 'text-sky-300' },
+                { label: 'Differential Wallet', amount: wallets?.differentialWallet ?? '0', tone: 'text-violet-300' },
+                { label: 'Same Rank Extra Wallet', amount: wallets?.sameRankExtraWallet ?? '0', tone: 'text-amber-300' },
+                { label: 'Reward Pool Wallet', amount: wallets?.rewardPoolWallet ?? '0', tone: 'text-fuchsia-300' },
+              ].map((row) => (
+                <div key={row.label} className="flex items-center justify-between gap-3 border-b border-white/5 py-2.5 text-xs last:border-b-0">
+                  <span className="min-w-0 truncate font-semibold text-slate-300">{row.label}</span>
+                  <span className={`shrink-0 font-black ${row.tone}`}>${formatUsdtDisplay(row.amount)}</span>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-3 border-t border-dashed border-purple-400/25 py-2.5 text-xs">
+                <span className="font-black text-white">Total Earning</span>
+                <span className="font-black text-emerald-300">${formatUsdtDisplay(totalEarningUsdt)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 border-t border-white/10 py-2.5 text-xs">
+                <span className="flex min-w-0 items-center gap-2 font-semibold text-slate-400">
+                  Blocked Differential
+                  <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider text-amber-300">Blocked</span>
+                </span>
+                <span className="shrink-0 font-black text-amber-300">${formatUsdtDisplay(wallets?.blockedDifferential ?? '0')}</span>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Daily ROI Spin — the only spin section on the dashboard */}

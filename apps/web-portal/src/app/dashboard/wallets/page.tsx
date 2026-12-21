@@ -262,8 +262,30 @@ export default function MemberWalletsPage() {
     [withdrawals],
   );
   const totalBalance = useMemo(
-    () => sumUsdt4([wallets?.mainUsdtBalance ?? '0', pendingWithdrawal]),
+    () =>
+      sumUsdt4([
+        wallets?.mainUsdtBalance ?? '0',
+        wallets?.personalRoiWallet ?? '0',
+        wallets?.directLevelWallet ?? '0',
+        wallets?.differentialWallet ?? '0',
+        wallets?.sameRankExtraWallet ?? '0',
+        wallets?.rewardPoolWallet ?? '0',
+        pendingWithdrawal,
+      ]),
     [wallets, pendingWithdrawal],
+  );
+
+  const withdrawableTotal = useMemo(
+    () =>
+      sumUsdt4([
+        wallets?.mainUsdtBalance ?? '0',
+        wallets?.personalRoiWallet ?? '0',
+        wallets?.directLevelWallet ?? '0',
+        wallets?.differentialWallet ?? '0',
+        wallets?.sameRankExtraWallet ?? '0',
+        wallets?.rewardPoolWallet ?? '0',
+      ]),
+    [wallets],
   );
 
   useEffect(() => {
@@ -1175,6 +1197,7 @@ export default function MemberWalletsPage() {
             <h2 className="text-base font-bold text-white">Request Withdrawal (90 / 5 / 5)</h2>
             <p className="mt-1 text-xs text-slate-400">
               Min: <strong className="text-slate-200">10 USDT</strong> · Max: <strong className="text-slate-200">Not Configured</strong> · Total Deduction:{' '}
+            <p className="mt-1 text-[11px] text-slate-400">Withdrawable (Main + Earnings): <strong className="text-emerald-300">${formatUsdtDisplay(withdrawableTotal)} USDT</strong></p>
               <strong className="text-slate-200">10%</strong>
             </p>
 
