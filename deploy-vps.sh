@@ -52,6 +52,11 @@ else
   echo "    Existing database with $MIGRATION_COUNT migration(s) — skipping baseline."
 fi
 
+if [ -n "${DOMAIN:-}" ]; then
+  echo "==> Using DOMAIN=$DOMAIN for Caddy (HTTPS)"
+  sed -i "s|^:80 {|${DOMAIN} {|" Caddyfile
+fi
+
 echo "==> Starting all services..."
 $COMPOSE up -d
 

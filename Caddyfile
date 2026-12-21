@@ -1,7 +1,8 @@
 # RIXOS single-domain routing.
-# DOMAIN empty  -> plain HTTP on :80 (IP-only access).
-# DOMAIN=x.com  -> automatic HTTPS for that domain (DNS must point A record here).
-{$DOMAIN::80} {
+# Default: plain HTTP on :80 (IP-only access).
+# deploy-vps.sh replaces the ":80" site address with $DOMAIN when set
+# (automatic HTTPS; DNS A record must point at this server).
+:80 {
 	handle_path /api/* {
 		reverse_proxy api:4000
 	}
