@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 
 interface HeaderUser {
   username: string;
-  role: "member" | "admin";
+  role: string; // API returns "MEMBER" | "SUPER_ADMIN"
 }
 
 export default function SiteHeader() {
@@ -14,6 +14,7 @@ export default function SiteHeader() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [user, setUser] = useState<HeaderUser | null>(null);
+  const isAdminUser = !!user && user.role.toUpperCase().includes("ADMIN");
 
   useEffect(() => {
     const saved =
@@ -92,12 +93,12 @@ export default function SiteHeader() {
 
           {user ? (
             <>
-              <Link
-                href={user.role === "admin" ? "/admin" : "/member"}
+              <a
+                href={isAdminUser ? "/portal/admin" : "/portal/dashboard"}
                 className="btn btn-outline"
               >
-                {user.role === "admin" ? "Admin Panel" : "Member Panel"}
-              </Link>
+                {isAdminUser ? "Admin Panel" : "Member Panel"}
+              </a>
               <button
                 type="button"
                 onClick={handleLogout}
@@ -156,14 +157,14 @@ export default function SiteHeader() {
           </button>
           {user ? (
             <>
-              <Link
-                href={user.role === "admin" ? "/admin" : "/member"}
+              <a
+                href={isAdminUser ? "/portal/admin" : "/portal/dashboard"}
                 className="btn btn-outline"
                 style={{ flex: 1 }}
                 onClick={() => setMobileOpen(false)}
               >
-                {user.role === "admin" ? "Admin Panel" : "Member Panel"}
-              </Link>
+                {isAdminUser ? "Admin Panel" : "Member Panel"}
+              </a>
               <button
                 type="button"
                 onClick={() => {
