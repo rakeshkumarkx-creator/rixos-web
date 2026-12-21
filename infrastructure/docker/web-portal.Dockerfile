@@ -13,6 +13,8 @@ COPY packages/shared-types packages/shared-types
 COPY packages/shared-config packages/shared-config
 COPY apps/web-portal apps/web-portal
 
+RUN pnpm --filter @rixos/shared-types build && pnpm --filter @rixos/shared-config build
+
 # NEXT_PUBLIC_* values are inlined at build time — pass via compose build args.
 ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_REAL_MONEY_OPERATIONS_ENABLED=false
