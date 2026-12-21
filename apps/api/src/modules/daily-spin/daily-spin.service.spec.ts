@@ -460,4 +460,64 @@ describe('DailySpinService (Stage 2C-2 Unit Tests)', () => {
       assert.equal(res.capResult.overflowUsdt, c.expectedOverflow, c.name);
     }
   });
+
+  it('demo account: first spin may bypass nextSpinAt, repeats same day return existing result with zero new credit', async () => {
+    const spinCycles = new Map<string, Record<string, unknown>>();
+    let capCalls = 0;
+    const txMock = {
+      spinCycle: {
+        findUnique: async ({ where }: { where: { userId_roiDate: { userId: string; roiDate: string } } }) =>
+          spinCycles.get(`${where.userId_roiDate.userId}:${where.userId_roiDate.roiDate}`) ?? null,
+        count: async () => spinCycles.size,
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          const row = { id: `spin-${spinCycles.size + 1}`, ...data };
+          spinCycles.set(`${data.userId}:${data.roiDate}`, row);
+          return row;
+        },
+      },
+      user: { findUnique: async () => ({ id: 'demo-1', isActive: true }) },
+      memberPackage: {
+        findMany: async () => [
+          { id: 'pkg-1', amountUsdt: { toString: () => '1000.00' }, nextSpinAt: new Date(Date.now() + 60 * 60 * 1000) },
+        ],
+      },
+    };
+    const prismaMock = {
+      $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock),
+      user: {
+        findUnique: async () => ({ username: 'demo-member', email: 'demo-member@rixos.local', role: 'MEMBER' }),
+      },
+      spinCycle: {
+        findUnique: async ({ where }: { where: { userId_roiDate: { userId: string; roiDate: string } } }) =>
+          spinCycles.get(`${where.userId_roiDate.userId}:${where.userId_roiDate.roiDate}`) ?? null,
+      },
+    };
+    const cappingMock = {
+      applyIncomeWithCap: async (input: { requestedAmountUsdt: string }) => {
+        capCalls += 1;
+        return {
+          deduplicated: false,
+          creditedUsdt: input.requestedAmountUsdt,
+          overflowUsdt: '0.0000',
+          cappedOut: false,
+          capSummary: { remainingCapUsdt: '2994.0000' },
+        };
+      },
+      getMemberCapSummary: async () => ({ remainingCapUsdt: '2994.0000' }),
+    };
+    const service = new DailySpinService(prismaMock as never, cappingMock as never, differentialStub as never, sameRankStub as never, { distributeOnSpinCycle: async () => [] } as never);
+
+    const first = await service.performDailySpin({ userId: 'demo-1', roiDate: '2026-12-18', actorId: 'demo-1', spinBpsOverride: 60 });
+    assert.equal(first.deduplicated, false);
+    assert.equal(capCalls, 1);
+    assert.equal(spinCycles.size, 1);
+
+    const repeat = await service.performDailySpin({ userId: 'demo-1', roiDate: '2026-12-18', actorId: 'demo-1', spinBpsOverride: 50 });
+    assert.equal(repeat.deduplicated, true);
+    assert.equal((repeat as { demoRepeat?: boolean }).demoRepeat, true);
+    assert.equal(repeat.capResult.creditedUsdt, '0.0000');
+    assert.equal(repeat.spinCycle.id, first.spinCycle.id);
+    assert.equal(capCalls, 1);
+    assert.equal(spinCycles.size, 1);
+  });
 });

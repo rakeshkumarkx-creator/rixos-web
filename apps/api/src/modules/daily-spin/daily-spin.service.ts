@@ -7,7 +7,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { randomInt } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertRealMoneyEnabled } from '../../common/assert-real-money';
@@ -157,6 +157,53 @@ export class DailySpinService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
+    // Demo test accounts (e.g. demo-member @rixos.local): allow unlimited
+    // repeat spins for UI testing, but ROI is credited only once per day.
+    // Repeat spins return today's existing cycle with zero new credit.
+    let isDemoAccount = false;
+    try {
+      const demoUser =
+        typeof this.prisma.user?.findUnique === 'function'
+          ? await this.prisma.user.findUnique({
+              where: { id: params.userId },
+              select: { username: true, email: true, role: true },
+            })
+          : null;
+      isDemoAccount =
+        !!demoUser &&
+        demoUser.role === Role.MEMBER &&
+        (demoUser.username === 'demo-member' ||
+          String(demoUser.username ?? '').toLowerCase().startsWith('demo-') ||
+          String(demoUser.email ?? '').toLowerCase().endsWith('@rixos.local'));
+    } catch {
+      isDemoAccount = false;
+    }
+
+    if (isDemoAccount) {
+      const existing = await this.prisma.spinCycle
+        .findUnique({
+          where: { userId_roiDate: { userId: params.userId, roiDate } },
+        })
+        .catch(() => null);
+      if (existing) {
+        const capSummary = await this.cappingService
+          .getMemberCapSummary(params.userId)
+          .catch(() => null);
+        return {
+          deduplicated: true,
+          demoRepeat: true,
+          spinCycle: existing,
+          capResult: {
+            deduplicated: true,
+            creditedUsdt: '0.0000',
+            overflowUsdt: '0.0000',
+            cappedOut: capSummary?.remainingCapUsdt === '0.0000',
+            capSummary,
+          },
+        };
+      }
+    }
+
     return this.creditDailyRoi({
       userId: params.userId,
       roiDate,
@@ -164,6 +211,7 @@ export class DailySpinService implements OnModuleInit, OnModuleDestroy {
       bps,
       actorId: params.actorId,
       rejectIfAlreadyCredited: true,
+      demoBypassEligibility: isDemoAccount,
     });
   }
 
@@ -303,6 +351,7 @@ export class DailySpinService implements OnModuleInit, OnModuleDestroy {
     bps: number;
     actorId: string;
     rejectIfAlreadyCredited: boolean;
+    demoBypassEligibility?: boolean;
   }) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(params.roiDate)) {
       throw new BadRequestException('roiDate must be YYYY-MM-DD.');
@@ -375,7 +424,7 @@ export class DailySpinService implements OnModuleInit, OnModuleDestroy {
           if (!candidate || Number.isNaN(candidate.getTime())) return earliest;
           return earliest === null || candidate < earliest ? candidate : earliest;
         }, null);
-        if (earliestNextSpinAt && now.getTime() < earliestNextSpinAt.getTime()) {
+        if (!params.demoBypassEligibility && earliestNextSpinAt && now.getTime() < earliestNextSpinAt.getTime()) {
           throw new BadRequestException(
             `Daily spin is not yet available. Next spin at ${earliestNextSpinAt.toISOString()}.`,
           );

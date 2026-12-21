@@ -74,6 +74,7 @@ interface SpinCycleItem {
 
 interface SpinActionResponse {
   deduplicated: boolean;
+  demoRepeat?: boolean;
   spinCycle: SpinCycleItem;
   capResult: {
     creditedUsdt: string;
@@ -854,7 +855,9 @@ export default function MemberDashboardHomePage() {
               </div>
               {spinResult ? (
                 <p className="mt-1 text-[11px] font-semibold text-emerald-300">
-                  ROI Credited · ${formatUsdtTrimmed(spinResult.capResult.creditedUsdt)} USDT
+                  {spinResult.demoRepeat
+                    ? 'Demo repeat · no new credit'
+                    : `ROI Credited · $${formatUsdtTrimmed(spinResult.capResult.creditedUsdt)} USDT`}
                 </p>
               ) : (
                 <p className="mt-1 text-[11px] text-slate-400">
@@ -1590,10 +1593,14 @@ export default function MemberDashboardHomePage() {
                 <div className="mt-0.5 text-2xl font-black text-white">
                   {formatRoiDisplay(spinResult.spinCycle.roiPct)}%
                 </div>
-                <p className="mt-1 text-xs text-emerald-200">
-                  ROI Credited:{' '}
-                  <strong>${formatUsdtTrimmed(spinResult.capResult.creditedUsdt)} USDT</strong>
-                </p>
+                {spinResult.demoRepeat ? (
+                  <p className="mt-1 text-xs text-purple-200">Demo repeat spin — no new credit for today.</p>
+                ) : (
+                  <p className="mt-1 text-xs text-emerald-200">
+                    ROI Credited:{' '}
+                    <strong>${formatUsdtTrimmed(spinResult.capResult.creditedUsdt)} USDT</strong>
+                  </p>
+                )}
                 {Number(spinResult.capResult.overflowUsdt) > 0 && (
                   <p className="mt-1 text-[11px] text-amber-300">
                     Cap Overflow: ${formatUsdtTrimmed(spinResult.capResult.overflowUsdt)} USDT
