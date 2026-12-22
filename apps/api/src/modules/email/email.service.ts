@@ -63,8 +63,8 @@ export class EmailService {
 
     const htmlRows = rows
       .map(
-        ([label, value], i) =>
-          `<tr><td width="38%" valign="top" style="width:38%;padding:10px 12px;color:#92400e;background-color:${i % 2 === 0 ? '#fffbeb' : '#ffffff'};font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.4;border-bottom:1px solid #fde68a;word-break:break-word;">${escapeHtml(label)}</td><td width="62%" valign="top" style="width:62%;padding:10px 12px;color:#292524;background-color:${i % 2 === 0 ? '#fffbeb' : '#ffffff'};font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.4;font-weight:bold;border-bottom:1px solid #fde68a;word-break:break-all;overflow-wrap:anywhere;">${escapeHtml(value)}</td></tr>`,
+        ([label, value]) =>
+          `<tr><td width="35%" valign="top" style="width:35%;padding:7px 10px;color:#6b7280;background-color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.35;border-bottom:1px solid #e5e7eb;">${escapeHtml(label)}</td><td width="65%" valign="top" style="width:65%;padding:7px 10px;color:#111827;background-color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.35;font-weight:bold;border-bottom:1px solid #e5e7eb;overflow-wrap:break-word;">${escapeHtml(value)}</td></tr>`,
       )
       .join('');
 
@@ -77,32 +77,28 @@ export class EmailService {
 <meta name="supported-color-schemes" content="light">
 <title>Welcome to RIXOS Global</title>
 </head>
-<body style="margin:0;padding:0;background-color:#fef9ec;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;" bgcolor="#fef9ec">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#fef9ec;width:100%;margin:0;padding:0;" bgcolor="#fef9ec">
-<tr><td align="center" style="padding:20px 12px;">
-<table role="presentation" width="100%" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;border-collapse:separate;border-spacing:0;background-color:#ffffff;border:1px solid #f0d48a;border-radius:20px;overflow:hidden;" bgcolor="#ffffff">
-<tr><td align="center" bgcolor="#fef3c7" style="background-color:#fef3c7;padding:28px 22px 20px 22px;text-align:center;">
-<div style="font-size:42px;line-height:1.1;">🎉 🏆</div>
-<div style="font-family:Arial,Helvetica,sans-serif;font-size:11px;letter-spacing:3px;color:#b45309;font-weight:bold;margin-top:10px;">RIXOS GLOBAL</div>
-<div style="font-family:Arial,Helvetica,sans-serif;color:#451a03;font-size:24px;line-height:1.3;font-weight:bold;margin:8px 0 8px 0;">🎉 Congratulations, ${escapeHtml(input.name)}!</div>
-<div style="font-family:Arial,Helvetica,sans-serif;color:#57534e;font-size:14px;line-height:1.6;">Welcome to RIXOS Global! Your registration is successful 🎉<br>Please find your login details below and save them safely &mdash; you will need them every time you login.</div>
+<body style="margin:0;padding:0;background-color:#ffffff;" bgcolor="#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#ffffff;width:100%;margin:0;padding:0;" bgcolor="#ffffff">
+<tr><td align="center" style="padding:12px 10px;">
+<table role="presentation" width="100%" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:520px;border-collapse:separate;border-spacing:0;background-color:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;" bgcolor="#ffffff">
+<tr><td style="padding:16px 18px 10px 18px;background-color:#ffffff;" bgcolor="#ffffff">
+<div style="font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.25;font-weight:bold;color:#111827;">🎉 Congratulations, ${escapeHtml(input.name)}!</div>
+<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#4b5563;margin-top:4px;">Welcome to RIXOS Global. Your account is ready &mdash; save these details safely.</div>
 </td></tr>
-<tr><td bgcolor="#f59e0b" style="background-color:#f59e0b;height:4px;line-height:4px;font-size:4px;">&nbsp;</td></tr>
-<tr><td style="padding:16px 14px 0 14px;background-color:#ffffff;" bgcolor="#ffffff">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;border-collapse:collapse;background-color:#ffffff;border:1px solid #fde68a;border-radius:14px;overflow:hidden;" bgcolor="#ffffff">
+<tr><td style="padding:4px 12px 0 12px;background-color:#ffffff;" bgcolor="#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;border-collapse:collapse;background-color:#ffffff;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;" bgcolor="#ffffff">
 ${htmlRows}
 </table>
 </td></tr>
-<tr><td align="center" style="padding:24px 22px 4px 22px;background-color:#ffffff;" bgcolor="#ffffff">
+<tr><td align="center" style="padding:16px 18px 4px 18px;background-color:#ffffff;" bgcolor="#ffffff">
 <table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0">
-<tr><td align="center" bgcolor="#f59e0b" style="border-radius:999px;background-color:#f59e0b;border:1px solid #d97706;">
-<a href="${escapeHtml(loginUrl)}" target="_blank" style="display:inline-block;padding:13px 38px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;color:#451a03 !important;text-decoration:none;border-radius:999px;">🎉 Login Now</a>
+<tr><td align="center" bgcolor="#111827" style="border-radius:8px;background-color:#111827;">
+<a href="${escapeHtml(loginUrl)}" target="_blank" style="display:inline-block;padding:11px 32px;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold;color:#ffffff !important;text-decoration:none;border-radius:8px;">Login Now</a>
 </td></tr>
 </table>
 </td></tr>
-<tr><td style="padding:14px 26px 26px 26px;text-align:center;background-color:#ffffff;" bgcolor="#ffffff">
-<span style="font-family:Arial,Helvetica,sans-serif;color:#78716c;font-size:12px;line-height:1.6;">Never share your password with anyone. If you did not create this account, please ignore this email.</span><br>
-<span style="font-family:Arial,Helvetica,sans-serif;color:#b45309;font-size:12px;line-height:1.6;font-weight:bold;">Thank you for joining RIXOS Global 🏆</span>
+<tr><td style="padding:8px 18px 16px 18px;text-align:center;background-color:#ffffff;" bgcolor="#ffffff">
+<span style="font-family:Arial,Helvetica,sans-serif;color:#9ca3af;font-size:11px;line-height:1.5;">Never share your password with anyone.</span>
 </td></tr>
 </table>
 </td></tr>
