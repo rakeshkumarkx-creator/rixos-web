@@ -61,6 +61,10 @@ export class BscRpcVerifierService {
     'https://bsc-dataseed.binance.org',
     'https://bsc-dataseed1.defibit.io',
     'https://bsc-dataseed1.ninicoin.io',
+    // publicnode serves eth_getLogs well but refuses older receipts without
+    // a token, so it stays last: dataseed endpoints reject getLogs with
+    // "limit exceeded" and fall through to it, receipts succeed earlier.
+    'https://bsc-rpc.publicnode.com',
   ];
 
   private rpcCallFn: RpcCallFn = async <T>(
@@ -91,7 +95,7 @@ export class BscRpcVerifierService {
       if (payload.error) {
         const message = payload.error.message ?? 'Unknown RPC error';
         lastError = `BSC RPC error: ${message}`;
-        if (/archive|personal token|rate|too many|unauthori[sz]ed/i.test(message)) continue;
+        if (/archive|personal token|rate|too many|unauthori[sz]ed|limit exceeded/i.test(message)) continue;
         throw new BadRequestException(lastError);
       }
       return payload.result as T;
