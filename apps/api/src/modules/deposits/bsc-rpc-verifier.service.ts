@@ -52,26 +52,51 @@ export interface VerifiedBep20Transfer {
 
 @Injectable()
 export class BscRpcVerifierService {
+  // Public BSC endpoints can reject requests (HTTP 403/429, archive-token or
+  // rate-limit errors) — e.g. bsc-rpc.publicnode.com refuses
+  // eth_getTransactionReceipt for older blocks without a personal token,
+  // which silently stalled every real deposit verification. Fall back to
+  // other public endpoints before giving up.
+  private static readonly FALLBACK_RPC_URLS = [
+    'https://bsc-dataseed.binance.org',
+    'https://bsc-dataseed1.defibit.io',
+    'https://bsc-dataseed1.ninicoin.io',
+  ];
+
   private rpcCallFn: RpcCallFn = async <T>(
     rpcUrl: string,
     method: string,
     params: unknown[],
   ): Promise<T> => {
-    const res = await fetch(rpcUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-    });
-    if (!res.ok) {
-      throw new BadRequestException(`BSC RPC HTTP error: ${res.status}`);
+    const urls = [...new Set([rpcUrl, ...BscRpcVerifierService.FALLBACK_RPC_URLS])];
+    let lastError = 'Unknown BSC RPC error';
+    for (const url of urls) {
+      let res: Response;
+      try {
+        res = await fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+        });
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : String(err);
+        continue;
+      }
+      if (!res.ok) {
+        lastError = `BSC RPC HTTP error: ${res.status}`;
+        if (res.status === 403 || res.status === 429 || res.status >= 500) continue;
+        throw new BadRequestException(lastError);
+      }
+      const payload = (await res.json()) as { result?: T; error?: { message?: string } };
+      if (payload.error) {
+        const message = payload.error.message ?? 'Unknown RPC error';
+        lastError = `BSC RPC error: ${message}`;
+        if (/archive|personal token|rate|too many|unauthori[sz]ed/i.test(message)) continue;
+        throw new BadRequestException(lastError);
+      }
+      return payload.result as T;
     }
-    const payload = (await res.json()) as { result?: T; error?: { message?: string } };
-    if (payload.error) {
-      throw new BadRequestException(
-        `BSC RPC error: ${payload.error.message ?? 'Unknown RPC error'}`,
-      );
-    }
-    return payload.result as T;
+    throw new BadRequestException(lastError);
   };
 
   setRpcCallForTesting(fn: RpcCallFn): void {

@@ -230,6 +230,39 @@ describe('DepositsService & BscRpcVerifierService (Stage 2C-1 Security & Unit Te
     return { depositsService, deposits, wallets, batches, audits };
   }
 
+  it('falls back to another BSC RPC endpoint when the primary returns HTTP 403', async () => {
+    const verifier = new BscRpcVerifierService();
+    const originalFetch = globalThis.fetch;
+    const seenUrls: string[] = [];
+    globalThis.fetch = (async (url: string, init?: { body?: string }) => {
+      seenUrls.push(String(url));
+      if (String(url).includes('publicnode')) {
+        return { ok: false, status: 403, json: async () => ({}) } as Response;
+      }
+      const body = JSON.parse(init?.body ?? '{}') as { method?: string };
+      const result = body.method === 'eth_chainId' ? '0x38' : null;
+      return { ok: true, status: 200, json: async () => ({ result }) } as Response;
+    }) as never;
+    try {
+      await assert.rejects(
+        verifier.verifyTransferToCompanyWallet({
+          rpcUrl: 'https://bsc-rpc.publicnode.com',
+          expectedChainId: 56,
+          usdtContractAddress: USDT_CONTRACT,
+          companyDepositWalletAddress: COMPANY_WALLET,
+          txHash: TX_HASH,
+        }),
+        /receipt not found/i,
+      );
+      assert.ok(
+        seenUrls.some((u) => u.includes('bsc-dataseed.binance.org')),
+        'expected fallback endpoint to be called after primary 403',
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it('verifies a valid BEP-20 USDT deposit with matching bound wallet and credits Wallet.mainUsdtBalance', async () => {
     const { depositsService, wallets, batches } = setup();
     const submitted = await depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH });

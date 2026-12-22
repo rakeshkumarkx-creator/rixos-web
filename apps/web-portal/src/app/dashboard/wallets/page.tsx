@@ -217,8 +217,8 @@ export default function MemberWalletsPage() {
       const [wal, depCfg, depList, wdList, incList, incSummary] = await Promise.all([
         apiFetch<WalletSummaryResponse>('/wallets/me'),
         apiFetch<DepositConfigResponse>('/deposits/config').catch(() => null),
-        apiFetch<DepositRecord[]>('/deposits'),
-        apiFetch<WithdrawalRecord[]>('/withdrawals'),
+        apiFetch<DepositRecord[]>('/deposits').catch(() => [] as DepositRecord[]),
+        apiFetch<WithdrawalRecord[]>('/withdrawals').catch(() => [] as WithdrawalRecord[]),
         apiFetch<IncomeTransactionRow[]>('/income-reports/transactions').catch(() => [] as IncomeTransactionRow[]),
         apiFetch<IncomeSummaryRow[]>('/income-reports/summary?period=monthly').catch(() => null),
       ]);
@@ -578,8 +578,14 @@ export default function MemberWalletsPage() {
       return;
     }
     if (!realMoneyEnabled) return;
-    if (!depositPayment.to || !depositPayment.contract || !depositPayment.atomic) {
+    if (!depositPayment.atomic) {
       setWalletError('Enter a valid amount first.');
+      return;
+    }
+    if (!depositPayment.to || !depositPayment.contract) {
+      setWalletError(
+        'Deposit address is still loading. Please wait a moment (or reopen the Wallet tab) and tap Pay again.',
+      );
       return;
     }
     if (depositPayment.atomic && minAtomic && BigInt(depositPayment.atomic) < BigInt(minAtomic)) {

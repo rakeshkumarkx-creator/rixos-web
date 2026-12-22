@@ -246,7 +246,7 @@ export class DepositsService implements OnModuleInit, OnModuleDestroy {
     } catch (error: unknown) {
       if (this.isUniqueConstraintError(error)) {
         throw new ConflictException(
-          'Duplicate deposit submission: this txHash / logIndex already exists.',
+          'Duplicate deposit submission: this payment is already recorded. Open Deposit verification and tap Verify Now — do not submit the same hash again.',
         );
       }
       throw error;

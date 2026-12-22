@@ -1,6 +1,14 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
+// Prisma BigInt columns (e.g. DepositRequest.blockNumber) cannot be serialized
+// by JSON.stringify by default, which turned deposit/withdrawal list responses
+// into 500s once a real on-chain payment populated blockNumber. Serialize
+// BigInt values as strings globally.
+(BigInt.prototype as unknown as { toJSON?: () => string }).toJSON = function () {
+  return this.toString();
+};
+
 interface HttpReq {
   method: string;
   path: string;
