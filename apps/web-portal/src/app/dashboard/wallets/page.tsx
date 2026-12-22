@@ -6,7 +6,6 @@ import PortalShell from '@/components/PortalShell';
 import Link from 'next/link';
 import { AnimatedMoney } from '@/components/viz';
 import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
-import QRCode from 'react-qr-code';
 
 interface WalletSummaryResponse {
   userId?: string;
@@ -265,16 +264,12 @@ export default function MemberWalletsPage() {
     const chainId = depositConfig?.chainId ?? 56;
     const amt = depositAmount.trim();
     const atomic = toAtomicUnits(amt);
-    const eip681 = to && contract && atomic
-      ? `ethereum:${contract}@${chainId}/transfer?address=${to}&uint256=${atomic}`
-      : to;
     return {
       to,
       contract,
       chainId,
       amt,
       atomic,
-      eip681,
       metamask: to && contract && atomic
         ? `https://link.metamask.io/send/${contract}@${chainId}/transfer?address=${to}&uint256=${atomic}`
         : '',
@@ -1039,14 +1034,6 @@ export default function MemberWalletsPage() {
                   </span>
                 </div>
 
-                <div className="mt-4 flex flex-col items-center">
-                  {depositPayment.to && (
-                    <div className="rounded-2xl bg-white p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
-                      <QRCode value={depositPayment.eip681} size={168} />
-                    </div>
-                  )}
-                </div>
-
                 <div className="relative mt-5 space-y-3.5">
                   <span className="wo-txn-rail" aria-hidden="true" />
                   <div className="relative flex items-center gap-3">
@@ -1196,7 +1183,7 @@ export default function MemberWalletsPage() {
                   </div>
                   <ol className="mt-2.5 space-y-2">
                     {[
-                      'Pay the exact USDT (BEP-20) amount using the QR code, MetaMask / Trust Wallet button, or Connect Wallet inside the wallet browser.',
+                      'Pay the exact USDT (BEP-20) amount using the MetaMask / Trust Wallet / Bitget Wallet buttons, or Connect Wallet inside the wallet browser.',
                       'Right after payment, the transaction hash is auto-submitted. The system verifies it on BNB Smart Chain by itself — receiver wallet, amount and confirmations. Pay with Connect Wallet inside the app: your wallet links automatically on first payment and the deposit auto-credits. Payments from any wallet are accepted and auto-credit to the member who submits the hash after on-chain verification.',
                       'Once verified, USDT is credited to your Main Wallet automatically. Track it above: Sent \u2192 Pending \u2192 Complete. If the hash is ever missed, paste it in the Verification step and tap Verify.',
                     ].map((step, i) => (

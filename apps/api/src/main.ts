@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
 
 // Prisma BigInt columns (e.g. DepositRequest.blockNumber) cannot be serialized
@@ -45,9 +46,15 @@ function createAuthRateLimiter(windowMs = 60_000, maxRequests = 30) {
 }
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { bodyParser: false });
   const expressApp = app.getHttpAdapter().getInstance() as { disable(setting: string): void };
   expressApp.disable('x-powered-by');
+
+  // 30 MB JSON limit: promo banner uploads are stored as data URLs in
+  // system settings (20 MB image -> ~27 MB base64). Default body-parser
+  // limit (100 KB) would reject those saves with 413.
+  app.use(json({ limit: '30mb' }));
+  app.use(urlencoded({ extended: true, limit: '30mb' }));
 
   app.use((_req: HttpReq, res: HttpRes, next: () => void) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');

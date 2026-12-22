@@ -533,6 +533,7 @@ export default function MemberDashboardHomePage() {
   const [spinning, setSpinning] = useState(false);
   const [spinResult, setSpinResult] = useState<SpinActionResponse | null>(null);
   const [spinPopupOpen, setSpinPopupOpen] = useState(false);
+  const [announcementPopupOpen, setAnnouncementPopupOpen] = useState(false);
   const [wheelRotation, setWheelRotation] = useState(0);
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
   const wheelRotationRef = useRef(0);
@@ -574,6 +575,23 @@ export default function MemberDashboardHomePage() {
   useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
+
+  // Show the announcement popup on every login (once per dashboard mount)
+  // whenever the admin has set an announcement text and/or promo image.
+  const announcementShownRef = useRef(false);
+
+  useEffect(() => {
+    if (!overview || announcementShownRef.current) return;
+    const text = overview.announcementBanner?.trim() ?? '';
+    const image = overview.promoBannerImageUrl?.trim() ?? '';
+    if (!text && !image) return;
+    announcementShownRef.current = true;
+    setAnnouncementPopupOpen(true);
+  }, [overview]);
+
+  const dismissAnnouncementPopup = useCallback(() => {
+    setAnnouncementPopupOpen(false);
+  }, []);
 
   const activePackageUsdt = useMemo(() => {
     const active = (packagesData?.packages ?? []).filter((p) => p.status === 'ACTIVE');
@@ -2086,6 +2104,47 @@ export default function MemberDashboardHomePage() {
           </div>
         )}
       </div>
+
+      {announcementPopupOpen && overview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#060312]/80 px-4 py-6 backdrop-blur-md"
+          onClick={(e) => { if (e.target === e.currentTarget) dismissAnnouncementPopup(); }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Announcement"
+            className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-violet-400/35 bg-[#17102c] shadow-[0_24px_70px_rgba(0,0,0,0.65)]"
+          >
+            <button
+              type="button"
+              aria-label="Close announcement"
+              onClick={dismissAnnouncementPopup}
+              className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-base font-black text-white ring-1 ring-white/30 transition hover:bg-black/90 active:scale-95"
+            >
+              ×
+            </button>
+            {overview.promoBannerImageUrl?.trim() && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={overview.promoBannerImageUrl.trim()}
+                alt="Announcement banner"
+                className="block max-h-[55vh] w-full object-contain"
+              />
+            )}
+            {overview.announcementBanner?.trim() && (
+              <div className="px-5 py-4 text-center">
+                <span className="mb-2 inline-block rounded bg-violet-500/30 px-2 py-0.5 text-[10px] font-bold uppercase text-violet-200">
+                  Announcement
+                </span>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-violet-100">
+                  {overview.announcementBanner}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {spinPopupOpen && (
         <div

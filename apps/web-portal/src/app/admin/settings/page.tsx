@@ -27,13 +27,13 @@ const PLAN_AND_RATE_PRESETS: Array<{ section: string; fields: PresetField[] }> =
         key: 'MEMBER_ANNOUNCEMENT_BANNER',
         label: 'Member Announcement Banner',
         placeholder: 'Welcome to RIXOS GLOBAL · Daily Spin ROI live!',
-        hint: 'Shown on Member dashboard announcement strip.',
+        hint: 'Shown as a popup when the member dashboard opens (with a close button), and in the notice strip.',
       },
       {
         key: 'PROMO_BANNER_IMAGE_URL',
         label: 'Promo Banner Image URL',
         placeholder: '/portal/assets/casino/rixos-casino-banner.png',
-        hint: 'Custom banner image URL for member portal.',
+        hint: 'Upload an image directly below or paste an image URL. Shown at the top of the member dashboard and in the announcement popup.',
       },
     ],
   },
@@ -183,6 +183,26 @@ export default function AdminSettingsPage() {
     }
   };
 
+  const handlePromoImageFile = (file: File | null) => {
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setNotice({ text: 'Please upload only a PNG, JPG or WEBP image.', isError: true });
+      return;
+    }
+    if (file.size > 20_000_000) {
+      setNotice({ text: 'Image is too large (max 20 MB). Please upload a smaller / compressed image.', isError: true });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result ?? '');
+      setDrafts((prev) => ({ ...prev, PROMO_BANNER_IMAGE_URL: dataUrl }));
+      setNotice({ text: 'Image selected — check the preview and press Save.' });
+    };
+    reader.onerror = () => setNotice({ text: 'Could not read the image. Please try again.', isError: true });
+    reader.readAsDataURL(file);
+  };
+
   const saveCustom = async (e: React.FormEvent) => {
     e.preventDefault();
     await upsertSetting(key, value, isSecret, reason);
@@ -249,6 +269,37 @@ export default function AdminSettingsPage() {
                       Save
                     </button>
                   </div>
+                  {field.key === 'PROMO_BANNER_IMAGE_URL' && (
+                    <>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <label
+                          htmlFor="promo-banner-file"
+                          className="cursor-pointer rounded-lg border border-purple-400/50 bg-purple-500/15 px-3 py-1.5 text-[11px] font-bold text-purple-100 transition hover:bg-purple-500/25"
+                        >
+                          Upload Image Directly
+                        </label>
+                        <input
+                          id="promo-banner-file"
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="hidden"
+                          onChange={(e) => {
+                            handlePromoImageFile(e.target.files?.[0] ?? null);
+                            e.target.value = '';
+                          }}
+                        />
+                        <span className="text-[10px] text-slate-400">PNG/JPG/WEBP, max ~20 MB — or paste a URL above</span>
+                      </div>
+                      {(drafts[field.key] ?? '').startsWith('data:image') && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={drafts[field.key]}
+                          alt="Promo banner preview"
+                          className="mt-2 h-24 w-full rounded-lg bg-black/40 object-contain"
+                        />
+                      )}
+                    </>
+                  )}
                 </div>
               ))}
             </div>
