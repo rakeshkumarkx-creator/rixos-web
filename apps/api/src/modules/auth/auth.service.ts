@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
@@ -10,6 +11,7 @@ import { hashSecretValue, isValidTransactionPassword, verifySecretValue } from '
 import { normalizePhone } from './phone';
 import { resolveAutoPlacement, type PlacementNodeInput } from './placement';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EmailService } from '../email/email.service';
 import { AuthenticatedUser } from './auth.types';
 
 export const SESSION_COOKIE_NAME = 'rixos_session';
@@ -41,7 +43,10 @@ export function sessionCookieAttributes(expiresAt: Date) {
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly emailService?: EmailService,
+  ) {}
 
   hashPassword(password: string): string {
     if (!password || password.length < 8) {
@@ -354,6 +359,21 @@ export class AuthService {
       userAgent: meta?.userAgent ?? null,
       ipAddress: meta?.ipAddress ?? null,
     });
+    // Best-effort welcome email with the login details (registration never
+    // fails because of email; the on-screen success view shows the same).
+    void this.emailService
+      ?.sendWelcomeEmail({
+        email: user.email,
+        name: user.username,
+        username: user.username,
+        password: input.password,
+        transactionPassword: transactionPasswordHash ? input.transactionPassword : undefined,
+        referralCode,
+        sponsorCode: sponsorCode || undefined,
+        registeredAt: new Date(),
+        phone: normalizedPhone ?? undefined,
+      })
+      .catch(() => undefined);
     return { user, sessionToken: session.sessionToken, expiresAt: session.expiresAt };
   }
 
