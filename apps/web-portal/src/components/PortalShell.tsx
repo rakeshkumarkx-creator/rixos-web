@@ -614,7 +614,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
                 onFocus={() => setMenuSearchFocus(true)}
                 onBlur={() => window.setTimeout(() => setMenuSearchFocus(false), 180)}
                 onKeyDown={(e) => { if (e.key === 'Escape') setMenuQuery(''); }}
-                placeholder="Search…"
+                placeholder="Search"
                 aria-label="Search menu"
                 className="w-full rounded-full border border-white/15 bg-white/[0.06] py-2 pl-9 pr-8 text-base text-white placeholder-slate-400 outline-none transition focus:border-violet-400 sm:text-xs"
               />
