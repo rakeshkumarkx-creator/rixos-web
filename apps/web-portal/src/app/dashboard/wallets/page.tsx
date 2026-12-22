@@ -142,11 +142,6 @@ type Eip1193Provider = {
   request: (args: { method: string; params?: unknown }) => Promise<unknown>;
 };
 
-type WalletConnectProviderLike = Eip1193Provider & {
-  enable: () => Promise<string[]>;
-  disconnect: () => Promise<void>;
-};
-
 const StepDot = ({ n, label, active }: { n: string; label: string; active: boolean }) => (
     <span className={`flex items-center gap-1.5 ${active ? 'text-purple-200' : 'text-slate-500'}`}>
       <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-black ${active ? 'bg-gradient-to-r from-violet-600 to-violet-600 text-white' : 'border border-white/15 text-slate-400'}`}>{n}</span>
@@ -217,8 +212,6 @@ export default function MemberWalletsPage() {
   const [manualError, setManualError] = useState<string | null>(null);
   const [copiedTxId, setCopiedTxId] = useState<string | null>(null);
   const [connectedAddress, setConnectedAddress] = useState('');
-  const [walletProvider, setWalletProvider] = useState<Eip1193Provider | null>(null);
-  const walletConnectProjectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID?.trim() ?? '';
   const [connectedBalance, setConnectedBalance] = useState<string | null>(null);
   const [walletBusy, setWalletBusy] = useState<'connect' | 'pay' | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
@@ -551,10 +544,9 @@ export default function MemberWalletsPage() {
   }, []);
 
   const getWalletProvider = useCallback((): Eip1193Provider | null => {
-      if (walletProvider) return walletProvider;
       if (typeof window === 'undefined') return null;
       return ((window as unknown as { ethereum?: Eip1193Provider }).ethereum ?? null) as Eip1193Provider | null;
-    }, [walletProvider]);
+    }, []);
 
   const ensureBscNetwork = useCallback(async (provider: Eip1193Provider) => {
     const chainId = (await provider.request({ method: 'eth_chainId' })) as string;
@@ -604,7 +596,7 @@ export default function MemberWalletsPage() {
     setWalletError(null);
     const provider = getWalletProvider();
     if (!provider) {
-      setWalletError('No wallet found in this browser. Neeche WalletConnect QR button se kisi bhi wallet app se scan karke connect karein, ya MetaMask/Trust buttons use karein.');
+      setWalletError('No wallet found in this browser. Open this page inside MetaMask or Trust Wallet, or pay with the buttons below.');
       return;
     }
     setWalletBusy('connect');
@@ -613,7 +605,6 @@ export default function MemberWalletsPage() {
       const account = accounts?.[0] ?? '';
       if (!account) throw new Error('No account was returned by the wallet.');
       await ensureBscNetwork(provider);
-      setWalletProvider(provider);
       setConnectedAddress(account);
       await refreshWalletBalance(provider, account);
     } catch (err) {
@@ -624,79 +615,12 @@ export default function MemberWalletsPage() {
     }
   }, [getWalletProvider, ensureBscNetwork, refreshWalletBalance, boundWalletAddress]);
 
-  const handleConnectWalletConnect = useCallback(async () => {
-    setWalletError(null);
-    if (!walletConnectProjectId) {
-      setWalletError('WalletConnect QR connect abhi configured nahi hai. MetaMask/Trust Wallet button ya deposit address copy karke payment karein.');
-      return;
-    }
-    setWalletBusy('connect');
-    try {
-      const { EthereumProvider } = await import('@walletconnect/ethereum-provider');
-      const provider = (await EthereumProvider.init({
-        projectId: walletConnectProjectId,
-        optionalChains: [56],
-        showQrModal: true,
-        methods: [
-          'eth_accounts',
-          'eth_requestAccounts',
-          'eth_chainId',
-          'eth_call',
-          'eth_sendTransaction',
-          'wallet_switchEthereumChain',
-          'wallet_addEthereumChain',
-        ],
-        events: ['chainChanged', 'accountsChanged', 'disconnect'],
-        rpcMap: { 56: 'https://bsc-dataseed.binance.org' },
-        metadata: {
-          name: 'RIXOS Global',
-          description: 'RIXOS Global member portal — USDT (BEP-20) deposits',
-          url: 'https://rixos.tech',
-          icons: ['https://rixos.tech/favicon.ico'],
-        },
-      })) as unknown as WalletConnectProviderLike;
-      const accounts = await provider.enable();
-      const account = accounts?.[0] ?? '';
-      if (!account) throw new Error('No account was returned by the wallet.');
-      await ensureBscNetwork(provider);
-      setWalletProvider(provider);
-      setConnectedAddress(account);
-      if (
-        boundWalletAddress &&
-        boundWalletAddress.trim().toLowerCase() !== account.toLowerCase()
-      ) {
-        setWalletError(
-          'Ye connected wallet aapke linked wallet se alag hai. Payment se pehle wallet mein wahi account select karein jo Profile mein linked hai, warna payment admin review mein jayega.',
-        );
-      }
-      await refreshWalletBalance(provider, account);
-    } catch (err) {
-      const msg = (err as { message?: string })?.message ?? 'WalletConnect connection failed.';
-      setWalletError(msg.toLowerCase().includes('rejected') ? 'WalletConnect request reject ho gayi. Dobara try karein.' : msg);
-    } finally {
-      setWalletBusy(null);
-    }
-  }, [walletConnectProjectId, ensureBscNetwork, refreshWalletBalance, boundWalletAddress]);
-
-  const handleDisconnectWallet = useCallback(async () => {
-    try {
-      const wc = walletProvider as WalletConnectProviderLike | null;
-      if (wc && typeof wc.disconnect === 'function') await wc.disconnect();
-    } catch {
-      /* session already gone */
-    }
-    setWalletProvider(null);
-    setConnectedAddress('');
-    setConnectedBalance(null);
-    setWalletError(null);
-  }, [walletProvider]);
-
   const handlePayWithConnectedWallet = useCallback(async () => {
     setWalletError(null);
     setNotice(null);
     const provider = getWalletProvider();
     if (!provider) {
-      setWalletError('No wallet found in this browser. Neeche WalletConnect QR button se kisi bhi wallet app se scan karke connect karein, ya MetaMask/Trust buttons use karein.');
+      setWalletError('No wallet found in this browser. Open this page inside MetaMask or Trust Wallet, or pay with the buttons below.');
       return;
     }
     if (!realMoneyEnabled) return;
@@ -1179,7 +1103,7 @@ export default function MemberWalletsPage() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => void handleDisconnectWallet()}
+                          onClick={() => { setConnectedAddress(''); setConnectedBalance(null); setWalletError(null); }}
                           className="shrink-0 text-[11px] font-bold text-slate-400 underline-offset-2 hover:text-white hover:underline"
                         >
                           Disconnect
@@ -1195,29 +1119,14 @@ export default function MemberWalletsPage() {
                       </button>
                     </div>
                   ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setShowWalletOptionsModal(true)}
-                        disabled={walletBusy !== null}
-                        className="w-full rounded-2xl border border-purple-400/60 bg-purple-500/15 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-purple-100 transition hover:bg-purple-500/25 active:scale-[0.99] disabled:opacity-50"
-                      >
-                        {walletBusy === 'connect' ? 'Connecting\u2026' : 'Connect Wallet'}
-                      </button>
-                      {walletConnectProjectId && (
-                        <button
-                          type="button"
-                          onClick={() => void handleConnectWalletConnect()}
-                          disabled={walletBusy !== null}
-                          className="w-full rounded-2xl border border-white/25 bg-white/5 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-white transition hover:bg-white/10 active:scale-[0.99] disabled:opacity-50"
-                        >
-                          WalletConnect QR se connect karein
-                          <span className="mt-0.5 block text-[10px] font-bold normal-case tracking-normal text-slate-300">
-                            Kisi bhi wallet app se QR scan karein — site wallet browser mein kholne ki zaroorat nahi
-                          </span>
-                        </button>
-                      )}
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => setShowWalletOptionsModal(true)}
+                      disabled={walletBusy !== null}
+                      className="w-full rounded-2xl border border-purple-400/60 bg-purple-500/15 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-purple-100 transition hover:bg-purple-500/25 active:scale-[0.99] disabled:opacity-50"
+                    >
+                      {walletBusy === 'connect' ? 'Connecting\u2026' : 'Connect Wallet'}
+                    </button>
                   )}
                   {walletError && <p className="text-[11px] leading-relaxed text-rose-300">{walletError}</p>}
                 </div>
