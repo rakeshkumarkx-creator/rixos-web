@@ -27,7 +27,6 @@ const GAME_PREVIEWS = [
 
 export default function MemberGameZonePage() {
   const [data, setData] = useState<CasinoStatus | null>(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -36,7 +35,6 @@ export default function MemberGameZonePage() {
       .catch((err: unknown) =>
         setError(err instanceof Error ? err.message : 'Unable to load Game Zone status.'),
       )
-      .finally(() => setLoading(false));
   }, []);
 
   return (
@@ -68,29 +66,10 @@ export default function MemberGameZonePage() {
               </Link>
             </div>
             <p className="mt-1.5 text-xs text-slate-400">
-              Provider integration is gated until casino API credentials and real-money approval are configured.
+              Casino games are coming soon. Stay tuned!
             </p>
 
-            {loading ? (
-              <p className="py-6 text-center text-xs text-slate-300">Checking Game Zone status…</p>
-            ) : error ? (
-              <p className="mt-3 text-xs text-rose-300">{error}</p>
-            ) : (
-              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-purple-400/25 bg-[#120d24]/90 p-3.5">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">Integration Status</div>
-                  <div className="mt-1 text-sm font-extrabold text-violet-300">
-                    {data?.integrationStatus ?? 'PENDING_PROVIDER_CONFIG'}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-purple-400/25 bg-[#120d24]/90 p-3.5">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">Real Money Gaming</div>
-                  <div className="mt-1 text-sm font-extrabold text-white">
-                    {data?.realMoneyEnabled ? 'ENABLED' : 'DISABLED (Safety Gate)'}
-                  </div>
-                </div>
-              </div>
-            )}
+            {error && <p className="mt-3 text-xs text-rose-300">{error}</p>}
           </div>
         </section>
 

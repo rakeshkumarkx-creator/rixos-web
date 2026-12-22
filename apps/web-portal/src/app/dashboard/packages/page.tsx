@@ -224,14 +224,12 @@ export default function MemberPackagesPage() {
   return (
     <PortalShell>
       <div className="space-y-4">
-        {/* Safety Gate Banner */}
-        <div className="rounded-2xl border border-violet-500/40 bg-violet-500/10 px-4 py-3 text-xs text-violet-200">
-          <strong>Safety Gate:</strong>{' '}
-          <code>REAL_MONEY_OPERATIONS_ENABLED={String(realMoneyEnabled)}</code> —{' '}
-          {realMoneyEnabled
-            ? 'Live package activations & upgrades enabled.'
-            : 'Development mode active. Real payments, wallet deductions, and package activations are disabled.'}
-        </div>
+        {!realMoneyEnabled && (
+          <div className="rounded-2xl border border-violet-500/40 bg-violet-500/10 px-4 py-3 text-xs text-violet-200">
+            <strong>Live payments are currently disabled.</strong>{' '}
+            Development mode active. Real payments, wallet deductions, and package activations are disabled.
+          </div>
+        )}
 
         {error && (
           <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">

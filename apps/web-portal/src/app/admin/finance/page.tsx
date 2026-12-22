@@ -95,7 +95,7 @@ export default function AdminFinancePage() {
           <p className="mt-0.5 text-xs text-slate-400">
             Verify deposits (BEP-20 checks + confirmations), settle withdrawals 90/5/5, or reject
             with refund. Verify/approve actions are disabled{' '}
-            {!realMoneyEnabled ? 'while REAL_MONEY_OPERATIONS_ENABLED=false' : 'only when you lack funds/eligibility'}.
+            {!realMoneyEnabled ? 'while live operations are disabled' : 'only when you lack funds/eligibility'}.
           </p>
         </section>
 

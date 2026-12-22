@@ -31,6 +31,37 @@ interface NavGroup {
   items: NavItem[];
 }
 
+interface NotifActivity {
+  id: string;
+  title: string;
+  subtitle: string;
+  amountLabel: string | null;
+  href: string;
+  at: number;
+}
+
+const NOTIF_INCOME_LABELS: Record<string, string> = {
+  PERSONAL_ROI: 'Personal ROI',
+  DIRECT_REFERRAL: 'Direct Referral',
+  GENERATION_LEVEL: 'Generation Level',
+  EXCELLENCE_AWARD: 'Excellence Award',
+  TEAM_BUSINESS_REWARD: 'Team Business Reward',
+  DIFFERENTIAL_INCOME: 'Differential Income',
+  SAME_RANK_EXTRA_20: 'Same Rank Extra',
+  CHAMPION_POOL_PAYOUT: 'Champion Pool Payout',
+};
+
+const NOTIF_INCOME_HREFS: Record<string, string> = {
+  PERSONAL_ROI: '/dashboard/income/roi',
+  DIRECT_REFERRAL: '/dashboard/income/direct',
+  GENERATION_LEVEL: '/dashboard/income/level',
+  EXCELLENCE_AWARD: '/dashboard/income/excellence',
+  TEAM_BUSINESS_REWARD: '/dashboard/income/team-reward',
+  DIFFERENTIAL_INCOME: '/dashboard/income/differential',
+  SAME_RANK_EXTRA_20: '/dashboard/income/same-rank',
+  CHAMPION_POOL_PAYOUT: '/dashboard/income/champion-pool',
+};
+
 const MEMBER_GROUPS: NavGroup[] = [
   {
     id: 'dashboard',
@@ -367,10 +398,20 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
   const [bellOpen, setBellOpen] = useState(false);
+  const bellRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!bellOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (bellRef.current && !bellRef.current.contains(e.target as Node)) setBellOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [bellOpen]);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [notifAnnouncement, setNotifAnnouncement] = useState<string | null>(null);
-  const [notifSpin, setNotifSpin] = useState<{ roiDate: string; roiPct: string; roiAmount: string } | null>(null);
+  const [notifActivities, setNotifActivities] = useState<NotifActivity[]>([]);
 
   useEffect(() => {
     try {
@@ -396,22 +437,108 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
     if (!authChecked || !user) return;
     let cancelled = false;
     (async () => {
+      let hasInvestment = false;
       try {
         const overview = await apiFetch<{
-          user?: { profilePhotoUrl?: string | null };
+          user?: { profilePhotoUrl?: string | null; combinedInvestmentUsdt?: string | number | null };
           announcementBanner?: string | null;
         }>('/members/overview');
         if (cancelled) return;
         setPhotoUrl(overview.user?.profilePhotoUrl ?? null);
         setNotifAnnouncement(overview.announcementBanner ?? null);
+        hasInvestment = Number.parseFloat(String(overview.user?.combinedInvestmentUsdt ?? '0')) > 0;
       } catch {
         // notifications are best-effort; silence keeps shell usable offline
       }
       try {
-        const spins = await apiFetch<Array<{ roiDate: string; roiPct: string; roiAmount: string }>>(
-          '/daily-spin/history',
-        );
-        if (!cancelled && Array.isArray(spins) && spins.length > 0) setNotifSpin(spins[0]);
+        const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+        const fmtUsdt = (v: string) =>
+          `$${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
+        const [incomeTxs, deposits, withdrawals, pkgData] = await Promise.all([
+          hasInvestment
+            ? apiFetch<Array<{
+                id: string;
+                incomeType: string;
+                incomeAmount: string;
+                entryStatus: string;
+                transactionDate: string;
+                downlineUsername: string | null;
+                downlineReferralCode: string | null;
+                levelNumber: number | null;
+              }>>('/income-reports/transactions?take=100').catch(() => [])
+            : Promise.resolve([]),
+          apiFetch<Array<{ id: string; status: string; amountUsdt: string; createdAt: string }>>('/deposits').catch(() => []),
+          apiFetch<Array<{ id: string; status: string; grossAmount: string; createdAt: string }>>('/withdrawals').catch(() => []),
+          apiFetch<{ packages?: Array<{ id: string; status: string; amountUsdt: string; activatedAt: string; plan?: { name?: string | null } | null }> }>('/packages/me').catch(() => null),
+        ]);
+        if (cancelled) return;
+        const acts: NotifActivity[] = [];
+        for (const tx of incomeTxs ?? []) {
+          const at = new Date(tx.transactionDate).getTime();
+          if (!(at >= thirtyDaysAgo)) continue;
+          const source = tx.incomeType === 'PERSONAL_ROI'
+            ? 'Own package ROI'
+            : tx.downlineUsername
+              ? `From ${tx.downlineUsername}${tx.downlineReferralCode ? ` (${tx.downlineReferralCode})` : ''}${tx.levelNumber ? ` · Level ${tx.levelNumber}` : ''}`
+              : '—';
+          acts.push({
+            id: `inc-${tx.id}`,
+            title: `${NOTIF_INCOME_LABELS[tx.incomeType] ?? tx.incomeType} credited`,
+            subtitle: `${source} · ${new Date(tx.transactionDate).toLocaleString()}`,
+            amountLabel: `+${fmtUsdt(tx.incomeAmount)}`,
+            href: NOTIF_INCOME_HREFS[tx.incomeType] ?? '/dashboard/income',
+            at,
+          });
+        }
+        for (const d of deposits ?? []) {
+          const at = new Date(d.createdAt).getTime();
+          if (!(at >= thirtyDaysAgo)) continue;
+          const title = d.status === 'VERIFIED' || d.status === 'COMPLETED'
+            ? 'Deposit credited'
+            : d.status === 'REJECTED'
+              ? 'Deposit rejected'
+              : 'Deposit submitted — verifying';
+          acts.push({
+            id: `dep-${d.id}`,
+            title,
+            subtitle: new Date(d.createdAt).toLocaleString(),
+            amountLabel: Number(d.amountUsdt) > 0 ? fmtUsdt(d.amountUsdt) : null,
+            href: '/dashboard/wallets#wallet-deposit-history',
+            at,
+          });
+        }
+        for (const w of withdrawals ?? []) {
+          const at = new Date(w.createdAt).getTime();
+          if (!(at >= thirtyDaysAgo)) continue;
+          const title = w.status === 'APPROVED' || w.status === 'COMPLETED'
+            ? 'Withdrawal paid'
+            : w.status === 'REJECTED'
+              ? 'Withdrawal rejected'
+              : 'Withdrawal submitted — in escrow';
+          acts.push({
+            id: `wd-${w.id}`,
+            title,
+            subtitle: new Date(w.createdAt).toLocaleString(),
+            amountLabel: fmtUsdt(w.grossAmount),
+            href: '/dashboard/wallets#wallet-history',
+            at,
+          });
+        }
+        for (const pkg of pkgData?.packages ?? []) {
+          if (pkg.status !== 'ACTIVE' && pkg.status !== 'CAPPED') continue;
+          const at = new Date(pkg.activatedAt).getTime();
+          if (!(at >= thirtyDaysAgo)) continue;
+          acts.push({
+            id: `pkg-${pkg.id}`,
+            title: `Package activated: ${pkg.plan?.name ?? 'Package'}`,
+            subtitle: new Date(pkg.activatedAt).toLocaleString(),
+            amountLabel: fmtUsdt(pkg.amountUsdt),
+            href: '/dashboard/packages',
+            at,
+          });
+        }
+        acts.sort((a, b) => b.at - a.at);
+        setNotifActivities(acts.slice(0, 12));
       } catch {
         // best-effort
       }
@@ -556,7 +683,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
           <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-[#0d141d] px-3 py-1.5 text-[11px] font-medium text-slate-200">
             <span className={`h-2 w-2 rounded-full ${realMoneyEnabled ? 'bg-emerald-400' : 'bg-violet-400'}`} />
             <span className="truncate">
-              {realMoneyEnabled ? 'Live Operations Enabled' : 'Sandbox Safety Gate Active'}
+              {realMoneyEnabled ? 'Live' : 'Coming Soon'}
             </span>
           </div>
           <button
@@ -648,7 +775,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               )}
             </div>
 
-            <div className="relative flex items-center gap-2.5">
+            <div ref={bellRef} className="relative flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -677,7 +804,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
                   <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
                   <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                 </svg>
-                {(notifAnnouncement || notifSpin) && (
+                {(notifAnnouncement || notifActivities.length > 0) && (
                   <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-violet-400 shadow-[0_0_6px_rgba(217,70,239,0.9)]" aria-hidden="true" />
                 )}
               </button>
@@ -696,35 +823,48 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               </Link>
 
               {bellOpen && (
-                <div className="rixos-glass rixos-popup-in fixed right-4 top-16 z-50 w-[min(18rem,calc(100vw-2rem))] rounded-2xl p-3 text-xs text-slate-200">
-                  <div className="font-bold text-white">Notifications</div>
+                <div className="rixos-glass rixos-popup-in fixed right-4 top-16 z-50 max-h-[75vh] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl p-3 text-xs text-slate-200">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="font-bold text-white">Notifications</div>
+                    <button
+                      type="button"
+                      aria-label="Close notifications"
+                      onClick={() => setBellOpen(false)}
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/5 text-sm font-black text-white transition hover:bg-white/15 active:scale-95"
+                    >
+                      ×
+                    </button>
+                  </div>
                   <div className="mt-2 space-y-2">
                     {notifAnnouncement && (
-                      <div className="rounded-xl border border-violet-400/40 bg-violet-500/10 px-3 py-2">
+                      <Link
+                        href="/dashboard"
+                        onClick={() => setBellOpen(false)}
+                        className="block rounded-xl border border-violet-400/40 bg-violet-500/10 px-3 py-2 transition hover:bg-violet-500/20"
+                      >
                         <div className="text-[10px] font-bold uppercase tracking-widest text-violet-300">Announcement</div>
                         <p className="mt-0.5 text-[11px] text-violet-100">{notifAnnouncement}</p>
-                      </div>
+                      </Link>
                     )}
-                    {notifSpin && (
-                      <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3 py-2">
-                        <div className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">Latest Daily ROI · {notifSpin.roiDate}</div>
-                        <p className="mt-0.5 text-[11px] text-emerald-100">
-                          Spin credited <strong>{Number.parseFloat(notifSpin.roiPct).toFixed(2)}%</strong> ROI · ${Number(notifSpin.roiAmount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT
-                        </p>
-                      </div>
-                    )}
-                    {!notifAnnouncement && !notifSpin && (
+                    {notifActivities.map((a) => (
+                      <Link
+                        key={a.id}
+                        href={a.href}
+                        onClick={() => setBellOpen(false)}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 transition hover:bg-white/10"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate font-bold text-white">{a.title}</span>
+                          <span className="mt-0.5 block truncate text-[10px] text-slate-400">{a.subtitle}</span>
+                        </span>
+                        {a.amountLabel && (
+                          <span className="shrink-0 text-[11px] font-black text-emerald-300">{a.amountLabel}</span>
+                        )}
+                      </Link>
+                    ))}
+                    {!notifAnnouncement && notifActivities.length === 0 && (
                       <p className="text-[11px] text-slate-400">No new notifications.</p>
                     )}
-                  </div>
-                  <div className="mt-3 border-t border-purple-400/20 pt-2">
-                    <div className="font-semibold text-purple-200">System Status</div>
-                    <p className="mt-1 text-[11px] text-slate-300">
-                      Safety Gate: <code>REAL_MONEY_OPERATIONS_ENABLED={String(realMoneyEnabled)}</code>
-                    </p>
-                    <p className="mt-1 text-[11px] text-slate-400">
-                      Signed in as <strong>{user.username}</strong> ({user.role}).
-                    </p>
                   </div>
                 </div>
               )}
