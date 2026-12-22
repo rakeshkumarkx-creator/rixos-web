@@ -123,6 +123,14 @@ export class DepositsService implements OnModuleInit, OnModuleDestroy {
         select: { id: true },
       });
       if (!owner) continue;
+      // Already recorded (e.g. previous scan tick or manual hash submit):
+      // submitDeposit would return the existing row, which must not count
+      // as newly created here.
+      const alreadyRecorded = await this.prisma.depositRequest.findFirst({
+        where: { txHash: transfer.txHash },
+        select: { id: true },
+      });
+      if (alreadyRecorded) continue;
       try {
         await this.submitDeposit({
           userId: owner.id,
@@ -189,6 +197,23 @@ export class DepositsService implements OnModuleInit, OnModuleDestroy {
     }
 
     const companyWallet = await this.getCompanyDepositWallet();
+
+    // One txHash = one deposit record. If this hash is already recorded
+    // (e.g. created by the incoming-transfer scan with a logIndex while the
+    // member submits the same hash manually with logIndex null), return the
+    // existing record for the same member instead of creating a duplicate
+    // row that could be credited twice. A different member submitting the
+    // same hash is rejected as a duplicate submission.
+    const existingByHash = await this.prisma.depositRequest.findFirst({
+      where: { txHash },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (existingByHash) {
+      if (existingByHash.userId === userId) return existingByHash;
+      throw new ConflictException(
+        'Duplicate deposit submission: this payment is already recorded for another account.',
+      );
+    }
 
     // Optional expected amount (member-entered at the amount step): must meet
     // the configured minimum, and verification later requires an exact match.
@@ -376,6 +401,23 @@ export class DepositsService implements OnModuleInit, OnModuleDestroy {
           });
           if (locked.status === TxStatus.VERIFIED || locked.status === TxStatus.COMPLETED) {
             return { deposit: locked, deduplicated: true };
+          }
+
+          // Credit guard: never credit the same on-chain transfer twice,
+          // even if a duplicate row exists (scan-created with logIndex and
+          // manually submitted without one, possibly for another account).
+          const alreadyCredited = await tx.depositRequest.findFirst({
+            where: {
+              id: { not: locked.id },
+              txHash: locked.txHash,
+              status: { in: [TxStatus.VERIFIED, TxStatus.COMPLETED] },
+              OR: [{ logIndex: verified.transfer.logIndex }, { logIndex: null }],
+            },
+          });
+          if (alreadyCredited) {
+            throw new ConflictException(
+              'Duplicate (txHash, logIndex) Transfer log already verified.',
+            );
           }
 
           const verifiedDeposit = await tx.depositRequest.update({

@@ -84,6 +84,14 @@ describe('DepositsService & BscRpcVerifierService (Stage 2C-1 Security & Unit Te
       depositRequest: {
         findUnique: async ({ where }: { where: { id: string } }) =>
           deposits.find((d) => d.id === where.id) ?? null,
+        findFirst: async ({ where }: { where: { txHash: string } }) =>
+          deposits
+            .filter((d) => d.txHash === where.txHash)
+            .sort((a, b) => {
+              const ta = a.createdAt instanceof Date ? a.createdAt.getTime() : 0;
+              const tb = b.createdAt instanceof Date ? b.createdAt.getTime() : 0;
+              return ta - tb;
+            })[0] ?? null,
         update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
           const idx = deposits.findIndex((d) => d.id === where.id);
           deposits[idx] = { ...deposits[idx], ...data };
@@ -100,6 +108,23 @@ describe('DepositsService & BscRpcVerifierService (Stage 2C-1 Security & Unit Te
               if (!found) throw new Error('Not found');
               return found;
             },
+            findFirst: async ({
+              where,
+            }: {
+              where: {
+                id: { not: string };
+                txHash: string;
+                status: { in: string[] };
+                OR: Array<{ logIndex: number | null }>;
+              };
+            }) =>
+              deposits.find(
+                (d) =>
+                  d.id !== where.id.not &&
+                  d.txHash === where.txHash &&
+                  where.status.in.includes(String(d.status)) &&
+                  where.OR.some((cond) => (d.logIndex ?? null) === cond.logIndex),
+              ) ?? null,
             create: async ({ data }: { data: Record<string, unknown> }) => {
               const dup = deposits.find(
                 (d) =>
@@ -336,6 +361,49 @@ describe('DepositsService & BscRpcVerifierService (Stage 2C-1 Security & Unit Te
     assert.equal(unbound.wallets.get(USER_ID)?.mainUsdtBalance, 250);
   });
 
+  it('never credits the same txHash twice: resubmit returns existing, other account is rejected at submit, second credit is blocked', async () => {
+    const { depositsService, deposits, wallets } = setup();
+
+    const first = await depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH });
+    const again = await depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH });
+    assert.equal(again.id, first.id);
+    assert.equal(deposits.length, 1);
+
+    await assert.rejects(
+      () => depositsService.submitDeposit({ userId: OTHER_USER_ID, txHash: TX_HASH }),
+      ConflictException,
+    );
+    assert.equal(deposits.length, 1);
+
+    const credited = await depositsService.verifyDeposit(first.id as string, {
+      actorId: USER_ID,
+      actorRole: Role.MEMBER,
+    });
+    assert.equal(credited.deposit.status, TxStatus.VERIFIED);
+    assert.equal(wallets.get(USER_ID)?.mainUsdtBalance, 250);
+
+    // Simulate a pre-fix duplicate row for another account: crediting it must be blocked.
+    deposits.push({
+      id: 'dep-dup',
+      userId: OTHER_USER_ID,
+      txHash: TX_HASH,
+      logIndex: null,
+      amountUsdt: '250.0000',
+      status: TxStatus.PENDING,
+      createdAt: new Date(),
+    });
+    await assert.rejects(
+      () =>
+        depositsService.verifyDeposit('dep-dup', {
+          actorId: OTHER_USER_ID,
+          actorRole: Role.MEMBER,
+        }),
+      ConflictException,
+    );
+    assert.equal(wallets.has(OTHER_USER_ID), false);
+    assert.equal(wallets.get(USER_ID)?.mainUsdtBalance, 250);
+  });
+
   it('rejects wrong USDT contract, wrong recipient, >4 decimal truncation, ambiguous multi-log, and decimal min deposit', async () => {
     const wrongContract = setup({ contract: '0x9999999999999999999999999999999999999999' });
     const d1 = await wrongContract.depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH });
@@ -398,13 +466,13 @@ describe('DepositsService & BscRpcVerifierService (Stage 2C-1 Security & Unit Te
       BadRequestException,
     );
 
-    // Duplicate txHash submission rejected
+    // Duplicate txHash submission by the same member returns the existing
+    // record (idempotent) instead of creating a second row
     const dup = setup();
-    await dup.depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH });
-    await assert.rejects(
-      () => dup.depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH }),
-      ConflictException,
-    );
+    const firstDup = await dup.depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH });
+    const againDup = await dup.depositsService.submitDeposit({ userId: USER_ID, txHash: TX_HASH });
+    assert.equal(againDup.id, firstDup.id);
+    assert.equal(dup.deposits.length, 1);
   });
 
   it('credits when on-chain amount matches the expected amount stated at submit', async () => {
