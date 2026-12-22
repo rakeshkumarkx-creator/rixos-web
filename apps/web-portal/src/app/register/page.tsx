@@ -118,19 +118,19 @@ export default function PortalRegisterPage() {
   };
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#05030d] px-4 py-10">
+    <main className="relative flex min-h-screen justify-center overflow-hidden bg-[#05030d] px-4 py-5 sm:py-10">
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
         <div className="absolute -left-24 -top-24 h-96 w-96 rounded-full bg-violet-600/30 blur-[120px]" />
         <div className="absolute -right-24 top-1/4 h-96 w-96 rounded-full bg-cyan-500/25 blur-[130px]" />
         <div className="absolute bottom-0 left-1/3 h-80 w-80 rounded-full bg-violet-600/30 blur-[120px]" />
       </div>
 
-      <div className="relative z-10 w-full max-w-md rounded-3xl border border-white/20 auth-dark-card bg-white/[0.07] p-7 shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl sm:p-8">
-        <div className="mb-5 flex items-center gap-3">
+      <div className="relative z-10 m-auto w-full max-w-md rounded-3xl border border-white/20 auth-dark-card bg-white/[0.07] p-5 shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl sm:p-8">
+        <div className="mb-3.5 flex items-center gap-3 sm:mb-5">
           <img
             src="/portal/assets/rixos-logo-official.png"
             alt="RIXOS GLOBAL"
-            className="h-16 w-36 object-contain"
+            className="h-11 w-28 object-contain sm:h-16 sm:w-36"
           />
           <div>
             <div className="text-[10px] font-semibold tracking-[0.18em] text-slate-300">MEMBER REGISTRATION</div>
@@ -140,12 +140,12 @@ export default function PortalRegisterPage() {
 {successDetails ? (
           <div>
             <div className="text-center">
-              <div className="text-xl font-black tracking-wide text-emerald-400">🎉 CONGRATULATIONS</div>
+              <div className="text-lg font-black tracking-wide text-emerald-400 sm:text-xl">🎉 CONGRATULATIONS</div>
               <p className="mt-2 text-sm leading-relaxed text-slate-200">
                 Your registration is successful! Please find your login details below:
               </p>
             </div>
-            <div className="mt-4">
+            <div className="mt-3">
               {[
                 { label: 'Name', value: successDetails.username, color: 'text-rose-300', copyKey: null as string | null },
                 { label: 'Login ID', value: successDetails.username, color: 'text-emerald-300', copyKey: 'login-id' },
@@ -170,7 +170,7 @@ export default function PortalRegisterPage() {
                   ? [{ label: 'Mobile No.', value: successDetails.phone, color: 'text-sky-300', copyKey: null as string | null }]
                   : []),
               ].map((row) => (
-                <div key={row.label} className="flex items-center justify-between gap-3 border-b border-white/10 py-3">
+                <div key={row.label} className="flex items-center justify-between gap-3 border-b border-white/10 py-2 sm:py-3">
                   <span className="shrink-0 text-sm font-semibold text-slate-200">{row.label}</span>
                   <span className="flex min-w-0 items-center gap-2">
                     <span className={`truncate text-sm font-bold ${row.color}`}>{row.value}</span>
@@ -219,7 +219,7 @@ export default function PortalRegisterPage() {
             </button>
           </div>
         ) : (
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        <form onSubmit={handleSubmit} className="space-y-2.5 sm:space-y-3.5">
           <input
             type="text"
             required
@@ -228,7 +228,7 @@ export default function PortalRegisterPage() {
             placeholder="User Name"
             autoComplete="username"
             aria-label="Username"
-            className="w-full rounded-xl border border-white/25 bg-white/[0.06] px-4 py-2.5 text-sm text-white placeholder-slate-300/70 outline-none focus:border-violet-400"
+            className="w-full rounded-xl border border-white/25 bg-white/[0.06] px-4 py-2.5 text-base text-white placeholder-slate-300/70 sm:text-sm outline-none focus:border-violet-400"
           />
 
           <input
@@ -238,7 +238,7 @@ export default function PortalRegisterPage() {
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Email Address"
             aria-label="Email"
-            className="w-full rounded-xl border border-white/25 bg-white/[0.06] px-4 py-2.5 text-sm text-white placeholder-slate-300/70 outline-none focus:border-violet-400"
+            className="w-full rounded-xl border border-white/25 bg-white/[0.06] px-4 py-2.5 text-base text-white placeholder-slate-300/70 sm:text-sm outline-none focus:border-violet-400"
           />
 
           <input
@@ -248,14 +248,14 @@ export default function PortalRegisterPage() {
             placeholder="Mobile Number (Optional)"
             autoComplete="tel"
             aria-label="Mobile Number (Optional)"
-            className="w-full rounded-xl border border-white/25 bg-white/[0.06] px-4 py-2.5 text-sm text-white placeholder-slate-300/70 outline-none focus:border-violet-400"
+            className="w-full rounded-xl border border-white/25 bg-white/[0.06] px-4 py-2.5 text-base text-white placeholder-slate-300/70 sm:text-sm outline-none focus:border-violet-400"
           />
 
           <select
             value={gender}
             onChange={(e) => setGender(e.target.value)}
             aria-label="Gender (Optional)"
-            className="w-full rounded-xl border border-white/25 bg-[#120d26] px-4 py-2.5 text-sm text-white outline-none focus:border-violet-400"
+            className="w-full rounded-xl border border-white/25 bg-[#120d26] px-4 py-2.5 text-base text-white sm:text-sm outline-none focus:border-violet-400"
           >
             <option value="">Gender (Optional)</option>
             <option value="MALE">Male</option>
@@ -272,7 +272,7 @@ export default function PortalRegisterPage() {
               placeholder="Password (min 8 chars)"
               autoComplete="new-password"
               aria-label="Password"
-              className="w-full rounded-xl border border-white/25 bg-white/[0.06] py-2.5 pl-4 pr-11 text-sm text-white placeholder-slate-300/70 outline-none focus:border-violet-400"
+              className="w-full rounded-xl border border-white/25 bg-white/[0.06] py-2.5 pl-4 pr-11 text-base text-white placeholder-slate-300/70 sm:text-sm outline-none focus:border-violet-400"
             />
             <button
               type="button"
@@ -297,7 +297,7 @@ export default function PortalRegisterPage() {
               placeholder="Transaction Password (6-digit PIN, optional)"
               autoComplete="new-password"
               aria-label="Transaction Password (6-digit PIN, optional)"
-              className="w-full rounded-xl border border-white/25 bg-white/[0.06] px-4 py-2.5 text-sm text-white placeholder-slate-300/70 outline-none focus:border-violet-400"
+              className="w-full rounded-xl border border-white/25 bg-white/[0.06] px-4 py-2.5 text-base text-white placeholder-slate-300/70 sm:text-sm outline-none focus:border-violet-400"
             />
             <p className="mt-1 text-[11px] text-slate-400">Used to confirm every withdrawal. You can also set it later from Profile → Security.</p>
           </div>
@@ -306,7 +306,7 @@ export default function PortalRegisterPage() {
             value={preferredPackage}
             onChange={(e) => setPreferredPackage(e.target.value)}
             aria-label="Select Package (Optional)"
-            className="w-full rounded-xl border border-white/25 bg-[#120d26] px-4 py-2.5 text-sm text-white outline-none focus:border-violet-400"
+            className="w-full rounded-xl border border-white/25 bg-[#120d26] px-4 py-2.5 text-base text-white sm:text-sm outline-none focus:border-violet-400"
           >
             {PACKAGE_OPTIONS.map((opt) => (
               <option key={opt.id} value={opt.id}>

@@ -501,9 +501,9 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
   };
 
   return (
-    <div className="min-h-screen pb-24 lg:flex lg:pb-0">
+    <div className="min-h-screen pb-24 md:flex md:pb-0">
       {/* Desktop Sidebar (Glowing Pill Navigation) */}
-      <aside className="hidden lg:flex lg:w-72 lg:flex-col lg:border-r lg:border-purple-500/20 lg:bg-[#050505] lg:p-4">
+      <aside className="hidden md:flex md:sticky md:top-0 md:z-20 md:h-screen md:w-72 md:shrink-0 md:flex-col md:border-r md:border-purple-500/20 md:bg-[#050505] md:p-4">
         <Link href={homeHref} className="mb-4 flex items-center gap-3 px-1">
           <img
             src="/portal/assets/rixos-logo-official.png"
@@ -576,7 +576,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open Navigation Menu"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-purple-500/30 bg-purple-950/40 text-slate-200 lg:hidden"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-purple-500/30 bg-purple-950/40 text-slate-200 md:hidden"
             >
               <span className="space-y-1">
                 <span className="block h-0.5 w-4 bg-current" />
@@ -585,7 +585,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               </span>
             </button>
 
-            <Link href={homeHref} className="flex items-center gap-2.5 lg:hidden">
+            <Link href={homeHref} className="flex items-center gap-2.5 md:hidden">
               <img
                 src="/portal/assets/rixos-logo-official.png"
                 alt="RIXOS GLOBAL"
@@ -599,7 +599,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               </div>
             </Link>
 
-            <div className="hidden text-xs font-semibold text-purple-200 lg:block">
+            <div className="hidden text-xs font-semibold text-purple-200 md:block">
               {inAdminSpace ? 'Admin / Control Room' : 'Member / Dashboard'} · RIXOS GLOBAL
             </div>
 
@@ -712,7 +712,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
 
       {/* Mobile Slide-Over Drawer (Image 1 Glowing Icon Pills) */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex md:hidden">
           <div
             className="fixed inset-0 bg-black/75 backdrop-blur-sm"
             onClick={() => setDrawerOpen(false)}
@@ -781,7 +781,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
       {inAdminSpace ? (
         <nav
           aria-label="Admin Bottom Navigation"
-          className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center pb-[max(10px,env(safe-area-inset-bottom))] lg:hidden"
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center pb-[max(10px,env(safe-area-inset-bottom))] md:hidden"
           style={{ perspective: '900px' }}
         >
           <div
@@ -814,7 +814,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
       ) : (
         <nav
           aria-label="Member Bottom Navigation"
-          className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center pb-[max(10px,env(safe-area-inset-bottom))] lg:hidden"
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center pb-[max(10px,env(safe-area-inset-bottom))] md:hidden"
           style={{ perspective: '900px' }}
         >
           <div
