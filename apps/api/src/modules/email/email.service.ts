@@ -64,26 +64,46 @@ export class EmailService {
     const htmlRows = rows
       .map(
         ([label, value]) =>
-          `<tr><td style="padding:10px 14px;color:#94a3b8;font-size:13px;border-bottom:1px solid #1e293b;width:40%">${escapeHtml(label)}</td><td style="padding:10px 14px;color:#f8fafc;font-size:13px;font-weight:700;border-bottom:1px solid #1e293b">${escapeHtml(value)}</td></tr>`,
+          `<tr><td width="38%" valign="top" style="width:38%;padding:10px 12px;color:#94a3b8;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.4;border-bottom:1px solid #1e293b;word-break:break-word;">${escapeHtml(label)}</td><td width="62%" valign="top" style="width:62%;padding:10px 12px;color:#f8fafc;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.4;font-weight:bold;border-bottom:1px solid #1e293b;word-break:break-all;overflow-wrap:anywhere;">${escapeHtml(value)}</td></tr>`,
       )
       .join('');
 
     const html = `<!doctype html>
-<html><body style="margin:0;background:#05030d;font-family:Arial,Helvetica,sans-serif">
-<div style="max-width:560px;margin:0 auto;padding:24px 16px">
-  <div style="background:linear-gradient(150deg,#17102c,#0d0819);border:1px solid #262626;border-radius:20px;padding:28px 24px">
-    <div style="font-size:11px;letter-spacing:3px;color:#f59e0b;font-weight:bold">RIXOS GLOBAL</div>
-    <h1 style="color:#ffffff;font-size:24px;margin:12px 0 6px">Welcome, ${escapeHtml(input.name)}</h1>
-    <p style="color:#cbd5e1;font-size:14px;line-height:1.6;margin:0 0 16px">Your registration is successful. Please find your login details below and save them safely &mdash; you will need them every time you login.</p>
-    <table style="width:100%;border-collapse:collapse;background:#0b0618;border-radius:12px;overflow:hidden">
-      ${htmlRows}
-    </table>
-    <div style="text-align:center;margin:24px 0 6px">
-      <a href="${escapeHtml(loginUrl)}" style="display:inline-block;background:#ffffff;color:#17102c;font-weight:bold;font-size:14px;text-decoration:none;padding:13px 34px;border-radius:999px">Login Now</a>
-    </div>
-    <p style="color:#94a3b8;font-size:12px;line-height:1.6;text-align:center;margin:16px 0 0">Never share your password with anyone. If you did not create this account, please ignore this email.</p>
-  </div>
-</div>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
+<title>Welcome to RIXOS Global</title>
+</head>
+<body style="margin:0;padding:0;background-color:#05030d;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#05030d;width:100%;margin:0;padding:0;">
+<tr><td align="center" style="padding:20px 12px;">
+<table role="presentation" width="100%" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;border-collapse:separate;border-spacing:0;background-color:#0d0819;border:1px solid #262626;border-radius:20px;overflow:hidden;">
+<tr><td style="padding:26px 22px 6px 22px;">
+<div style="font-family:Arial,Helvetica,sans-serif;font-size:11px;letter-spacing:3px;color:#f59e0b;font-weight:bold;">RIXOS GLOBAL</div>
+<div style="font-family:Arial,Helvetica,sans-serif;color:#ffffff;font-size:24px;line-height:1.25;font-weight:bold;margin:10px 0 8px 0;">Welcome, ${escapeHtml(input.name)}</div>
+<div style="font-family:Arial,Helvetica,sans-serif;color:#cbd5e1;font-size:14px;line-height:1.6;">Your registration is successful. Please find your login details below and save them safely &mdash; you will need them every time you login.</div>
+</td></tr>
+<tr><td style="padding:8px 14px 0 14px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;border-collapse:collapse;background-color:#07040f;border:1px solid #1e293b;border-radius:14px;overflow:hidden;">
+${htmlRows}
+</table>
+</td></tr>
+<tr><td align="center" style="padding:24px 22px 4px 22px;">
+<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0">
+<tr><td align="center" bgcolor="#f59e0b" style="border-radius:999px;background-color:#f59e0b;">
+<a href="${escapeHtml(loginUrl)}" target="_blank" style="display:inline-block;padding:13px 36px;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold;color:#451a03 !important;text-decoration:none;border-radius:999px;">Login Now</a>
+</td></tr>
+</table>
+</td></tr>
+<tr><td style="padding:14px 26px 26px 26px;text-align:center;">
+<span style="font-family:Arial,Helvetica,sans-serif;color:#94a3b8;font-size:12px;line-height:1.6;">Never share your password with anyone. If you did not create this account, please ignore this email.</span>
+</td></tr>
+</table>
+</td></tr>
+</table>
 </body></html>`;
 
     const text = [
