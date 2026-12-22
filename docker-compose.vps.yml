@@ -67,6 +67,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
         NEXT_PUBLIC_REAL_MONEY_OPERATIONS_ENABLED: ${REAL_MONEY_OPERATIONS_ENABLED:-false}
+        NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID: ${NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID:-}
     container_name: rixos-web-portal
     restart: unless-stopped
     command: ["pnpm", "--filter", "@rixos/web-portal", "start"]
