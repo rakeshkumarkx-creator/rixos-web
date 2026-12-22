@@ -153,7 +153,7 @@ export default function MemberTeamRewardsPage() {
             onClick={() => void load()}
             disabled={loading}
             aria-label="Refresh rewards"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-purple-400/35 bg-purple-950/50 text-fuchsia-200 transition hover:bg-purple-800/50 active:scale-95 disabled:opacity-40"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-purple-400/35 bg-purple-950/50 text-violet-200 transition hover:bg-purple-800/50 active:scale-95 disabled:opacity-40"
           >
             <svg viewBox="0 0 24 24" className={`h-4.5 w-4.5 ${loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" /></svg>
           </button>
@@ -207,7 +207,8 @@ export default function MemberTeamRewardsPage() {
                   </div>
                   <div className="mt-1 text-xs font-semibold text-purple-100/80">USDT (BEP-20)</div>
                 </div>
-                <RewardGiftIcon className="h-20 w-20 shrink-0 sm:h-24 sm:w-24" />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/portal/assets/icon-gift.png" alt="" className="h-24 w-24 shrink-0 object-contain drop-shadow-[0_14px_30px_rgba(245,158,11,0.4)] sm:h-28 sm:w-28" />
               </div>
               <div className="relative mt-4 grid grid-cols-2 gap-2.5 border-t border-white/15 pt-4">
                 <div>
@@ -229,11 +230,11 @@ export default function MemberTeamRewardsPage() {
               </p>
               <div className="relative mt-4">
                 <div className="flex h-4 overflow-hidden rounded-full bg-black/60" role="img" aria-label={`Power leg ${derived.powerPct.toFixed(1)} percent, weaker leg ${derived.otherPct.toFixed(1)} percent of fresh BV`}>
-                  <AnimatedBar pct={derived.powerPct} className="bg-gradient-to-r from-[#9333EA] to-[#A855F7]" />
-                  <AnimatedBar pct={derived.otherPct} className="bg-gradient-to-r from-[#C084FC] to-[#6B21A8]" />
+                  <AnimatedBar pct={derived.powerPct} className="bg-gradient-to-r from-violet-500 to-indigo-400" />
+                  <AnimatedBar pct={derived.otherPct} className="bg-gradient-to-r from-sky-500 to-cyan-400" />
                 </div>
-                <span className="absolute -top-1 left-2/5 h-6 w-0.5 -translate-x-1/2 rounded bg-amber-300" aria-hidden="true" />
-                <span className="absolute -top-5 left-2/5 -translate-x-1/2 text-[9px] font-bold uppercase tracking-wider text-amber-200">40% target</span>
+                <span className="absolute -top-1 left-2/5 h-6 w-0.5 -translate-x-1/2 rounded bg-violet-300" aria-hidden="true" />
+                <span className="absolute -top-5 left-2/5 -translate-x-1/2 text-[9px] font-bold uppercase tracking-wider text-violet-200">40% target</span>
               </div>
               <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                 <div>
@@ -258,32 +259,32 @@ export default function MemberTeamRewardsPage() {
             {derived.nextSlab && (
               <section className="wo-reward-card rounded-3xl p-4 sm:p-5" aria-label="Next reward progress">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-black text-white">
-                    Next Reward — <span className="text-[#C084FC]">Reward {String(derived.nextSlab.slabIndex).padStart(2, '0')}</span>
+                  <h2 className="flex items-center gap-2 text-sm font-black text-white">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/portal/assets/icon-gift.png" alt="" className="h-9 w-9 shrink-0 object-contain" />
+                    <span>Next Reward — <span className="text-amber-300">Reward {String(derived.nextSlab.slabIndex).padStart(2, '0')}</span></span>
                   </h2>
-                  <span className="rounded-full border border-purple-400/40 bg-purple-500/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#e9d5ff]">
-                    {rewardProgressPct(derived.nextSlab, data.powerLegBv, data.otherLegsBv).toFixed(1)}%
-                  </span>
+                  <span className="text-sm font-black text-amber-300">{rewardProgressPct(derived.nextSlab, data.powerLegBv, data.otherLegsBv).toFixed(1)}%</span>
                 </div>
                 <div className="mt-3 h-3 overflow-hidden rounded-full bg-black/60">
-                  <AnimatedBar pct={rewardProgressPct(derived.nextSlab, data.powerLegBv, data.otherLegsBv)} className="bg-gradient-to-r from-[#9333EA] via-[#A855F7] to-[#C084FC]" />
+                  <AnimatedBar pct={rewardProgressPct(derived.nextSlab, data.powerLegBv, data.otherLegsBv)} className="bg-gradient-to-r from-amber-300 via-amber-500 to-amber-600" />
                 </div>
                 <p className="mt-1.5 text-[10px] text-slate-500">Progress is limited by the weaker of the two legs — both requirements must be met.</p>
                 <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                   <div className="rounded-xl bg-black/40 px-2 py-2.5">
                     <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Power Leg needed</div>
                     <div className="mt-0.5 truncate text-xs font-black text-white">{formatUsdtDisplay(derived.nextSlab.requiredPowerBv)} BV</div>
-                    <div className="text-[10px] text-amber-300">left: {formatUsdtDisplay(remainingBv(derived.nextSlab.requiredPowerBv, data.powerLegBv))}</div>
+                    <div className="text-[10px] text-violet-300">left: {formatUsdtDisplay(remainingBv(derived.nextSlab.requiredPowerBv, data.powerLegBv))}</div>
                   </div>
                   <div className="rounded-xl bg-black/40 px-2 py-2.5">
                     <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Weaker Leg needed</div>
                     <div className="mt-0.5 truncate text-xs font-black text-white">{formatUsdtDisplay(derived.nextSlab.requiredOtherBv)} BV</div>
-                    <div className="text-[10px] text-amber-300">left: {formatUsdtDisplay(remainingBv(derived.nextSlab.requiredOtherBv, data.otherLegsBv))}</div>
+                    <div className="text-[10px] text-violet-300">left: {formatUsdtDisplay(remainingBv(derived.nextSlab.requiredOtherBv, data.otherLegsBv))}</div>
                   </div>
                   <div className="rounded-xl bg-black/40 px-2 py-2.5">
                     <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Total needed</div>
                     <div className="mt-0.5 truncate text-xs font-black text-white">{formatUsdtDisplay(derived.nextSlab.slabBv, 0)} BV</div>
-                    <div className="text-[10px] text-amber-300">bonus ${formatUsdtDisplay(derived.nextSlab.rewardUsdt, 0)}</div>
+                    <div className="text-[10px] text-violet-300">bonus ${formatUsdtDisplay(derived.nextSlab.rewardUsdt, 0)}</div>
                   </div>
                 </div>
               </section>
@@ -296,7 +297,7 @@ export default function MemberTeamRewardsPage() {
                 {data.slabs.map((s) => {
                   const progress = rewardProgressPct(s, data.powerLegBv, data.otherLegsBv);
                   const status = s.inCooldown
-                    ? { label: 'Cooldown', cls: 'border-amber-400/50 bg-amber-500/15 text-amber-200' }
+                    ? { label: 'Cooldown', cls: 'border-violet-400/50 bg-violet-500/15 text-violet-200' }
                     : s.claimCount > 0
                       ? { label: s.eligibleNow ? 'Achieved · Eligible' : 'Achieved', cls: 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200' }
                       : s.eligibleNow
@@ -308,7 +309,21 @@ export default function MemberTeamRewardsPage() {
                     <article key={s.slabIndex} className="wo-reward-card wo-reward-tile rounded-3xl p-4">
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#C084FC]">Reward {String(s.slabIndex).padStart(2, '0')}</div>
+                          <div className="flex items-center gap-2">
+                            {s.claimCount > 0 ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img src="/portal/assets/icon-trophy.png" alt="" className="h-10 w-10 shrink-0 object-contain" />
+                            ) : s.eligibleNow ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img src="/portal/assets/icon-gift.png" alt="" className="h-10 w-10 shrink-0 object-contain" />
+                            ) : progress > 0 ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img src="/portal/assets/icon-coins.png" alt="" className="h-10 w-10 shrink-0 object-contain" />
+                            ) : (
+                              <svg viewBox="0 0 24 24" className="h-9 w-9 shrink-0 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+                            )}
+                            <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#C084FC]">Reward {String(s.slabIndex).padStart(2, '0')}</span>
+                          </div>
                           <div className="mt-1 text-2xl font-black tracking-tight text-white">
                             ${formatUsdtDisplay(s.rewardUsdt, 0)}
                             <span className="ml-1 text-[11px] font-bold text-slate-400">USDT</span>
@@ -331,12 +346,12 @@ export default function MemberTeamRewardsPage() {
                           <span className="text-[#C084FC]">{progress.toFixed(1)}%</span>
                         </div>
                         <div className="mt-1 h-2 overflow-hidden rounded-full bg-black/60">
-                          <AnimatedBar pct={progress} className="bg-gradient-to-r from-[#9333EA] to-[#C084FC]" delayMs={s.slabIndex * 40} />
+                          <AnimatedBar pct={progress} className={s.claimCount > 0 ? 'bg-gradient-to-r from-emerald-400 to-teal-300' : 'bg-gradient-to-r from-amber-300 to-amber-500'} delayMs={s.slabIndex * 40} />
                         </div>
                       </div>
 
                       {s.inCooldown && s.requalifyDeadlineAt && (
-                        <p className="mt-2 text-[10px] text-amber-300">
+                        <p className="mt-2 text-[10px] text-violet-300">
                           Next claim unlocks {new Date(s.requalifyDeadlineAt).toLocaleDateString()}
                         </p>
                       )}
@@ -351,7 +366,7 @@ export default function MemberTeamRewardsPage() {
                           type="button"
                           disabled={!realMoneyEnabled || claimingSlab !== null}
                           onClick={() => void handleClaim(s.slabIndex)}
-                          className="wo-reward-claim mt-3 w-full rounded-xl px-3 py-2.5 text-xs font-black uppercase tracking-wider text-white transition disabled:cursor-not-allowed disabled:opacity-40"
+                          className="wo-reward-claim mt-3 w-full rounded-full px-3 py-3 text-xs font-black uppercase tracking-wider transition disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           {claimingSlab === s.slabIndex ? 'Claiming…' : `Claim $${formatUsdtDisplay(s.rewardUsdt, 0)}`}
                         </button>
@@ -360,11 +375,6 @@ export default function MemberTeamRewardsPage() {
                   );
                 })}
               </div>
-              {!realMoneyEnabled && (
-                <p className="mt-2 px-0.5 text-[11px] text-amber-300">
-                  Claims are disabled while REAL_MONEY_OPERATIONS_ENABLED=false.
-                </p>
-              )}
             </section>
 
             {/* Reward History */}
@@ -372,16 +382,16 @@ export default function MemberTeamRewardsPage() {
               <h2 className="text-sm font-black text-white">Reward History</h2>
               {derived.history.length === 0 ? (
                 <div className="mt-3 rounded-2xl border border-white/10 bg-black/40 p-6 text-center">
-                  <RewardGiftIcon className="mx-auto h-12 w-12 opacity-50" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/portal/assets/icon-gift.png" alt="" className="mx-auto h-14 w-14 object-contain opacity-60" />
                   <p className="mt-2 text-xs text-slate-400">No rewards claimed yet. Complete a reward above to see it here.</p>
                 </div>
               ) : (
                 <div className="mt-2 divide-y divide-white/[0.06]">
                   {derived.history.map((s) => (
                     <div key={s.slabIndex} className="flex items-center gap-3 py-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-300">
-                        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7" /></svg>
-                      </span>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/portal/assets/icon-trophy.png" alt="" className="h-11 w-11 shrink-0 object-contain" />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-bold text-white">
                           Reward {String(s.slabIndex).padStart(2, '0')}
@@ -393,7 +403,7 @@ export default function MemberTeamRewardsPage() {
                       </div>
                       <div className="shrink-0 text-right">
                         <div className="text-sm font-black text-emerald-400">+${formatUsdtDisplay(s.rewardUsdt, 0)}</div>
-                        <div className={`text-[10px] font-semibold ${s.inCooldown ? 'text-amber-300' : 'text-slate-400'}`}>
+                        <div className={`text-[10px] font-semibold ${s.inCooldown ? 'text-violet-300' : 'text-slate-400'}`}>
                           {s.inCooldown ? 'Claimed · Cooldown' : 'Claimed'}
                         </div>
                       </div>
@@ -406,9 +416,8 @@ export default function MemberTeamRewardsPage() {
             {/* Additional 5% Commission Note */}
             <aside className="wo-reward-hero rounded-3xl p-4 sm:p-5" aria-label="Additional commission note">
               <h2 className="flex items-center gap-2 text-sm font-black text-white">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full border border-purple-300/40 bg-purple-500/20 text-[#C084FC]">
-                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
-                </span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/portal/assets/icon-percentage.png" alt="" className="h-9 w-9 shrink-0 object-contain" />
                 Additional Commission
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-purple-50/90">

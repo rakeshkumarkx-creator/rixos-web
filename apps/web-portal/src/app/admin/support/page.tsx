@@ -21,7 +21,7 @@ const STATUSES = ['OPEN', 'IN_REVIEW', 'RESOLVED', 'CLOSED'] as const;
 type StatusFilter = 'ALL' | (typeof STATUSES)[number];
 
 const STATUS_TONE: Record<string, string> = {
-  OPEN: 'border-amber-400/50 bg-amber-500/15 text-amber-200',
+  OPEN: 'border-violet-400/50 bg-violet-500/15 text-violet-200',
   IN_REVIEW: 'border-sky-400/50 bg-sky-500/15 text-sky-200',
   RESOLVED: 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200',
   CLOSED: 'border-white/15 bg-white/5 text-slate-400',
@@ -109,7 +109,7 @@ export default function AdminSupportPage() {
             onClick={() => void load()}
             disabled={loading}
             aria-label="Refresh tickets"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-purple-400/35 bg-purple-950/50 text-fuchsia-200 transition hover:bg-purple-800/50 active:scale-95 disabled:opacity-40"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-purple-400/35 bg-purple-950/50 text-violet-200 transition hover:bg-purple-800/50 active:scale-95 disabled:opacity-40"
           >
             <svg viewBox="0 0 24 24" className={`h-4.5 w-4.5 ${loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" /></svg>
           </button>
@@ -185,7 +185,7 @@ export default function AdminSupportPage() {
                     value={draftStatus[ticket.id] ?? ticket.status}
                     onChange={(e) => setDraftStatus((prev) => ({ ...prev, [ticket.id]: e.target.value }))}
                     aria-label={`Status for ${ticket.subject}`}
-                    className="min-h-11 w-full rounded-xl border border-purple-400/30 bg-[#120d26] px-3 py-2 text-xs text-white outline-none focus:border-fuchsia-400"
+                    className="min-h-11 w-full rounded-xl border border-purple-400/30 bg-[#120d26] px-3 py-2 text-xs text-white outline-none focus:border-violet-400"
                   >
                     {STATUSES.map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
                   </select>
@@ -196,7 +196,7 @@ export default function AdminSupportPage() {
                     aria-label={`Reply for ${ticket.subject}`}
                     rows={3}
                     maxLength={2000}
-                    className="w-full rounded-xl border border-purple-400/30 bg-[#061733] px-3 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-fuchsia-400"
+                    className="w-full rounded-xl border border-purple-400/30 bg-[#061733] px-3 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-violet-400"
                   />
                   <button
                     type="button"

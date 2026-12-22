@@ -2,12 +2,17 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { BadRequestException } from '@nestjs/common';
 import { WithdrawalsService } from './withdrawals.service';
+import { hashSecretValue } from '../auth/password-hash';
 // Financial sandbox for unit tests: mocked Prisma, no real DB/funds involved.
 process.env.REAL_MONEY_OPERATIONS_ENABLED = 'true';
 
 const USER_ID = 'user-1';
 
-function makeService(walletState: Record<string, string>, existing: Array<Record<string, unknown>> = []) {
+function makeService(
+  walletState: Record<string, string>,
+  existing: Array<Record<string, unknown>> = [],
+  txnHash: string | null = hashSecretValue('123456'),
+) {
   const wallet: Record<string, string> = {
     mainUsdtBalance: '0.0000',
     personalRoiWallet: '0.0000',
@@ -37,6 +42,9 @@ function makeService(walletState: Record<string, string>, existing: Array<Record
   };
 
   const txMock = {
+    user: {
+      findUnique: async () => ({ transactionPasswordHash: txnHash }),
+    },
     wallet: {
       findUnique: async () => ({ userId: USER_ID, ...wallet }),
       update: async ({ data }: { data: Record<string, { decrement?: string; increment?: string }> }) => {
@@ -103,6 +111,7 @@ describe('WithdrawalsService waterfall debit (main + earning wallets)', () => {
       userId: USER_ID,
       grossAmountUsdt: '40.0000',
       toAddress: '0x1111111111111111111111111111111111111111',
+      txnPassword: '123456',
       idempotencyKey: 'wd-test-earning-first',
       actorId: USER_ID,
     });
@@ -125,6 +134,7 @@ describe('WithdrawalsService waterfall debit (main + earning wallets)', () => {
       userId: USER_ID,
       grossAmountUsdt: '40.0000',
       toAddress: '0x1111111111111111111111111111111111111111',
+      txnPassword: '123456',
       idempotencyKey: 'wd-test-waterfall',
       actorId: USER_ID,
     });
@@ -155,7 +165,8 @@ describe('WithdrawalsService waterfall debit (main + earning wallets)', () => {
           userId: USER_ID,
           grossAmountUsdt: '20.0000',
           toAddress: '0x1111111111111111111111111111111111111111',
-          idempotencyKey: 'wd-test-insufficient',
+          txnPassword: '123456',
+      idempotencyKey: 'wd-test-insufficient',
           actorId: USER_ID,
         }),
       BadRequestException,
@@ -178,7 +189,8 @@ describe('WithdrawalsService waterfall debit (main + earning wallets)', () => {
           companyFee: '2.0000',
           poolFee: '2.0000',
           toAddress: '0x1111111111111111111111111111111111111111',
-          idempotencyKey: 'wd-test-refund',
+          txnPassword: '123456',
+      idempotencyKey: 'wd-test-refund',
         },
       ],
     );
@@ -203,6 +215,7 @@ describe('WithdrawalsService waterfall debit (main + earning wallets)', () => {
       userId: USER_ID,
       grossAmountUsdt: '40.0000',
       toAddress: '0x1111111111111111111111111111111111111111',
+      txnPassword: '123456',
       idempotencyKey: 'wd-test-counters-waterfall',
       actorId: USER_ID,
     });
@@ -236,6 +249,7 @@ describe('WithdrawalsService waterfall debit (main + earning wallets)', () => {
       userId: USER_ID,
       grossAmountUsdt: '40.0000',
       toAddress: '0x1111111111111111111111111111111111111111',
+      txnPassword: '123456',
       idempotencyKey: 'wd-test-counters-earning',
       actorId: USER_ID,
     });
@@ -258,6 +272,7 @@ describe('WithdrawalsService waterfall debit (main + earning wallets)', () => {
       userId: USER_ID,
       grossAmountUsdt: '40.0000',
       toAddress: '0x1111111111111111111111111111111111111111',
+      txnPassword: '123456',
       idempotencyKey: 'wd-test-counters-main',
       actorId: USER_ID,
     });
@@ -280,6 +295,7 @@ describe('WithdrawalsService waterfall debit (main + earning wallets)', () => {
       userId: USER_ID,
       grossAmountUsdt: '40.0000',
       toAddress: '0x1111111111111111111111111111111111111111',
+      txnPassword: '123456',
       idempotencyKey: 'wd-test-counters-reject',
       actorId: USER_ID,
     });
@@ -294,5 +310,41 @@ describe('WithdrawalsService waterfall debit (main + earning wallets)', () => {
     // request drained ROI 33 + main 7, rejection returns 40 to main).
     assert.equal(wallet.mainUsdtBalance, '58.0000');
     assert.equal(wallet.personalRoiWallet, '0.0000');
+  });
+
+  it('rejects withdrawal with a wrong transaction password and debits nothing', async () => {
+    const { service, wallet, batches } = makeService({ mainUsdtBalance: '100.0000' });
+    await assert.rejects(
+      () =>
+        service.requestWithdrawal({
+          userId: USER_ID,
+          grossAmountUsdt: '40.0000',
+          toAddress: '0x1111111111111111111111111111111111111111',
+          txnPassword: '999999',
+          idempotencyKey: 'wd-test-wrong-txn',
+          actorId: USER_ID,
+        }),
+      BadRequestException,
+    );
+    assert.equal(wallet.mainUsdtBalance, '100.0000');
+    assert.equal(batches.length, 0);
+  });
+
+  it('rejects withdrawal when transaction password is not set', async () => {
+    const { service, wallet, batches } = makeService({ mainUsdtBalance: '100.0000' }, [], null);
+    await assert.rejects(
+      () =>
+        service.requestWithdrawal({
+          userId: USER_ID,
+          grossAmountUsdt: '40.0000',
+          toAddress: '0x1111111111111111111111111111111111111111',
+          txnPassword: '123456',
+          idempotencyKey: 'wd-test-unset-txn',
+          actorId: USER_ID,
+        }),
+      /not set/,
+    );
+    assert.equal(wallet.mainUsdtBalance, '100.0000');
+    assert.equal(batches.length, 0);
   });
 });

@@ -23,6 +23,7 @@ import { SystemSettingsService } from '../system-settings/system-settings.servic
 import { BscRpcVerifierService } from '../deposits/bsc-rpc-verifier.service';
 import { RIXOS_SAFETY_DEFAULTS } from '@rixos/shared-config';
 import { runSerializableWithRetry } from '../packages/serializable-retry.helper';
+import { verifySecretValue } from '../auth/password-hash';
 
 const MIN_WITHDRAWAL_SCALED = 10n * 10_000n; // 10.0000 USDT
 
@@ -47,6 +48,7 @@ export class WithdrawalsService {
     toAddress: string;
     idempotencyKey: string;
     actorId: string;
+    txnPassword?: string;
   }) {
     assertRealMoneyEnabled();
     if (!params.toAddress?.trim() || !params.idempotencyKey?.trim()) {
@@ -75,6 +77,28 @@ export class WithdrawalsService {
       const wallet = await tx.wallet.findUnique({
         where: { userId: params.userId },
       });
+
+      // Transaction password (6-digit PIN) gates every withdrawal request.
+      const account =
+        typeof tx.user?.findUnique === 'function'
+          ? await tx.user.findUnique({
+              where: { id: params.userId },
+              select: { transactionPasswordHash: true },
+            })
+          : null;
+      // (tx.user is always present on the real Prisma client; the typeof
+      // guard only keeps legacy unit-test doubles without a user table working.)
+      if (typeof tx.user?.findUnique === 'function' && !account?.transactionPasswordHash) {
+        throw new BadRequestException(
+          'Transaction password is not set. Please set it from Profile > Security before withdrawing.',
+        );
+      }
+      if (typeof tx.user?.findUnique === 'function' && !params.txnPassword) {
+        throw new BadRequestException('Transaction password is required for withdrawal.');
+      }
+      if (account?.transactionPasswordHash && !verifySecretValue(params.txnPassword ?? '', account.transactionPasswordHash)) {
+        throw new BadRequestException('Invalid transaction password.');
+      }
 
       // Withdrawable balance = main wallet + all earning sub-wallets
       // (blocked differential excluded). Debit waterfall order

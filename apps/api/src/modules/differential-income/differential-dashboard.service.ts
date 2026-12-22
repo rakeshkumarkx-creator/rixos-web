@@ -4,6 +4,7 @@ import { formatUsdt4 } from '../double-entry/double-entry.types';
 import { parseNonNegativeUsdt4 } from '../packages/capping.service';
 import { computeLegBusinessTotals } from '../packages/rank-qualification.service';
 import { REV9_DIFFERENTIAL_RANKS, getDifferentialRankDef } from './differential-income.service';
+import { REV9_GENERATION_LEVEL_RATES_PCT } from '../generation-income/generation-income.service';
 
 @Injectable()
 export class DifferentialDashboardService {
@@ -91,6 +92,7 @@ export class DifferentialDashboardService {
         sameRankDirectCount,
         extraIncomeRatePct: '20.00',
       },
+      generationRatesPct: [...REV9_GENERATION_LEVEL_RATES_PCT],
       recentEvents: recentEvents.map((row) => ({
         id: row.id,
         incomeType: row.incomeType,

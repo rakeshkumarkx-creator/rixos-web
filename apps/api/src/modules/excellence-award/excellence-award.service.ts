@@ -14,31 +14,84 @@ export class ExcellenceAwardService {
     private readonly cappingService: CappingService,
   ) {}
 
-  /** Read-only list of this sponsor's Excellence pair matches. */
-  async listMyPairs(sponsorId: string) {
+  /**
+   * Read-only list of this sponsor's Excellence pair matches.
+   * Optional filters: from/to (matchedAt bounds), q (match-id substring),
+   * take (default 100, max 200), skip (default 0). Each row is enriched
+   * with the actual IncomeLedger outcome keyed by `excellence:{matchId}`
+   * (credited amount + entry status) so caps/blocks are reflected exactly;
+   * pair members always share the matched plan amount by construction
+   * (same-plan FIFO matching), hence left/right/matched business values.
+   */
+  async listMyPairs(
+    sponsorId: string,
+    params: { from?: string; to?: string; q?: string; take?: number; skip?: number } = {},
+  ) {
+    const take = Math.min(Math.max(Math.trunc(params.take ?? 100) || 100, 1), 200);
+    const skip = Math.max(Math.trunc(params.skip ?? 0) || 0, 0);
+    const matchedAt: { gte?: Date; lte?: Date } = {};
+    if (params.from) {
+      const from = new Date(params.from);
+      if (!Number.isNaN(from.getTime())) matchedAt.gte = from;
+    }
+    if (params.to) {
+      const to = new Date(params.to);
+      if (!Number.isNaN(to.getTime())) matchedAt.lte = to;
+    }
+    const where: Prisma.ExcellencePairMatchWhereInput = {
+      sponsorId,
+      ...(Object.keys(matchedAt).length > 0 ? { matchedAt } : {}),
+      ...(params.q ? { id: { contains: params.q, mode: 'insensitive' as const } } : {}),
+    };
     const rows = await this.prisma.excellencePairMatch.findMany({
-      where: { sponsorId },
+      where,
       orderBy: { matchedAt: 'desc' },
-      take: 100,
+      take,
+      skip,
       include: {
         packagePlan: { select: { id: true, name: true, amountUsdt: true } },
         firstDirectPkg: {
-          select: { id: true, userId: true, user: { select: { username: true } } },
+          select: { id: true, userId: true, user: { select: { username: true, gender: true, profilePhotoUrl: true } } },
         },
         secondDirectPkg: {
-          select: { id: true, userId: true, user: { select: { username: true } } },
+          select: { id: true, userId: true, user: { select: { username: true, gender: true, profilePhotoUrl: true } } },
         },
       },
     });
-    return rows.map((r) => ({
-      id: r.id,
-      packagePlanName: r.packagePlan.name,
-      packageAmountUsdt: r.packagePlan.amountUsdt.toString(),
-      firstDirect: { userId: r.firstDirectPkg.userId, username: r.firstDirectPkg.user.username },
-      secondDirect: { userId: r.secondDirectPkg.userId, username: r.secondDirectPkg.user.username },
-      rewardAmountUsdt: r.rewardAmount.toString(),
-      matchedAt: r.matchedAt,
-    }));
+
+    const lockKeys = rows.map((r) => `excellence:${r.id}`);
+    const ledgers =
+      lockKeys.length > 0
+        ? await this.prisma.incomeLedger.findMany({
+            where: { lockKey: { in: lockKeys } },
+            select: { lockKey: true, incomeAmount: true, entryStatus: true },
+          })
+        : [];
+    const ledgerByLockKey = new Map(ledgers.map((l) => [l.lockKey, l]));
+
+    return rows.map((r) => {
+      const packageAmount = r.packagePlan.amountUsdt;
+      const reward = r.rewardAmount;
+      const ledger = ledgerByLockKey.get(`excellence:${r.id}`);
+      const packageNum = Number(packageAmount.toString());
+      const incomePct =
+        packageNum > 0 ? ((Number(reward.toString()) / packageNum) * 100).toFixed(2) : '0.00';
+      return {
+        id: r.id,
+        packagePlanName: r.packagePlan.name,
+        packageAmountUsdt: packageAmount.toString(),
+        firstDirect: { userId: r.firstDirectPkg.userId, username: r.firstDirectPkg.user.username, gender: r.firstDirectPkg.user.gender, profilePhotoUrl: r.firstDirectPkg.user.profilePhotoUrl },
+        secondDirect: { userId: r.secondDirectPkg.userId, username: r.secondDirectPkg.user.username, gender: r.secondDirectPkg.user.gender, profilePhotoUrl: r.secondDirectPkg.user.profilePhotoUrl },
+        rewardAmountUsdt: reward.toString(),
+        matchedAt: r.matchedAt,
+        leftBusinessUsdt: packageAmount.toString(),
+        rightBusinessUsdt: packageAmount.toString(),
+        matchedBusinessUsdt: packageAmount.toString(),
+        incomePct,
+        creditedAmountUsdt: ledger ? ledger.incomeAmount.toString() : null,
+        status: ledger ? ledger.entryStatus : 'PENDING',
+      };
+    });
   }
 
   /**

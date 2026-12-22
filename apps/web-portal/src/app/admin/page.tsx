@@ -119,7 +119,7 @@ export default function SuperAdminPanelPage() {
             onClick={() => void load()}
             disabled={loading}
             aria-label="Refresh control room data"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-purple-400/35 bg-purple-950/50 text-fuchsia-200 transition hover:bg-purple-800/50 active:scale-95 disabled:opacity-40"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-purple-400/35 bg-purple-950/50 text-violet-200 transition hover:bg-purple-800/50 active:scale-95 disabled:opacity-40"
           >
             <svg viewBox="0 0 24 24" className={`h-4.5 w-4.5 ${loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" /></svg>
           </button>
@@ -215,17 +215,17 @@ export default function SuperAdminPanelPage() {
                       <span className="block text-[10px] font-semibold text-slate-400">Pending Deposits</span>
                       <span className="block truncate text-base font-black text-white">{stats ? stats.pendingDepositsCount : '—'} <span className="text-[11px] font-semibold text-slate-400">· {funds ? `$${formatUsdtDisplay(funds.pendingDepositsAmount)}` : ''}</span></span>
                     </span>
-                    <span className="text-fuchsia-300">→</span>
+                    <span className="text-violet-300">→</span>
                   </Link>
                   <Link href="/admin/finance" className="flex items-center gap-3 rounded-2xl bg-black/40 px-3.5 py-3 transition hover:bg-purple-950/50">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-300">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-500/15 text-violet-300">
                       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></svg>
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[10px] font-semibold text-slate-400">Open Payouts</span>
                       <span className="block truncate text-base font-black text-white">{stats ? stats.pendingWithdrawalsCount : '—'} <span className="text-[11px] font-semibold text-slate-400">· {funds ? `$${formatUsdtDisplay(funds.pendingWithdrawalsAmount)}` : ''}</span></span>
                     </span>
-                    <span className="text-fuchsia-300">→</span>
+                    <span className="text-violet-300">→</span>
                   </Link>
                 </div>
               </section>
@@ -236,7 +236,7 @@ export default function SuperAdminPanelPage() {
               <section className="wo-admin-card rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '180ms' }} aria-label="Fund flow">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-black text-white">Fund Flow</h2>
-                  <Link href="/admin/finance" className="text-[11px] font-bold text-fuchsia-300 hover:underline">Finance →</Link>
+                  <Link href="/admin/finance" className="text-[11px] font-bold text-violet-300 hover:underline">Finance →</Link>
                 </div>
                 {funds ? (
                   <>
@@ -304,7 +304,7 @@ export default function SuperAdminPanelPage() {
                     <div className="h-full rounded-full bg-gradient-to-r from-[#9333EA] via-[#A855F7] to-[#C084FC] transition-all duration-700" style={{ width: `${principalPct}%` }} />
                   </div>
                 </div>
-                <Link href="/admin/income" className="mt-4 inline-flex text-[11px] font-bold text-fuchsia-300 hover:underline">
+                <Link href="/admin/income" className="mt-4 inline-flex text-[11px] font-bold text-violet-300 hover:underline">
                   View income monitoring →
                 </Link>
               </section>
@@ -360,7 +360,7 @@ export default function SuperAdminPanelPage() {
                         <span className="block truncate text-xs font-bold text-white">{s.title}</span>
                         <span className="block truncate text-[10px] text-slate-500">{s.desc}</span>
                       </span>
-                      <span className="text-fuchsia-300 transition group-hover:translate-x-0.5">›</span>
+                      <span className="text-violet-300 transition group-hover:translate-x-0.5">›</span>
                     </Link>
                   ))}
                 </div>

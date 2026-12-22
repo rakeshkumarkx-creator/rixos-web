@@ -87,9 +87,20 @@ export function clearAccessToken(): void {
 
 /** Best-effort server-side revoke, then local cleanup. */
 export async function logoutSession(): Promise<void> {
+  const bearer = getAccessToken();
+  inMemoryToken = null;
   clearLegacyTokenStorage();
   try {
-    await fetch(`${getApiBaseUrl()}/auth/logout`, { method: 'POST', credentials: 'include' });
+    window.sessionStorage.removeItem('rixos-welcome-seen');
+  } catch {
+    // storage unavailable; welcome flag is only a per-session nicety
+  }
+  try {
+    await fetch(`${getApiBaseUrl()}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: bearer ? { Authorization: `Bearer ${bearer}` } : undefined,
+    });
   } catch {
     // network unavailable — local session already cleared
   }

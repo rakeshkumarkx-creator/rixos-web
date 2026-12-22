@@ -99,7 +99,9 @@ model User {
   placementParent     User?     @relation("PlacementTree", fields: [placementParentId], references: [id])
   placementChildren   User[]    @relation("PlacementTree")
   bep20WalletAddress  String?
-  phone               String?
+  phone               String?   @unique
+  gender              String?
+  transactionPasswordHash String?
   profilePhotoUrl     String?  @db.Text
   activeDirectCount      Int       @default(0)
   isWorking              Boolean   @default(false)

@@ -21,7 +21,7 @@ export class MembersController {
   @Roles(Role.MEMBER, Role.SUPER_ADMIN)
   updateMyProfile(
     @Req() req: { user: AuthenticatedUser },
-    @Body() body: { username?: string; bep20WalletAddress?: string | null; phone?: string | null },
+    @Body() body: { username?: string; email?: string; bep20WalletAddress?: string | null; phone?: string | null; gender?: string | null },
   ) {
     return this.membersService.updateMyProfile(req.user.userId, body ?? {});
   }

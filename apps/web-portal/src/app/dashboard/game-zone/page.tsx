@@ -19,10 +19,10 @@ interface CasinoStatus {
 }
 
 const GAME_PREVIEWS = [
-  { title: 'Roulette Royale', tag: 'Live Table', tone: 'from-fuchsia-600/30 to-purple-950/60 border-fuchsia-400/35' },
+  { title: 'Roulette Royale', tag: 'Live Table', tone: 'from-violet-600/30 to-purple-950/60 border-violet-400/35' },
   { title: 'RIXOS Slots', tag: 'Instant Spin', tone: 'from-violet-600/30 to-indigo-950/60 border-violet-400/35' },
   { title: 'Crash Arena', tag: 'Multiplier', tone: 'from-sky-600/30 to-blue-950/60 border-sky-400/35' },
-  { title: 'Blackjack VIP', tag: 'Card Table', tone: 'from-amber-600/25 to-orange-950/60 border-amber-400/35' },
+  { title: 'Blackjack VIP', tag: 'Card Table', tone: 'from-violet-600/25 to-orange-950/60 border-violet-400/35' },
 ];
 
 export default function MemberGameZonePage() {
@@ -55,7 +55,7 @@ export default function MemberGameZonePage() {
           <div className="p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-fuchsia-300">
+                <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-violet-300">
                   RIXOS ENTERTAINMENT HUB
                 </div>
                 <h1 className="mt-0.5 text-lg font-black text-white sm:text-xl">Game Zone</h1>
@@ -79,7 +79,7 @@ export default function MemberGameZonePage() {
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-purple-400/25 bg-[#120d24]/90 p-3.5">
                   <div className="text-[10px] font-bold uppercase text-slate-400">Integration Status</div>
-                  <div className="mt-1 text-sm font-extrabold text-amber-300">
+                  <div className="mt-1 text-sm font-extrabold text-violet-300">
                     {data?.integrationStatus ?? 'PENDING_PROVIDER_CONFIG'}
                   </div>
                 </div>
@@ -98,7 +98,7 @@ export default function MemberGameZonePage() {
         <section className="rixos-glass rounded-2xl p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-bold text-white sm:text-base">Featured Lobby</h2>
-            <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
+            <span className="rounded-full border border-violet-400/40 bg-violet-500/15 px-2.5 py-0.5 text-[10px] font-bold text-violet-200">
               Provider Pending
             </span>
           </div>

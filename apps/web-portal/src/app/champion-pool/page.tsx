@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActionMenu, AnimatedBar, AnimatedMoney, AnimatedNumber, ProgressRing, TrophySvg } from '@/components/viz';
 import PortalShell from '@/components/PortalShell';
+import MemberHumanIcon from '@/components/MemberHumanIcon';
 
 interface RankLeaderInfo {
   userId: string;
@@ -71,7 +72,7 @@ function FlowArrow({ label }: { label: string }) {
           </linearGradient>
         </defs>
       </svg>
-      <span className="text-[9px] font-bold uppercase tracking-wide text-amber-200">{label}</span>
+      <span className="text-[9px] font-bold uppercase tracking-wide text-violet-200">{label}</span>
     </div>
   );
 }
@@ -120,12 +121,12 @@ export default function ChampionPoolMemberPage() {
       <PortalShell>
         <main className="mx-auto w-full max-w-4xl px-4 py-8">
           <h1 className="text-2xl font-black tracking-tight text-white">LEADERSHIP CHAMPION POOL (100 DAYS)</h1>
-          <div className="rixos-glass mt-4 rounded-2xl p-4 text-sm text-amber-200">
+          <div className="rixos-glass mt-4 rounded-2xl p-4 text-sm text-violet-200">
           <p>{error}</p>
           <button
             type="button"
             onClick={() => void loadStatus()}
-            className="mt-3 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-purple-500/30 transition hover:brightness-110"
+            className="mt-3 rounded-xl bg-gradient-to-r from-violet-600 to-violet-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-purple-500/30 transition hover:brightness-110"
           >
             Retry
           </button>
@@ -154,7 +155,7 @@ export default function ChampionPoolMemberPage() {
       <section className="rixos-glass rixos-enter relative overflow-hidden rounded-3xl p-5 text-center sm:p-7" aria-label="Champion pool hero">
         <div className="flex items-center justify-between gap-3 text-left">
           <div className="min-w-0">
-            <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-amber-300">Leadership Champion Pool</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-violet-300">Leadership Champion Pool</div>
             <h1 className="mt-1 text-2xl font-black tracking-tight text-white sm:text-4xl">100-Day Champion Pool</h1>
             <p className="mt-1 text-xs text-slate-300 sm:text-sm">
               5% of every approved withdrawal · 100% awarded to the Day-100 highest active rank holder
@@ -178,7 +179,8 @@ export default function ChampionPoolMemberPage() {
           </div>
         </div>
 
-        <TrophySvg className="rixos-glow-pulse mx-auto mt-2 h-44 w-44 sm:h-52 sm:w-52" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/portal/assets/champion-trophy.webp" alt="Champion trophy" className="mx-auto mt-3 h-60 w-60 rounded-[2rem] object-cover shadow-[0_24px_60px_rgba(245,158,11,0.35)] ring-1 ring-amber-200/25 sm:h-72 sm:w-72" />
 
         {cycle ? (
           <>
@@ -189,7 +191,8 @@ export default function ChampionPoolMemberPage() {
               <AnimatedMoney value={cycle.totalPoolCollectionUsdt} />
             </div>
             <div className="mt-3 flex items-center justify-center gap-2">
-              <span className="rounded-full border border-sky-400/50 bg-sky-500/15 px-3 py-1 text-[11px] font-bold text-sky-200">
+              <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-200">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
                 {cycle.status.replaceAll('_', ' ')}
               </span>
               <span className="text-xs text-slate-400">Ends {formatDate(cycle.endsAt)}</span>
@@ -197,11 +200,11 @@ export default function ChampionPoolMemberPage() {
             <div className="mx-auto mt-4 max-w-md">
               <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-slate-400">
                 <span>Day 0</span>
-                <span className="text-amber-200">{elapsedPct.toFixed(0)}% collected journey</span>
+                <span className="text-violet-200">{elapsedPct.toFixed(0)}% collected journey</span>
                 <span>Day 100</span>
               </div>
               <div className="mt-1.5 h-3 overflow-hidden rounded-full bg-purple-950/80">
-                <AnimatedBar pct={elapsedPct} className="bg-gradient-to-r from-violet-500 via-fuchsia-500 to-amber-400" />
+                <AnimatedBar pct={elapsedPct} className="bg-gradient-to-r from-amber-300 via-amber-500 to-amber-600" />
               </div>
             </div>
           </>
@@ -215,36 +218,42 @@ export default function ChampionPoolMemberPage() {
         <section className="rixos-glass rixos-enter rounded-3xl p-5 sm:p-6" style={{ animationDelay: '90ms' }} aria-label="Countdown and flow">
           <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-[auto_1fr]">
             <div className="mx-auto text-center">
-              <ProgressRing pct={elapsedPct} size={176} stroke={13} gradientId="poolRing" from="#d946ef" to="#f59e0b">
+              <ProgressRing pct={elapsedPct} size={176} stroke={13} gradientId="poolRing" from="#8b5cf6" to="#f59e0b">
                 <div className="text-4xl font-black text-white">
                   <AnimatedNumber value={remainingDays} />
                 </div>
-                <div className="text-[10px] font-bold uppercase tracking-widest text-amber-200">days remaining</div>
+                <div className="text-[10px] font-bold uppercase tracking-widest text-violet-200">days remaining</div>
                 <div className="mt-0.5 text-[10px] text-slate-400">of 100-day cycle</div>
               </ProgressRing>
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">How The Pool Builds</h2>
+              <h2 className="text-sm font-bold uppercase tracking-widest text-violet-300">How The Pool Builds</h2>
               <div className="mt-4 flex flex-wrap items-center justify-center gap-1 md:justify-start">
                 <div className="rixos-tile min-w-[104px] rounded-2xl px-3 py-2.5 text-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+<img src="/portal/assets/icon-money-bag.png" alt="" className="mx-auto mb-1.5 h-9 w-9 object-contain" />
                   <div className="text-[10px] font-bold uppercase tracking-wide text-sky-300">Withdrawal</div>
                   <div className="mt-0.5 text-sm font-extrabold text-white">Approved</div>
                 </div>
                 <FlowArrow label="5% in" />
                 <div className="rixos-tile min-w-[104px] rounded-2xl px-3 py-2.5 text-center">
-                  <div className="text-[10px] font-bold uppercase tracking-wide text-amber-300">Pool</div>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+<img src="/portal/assets/icon-coins.png" alt="" className="mx-auto mb-1.5 h-9 w-9 object-contain" />
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-violet-300">Pool</div>
                   <div className="mt-0.5 text-sm font-extrabold text-white">
                     <AnimatedMoney value={cycle.totalPoolCollectionUsdt} />
                   </div>
                 </div>
                 <FlowArrow label="Day 100" />
                 <div className="rixos-tile min-w-[104px] rounded-2xl px-3 py-2.5 text-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+<img src="/portal/assets/icon-trophy.png" alt="" className="mx-auto mb-1.5 h-9 w-9 object-contain" />
                   <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-300">Winner</div>
                   <div className="mt-0.5 text-sm font-extrabold text-white">100% payout</div>
                 </div>
               </div>
               <p className="mt-4 text-xs leading-relaxed text-slate-300">
-                Every approved withdrawal contributes <strong className="text-amber-200">5%</strong> to the pool. On Day 100 the
+                Every approved withdrawal contributes <strong className="text-violet-200">5%</strong> to the pool. On Day 100 the
                 highest active rank holder wins <strong className="text-emerald-200">100% of the collected pool</strong>.
               </p>
               <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs">
@@ -265,7 +274,7 @@ export default function ChampionPoolMemberPage() {
       {/* Leadership podium: current highest rank holder */}
       {holder && (
         <section className="rixos-glass rixos-enter rounded-3xl p-5 text-center sm:p-6" style={{ animationDelay: '180ms' }} aria-label="Leading rank holder">
-          <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-amber-300">Current Highest Rank Holder</div>
+          <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-violet-300">Current Highest Rank Holder</div>
           <div className="mx-auto mt-4 w-full max-w-sm">
             <svg viewBox="0 0 320 190" className="w-full" role="img" aria-label="Leadership podium">
               <defs>
@@ -278,7 +287,7 @@ export default function ChampionPoolMemberPage() {
                   <stop offset="100%" stopColor="#f59e0b" />
                 </linearGradient>
               </defs>
-              <circle cx="160" cy="52" r="30" fill="rgba(217,70,239,0.25)" stroke="#e879f9" strokeWidth="2" />
+              <circle cx="160" cy="52" r="30" fill="rgba(245,158,11,0.18)" stroke="#f59e0b" strokeWidth="2" />
               <path d="M150 30l3.5 7 7.8 1.1-5.6 5.5 1.3 7.7-7-3.7-7 3.7 1.3-7.7-5.6-5.5 7.8-1.1L150 30z" fill="#fde68a" />
               <text x="160" y="98" textAnchor="middle" fontSize="20" fontWeight="900" fill="#f59e0b">1</text>
               <path d="M96 92h128l10 74H86L96 92z" fill="url(#podiumGold)" stroke="#a855f7" strokeWidth="1.5" />
@@ -291,6 +300,7 @@ export default function ChampionPoolMemberPage() {
               </text>
             </svg>
           </div>
+          <MemberHumanIcon className="mx-auto -mt-2 h-16 w-16" />
           <p className="mt-1 truncate text-xs text-slate-300">{holder.email}</p>
           <p className="mt-1 text-[11px] text-slate-400">
             Leading the pool right now — the Day-100 holder takes the full collection.
@@ -301,13 +311,16 @@ export default function ChampionPoolMemberPage() {
       {/* Winner / latest released */}
       {(data?.winnerDetails || latestReleased?.winner) && (
         <section className="rixos-glass rixos-enter rounded-3xl border-emerald-400/40 p-5 sm:p-6" style={{ animationDelay: '240ms' }} aria-label="Winner">
-          <h2 className="text-sm font-bold uppercase tracking-widest text-emerald-300">
+          <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-emerald-300">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+<img src="/portal/assets/icon-trophy.png" alt="" className="h-8 w-8 object-contain" />
+            <span>
             {data?.winnerDetails?.isFrozen
               ? 'Day-100 Frozen Winner (Pending Admin Release)'
               : data?.winnerDetails
                 ? 'Day-100 Winner Details'
                 : `Latest Released Winner (Cycle #${latestReleased?.cycleNumber})`}
-          </h2>
+          </span></h2>
           {data?.winnerDetails ? (
             <div className="mt-3 grid grid-cols-1 gap-2.5 text-sm sm:grid-cols-3">
               <div className="rixos-tile rounded-xl px-3 py-2.5"><div className="text-[11px] text-slate-400">Winner</div><div className="mt-0.5 font-semibold text-white">{data.winnerDetails.email}</div></div>
@@ -329,7 +342,7 @@ export default function ChampionPoolMemberPage() {
 
       {/* Distribution history */}
       <section className="rixos-glass rixos-enter rounded-3xl p-5 sm:p-6" style={{ animationDelay: '300ms' }} aria-label="Distribution history">
-        <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">Pool Distribution History</h2>
+        <h2 className="text-sm font-bold uppercase tracking-widest text-violet-300">Pool Distribution History</h2>
         {!data || data.distributionHistory.length === 0 ? (
           <p className="rixos-tile mt-3 rounded-2xl px-4 py-3 text-sm text-slate-300">
             No Champion Pool cycles have been released yet — the first winner will be crowned on Day 100.
@@ -351,7 +364,8 @@ export default function ChampionPoolMemberPage() {
                 {data.distributionHistory.map((item) => (
                   <tr key={item.cycleId} className="border-b border-purple-400/10">
                     <td className="px-3 py-2.5 font-medium text-white">#{item.cycleNumber}</td>
-                    <td className="px-3 py-2.5 text-slate-200">{item.winner?.email ?? '—'}</td>
+                    <td className="px-3 py-2.5 text-slate-200"><span className="flex items-center gap-2">{/* eslint-disable-next-line @next/next/no-img-element */}
+<img src="/portal/assets/icon-trophy.png" alt="" className="h-6 w-6 shrink-0 object-contain" />{item.winner?.email ?? '—'}</span></td>
                     <td className="px-3 py-2.5 text-slate-200">
                       {item.winner ? `${item.winner.rankName} (#${item.winner.rankId})` : '—'}
                     </td>

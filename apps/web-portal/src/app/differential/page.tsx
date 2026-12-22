@@ -155,14 +155,18 @@ export default function DifferentialDashboardPage() {
       <main className="mx-auto w-full max-w-4xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
-          <div>
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+<img src="/portal/assets/icon-percentage.png" alt="" className="h-12 w-12 shrink-0 object-contain" />
+            <div>
             <h1 className="text-xl font-black tracking-tight text-white sm:text-2xl">Differential Income</h1>
             <p className="mt-0.5 text-xs text-slate-400">
               Your rank slab, leg qualification and differential earnings — calculated on eligible ROI base.
             </p>
+            </div>
           </div>
           <div className="flex shrink-0 gap-2">
-            <Link href="/dashboard/income" className="hidden rounded-xl border border-purple-400/35 bg-purple-950/50 px-3 py-2 text-[11px] font-bold text-fuchsia-200 transition hover:bg-purple-800/50 sm:inline-flex">
+            <Link href="/dashboard/income" className="hidden items-center rounded-full bg-white px-4 py-2 text-[11px] font-black text-[#17102c] shadow-[0_8px_20px_rgba(0,0,0,0.35)] transition hover:bg-violet-100 active:scale-[0.98] sm:inline-flex">
               Income Reports
             </Link>
             <button
@@ -170,10 +174,20 @@ export default function DifferentialDashboardPage() {
               onClick={() => void load()}
               disabled={loading}
               aria-label="Refresh differential data"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-purple-400/35 bg-purple-950/50 text-fuchsia-200 transition hover:bg-purple-800/50 active:scale-95 disabled:opacity-40"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-white/5 text-slate-200 transition hover:bg-white/10 active:scale-95 disabled:opacity-40"
             >
               <svg viewBox="0 0 24 24" className={`h-4.5 w-4.5 ${loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" /></svg>
             </button>
+          </div>
+        </div>
+
+        {/* Golden rank-ladder artwork */}
+        <div className="rixos-enter relative overflow-hidden rounded-3xl shadow-[0_18px_44px_rgba(0,0,0,0.5)] ring-1 ring-amber-200/20" aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/portal/assets/diff-ladder.webp" alt="" className="h-44 w-full object-cover sm:h-56" />
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-4 pb-3 pt-12">
+            <div className="text-[10px] font-black uppercase tracking-[0.22em] text-amber-200">Rank Ladder · 9 Ranks</div>
+            <div className="mt-0.5 text-sm font-bold text-white">Every step unlocks a higher differential slab</div>
           </div>
         </div>
 
@@ -181,40 +195,44 @@ export default function DifferentialDashboardPage() {
         <section className="wo-diff-panel rixos-enter overflow-hidden rounded-3xl p-4 sm:p-5" aria-label="Rank summary">
           <div className="grid items-center gap-5 sm:grid-cols-[180px_minmax(0,1fr)]">
             <div className="wo-diff-medallion flex flex-col items-center px-3 py-5 text-center">
-              <DifferentialRankBadge rankId={data.currentRank} />
+              <div className="wo-diff-float">
+                <DifferentialRankBadge rankId={data.currentRank} />
+              </div>
               <div className="mt-2 max-w-full truncate text-base font-black text-white">{data.currentRankName}</div>
-              <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
-                <span className="rounded-full border border-purple-400/45 bg-purple-500/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-[#e9d5ff]">
+              <div className="mt-1.5 space-y-0.5 text-center">
+                <div className="text-[10px] font-black uppercase tracking-widest text-amber-300">
                   ROI Slab {data.currentRoiSlabPct}%
-                </span>
+                </div>
                 {data.nextRank && (
-                  <span className="rounded-full border border-amber-400/45 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
+                  <div className="text-[10px] font-bold text-slate-400">
                     Next: {data.nextRank.rankName} · {data.nextRank.roiSlabPct}%
-                  </span>
+                  </div>
                 )}
               </div>
               <div className="mt-3 w-full px-1">
                 <div className="flex justify-between text-[9px] font-bold uppercase tracking-widest text-slate-500">
                   <span>Rank ladder</span>
-                  <span className="text-fuchsia-300">{data.currentRank} / 9</span>
+                  <span className="text-violet-300">{data.currentRank} / 9</span>
                 </div>
                 <div className="mt-2 flex justify-between" aria-hidden="true">
                   {Array.from({ length: 9 }, (_, i) => (
-                    <span key={i} className={`h-2.5 w-2.5 rounded-full border ${i < data.currentRank ? 'border-amber-300 bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.7)]' : 'border-purple-400/50 bg-purple-950'}`} />
+                    <span key={i} style={{ animationDelay: `${i * 70}ms` }} className={`wo-ladder-dot h-2.5 w-2.5 rounded-full border ${i < data.currentRank ? 'border-amber-300 bg-amber-300' : 'border-purple-400/50 bg-purple-950'}`} />
                   ))}
                 </div>
               </div>
             </div>
 
             <div className="min-w-0">
-              <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#C084FC]">Total Differential Earned</div>
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[#C084FC]">{/* eslint-disable-next-line @next/next/no-img-element */}
+<img src="/portal/assets/token-usdt.png" alt="" className="h-6 w-6 rounded-full object-contain" />Total Differential Earned</div>
               <div className="mt-1 truncate text-3xl font-black tracking-tight text-emerald-300 sm:text-4xl">
                 <AnimatedMoney value={data.totalDifferentialIncomeUsdt} />
               </div>
               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <div className="rounded-2xl bg-black/40 px-3.5 py-3">
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Same-Rank Extra (+{data.directSameRank.extraIncomeRatePct}%)</div>
-                  <div className="mt-0.5 text-base font-black text-amber-300">
+                  <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">{/* eslint-disable-next-line @next/next/no-img-element */}
+<img src="/portal/assets/icon-crown.png" alt="" className="h-6 w-6 object-contain" />Same-Rank Extra (+{data.directSameRank.extraIncomeRatePct}%)</div>
+                  <div className="mt-0.5 text-base font-black text-violet-300">
                     <AnimatedMoney value={data.totalExtraIncomeUsdt} />
                   </div>
                   <p className="mt-0.5 text-[11px] text-slate-400">
@@ -224,7 +242,7 @@ export default function DifferentialDashboardPage() {
                   </p>
                 </div>
                 <div className="rounded-2xl bg-black/40 px-3.5 py-3">
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Blocked Differential</div>
+                  <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400"><svg viewBox="0 0 24 24" className="h-4 w-4 text-rose-300" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>Blocked Differential</div>
                   <div className="mt-0.5 text-base font-black text-rose-300">
                     <AnimatedMoney value={data.blockedDifferentialUsdt} />
                   </div>
@@ -239,7 +257,7 @@ export default function DifferentialDashboardPage() {
         <section className="wo-diff-panel rixos-enter rounded-3xl p-5 sm:p-6" style={{ animationDelay: '90ms' }} aria-label="Leg qualification">
           <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-[auto_1fr]">
             <div className="mx-auto text-center">
-              <ProgressRing pct={qualificationPct} size={176} stroke={13} gradientId="qualRing">
+              <ProgressRing pct={qualificationPct} size={176} stroke={13} gradientId="qualRing" from="#8b5cf6" to="#f59e0b">
                 <div className="text-3xl font-black text-white">{fmtPct(qualificationPct)}</div>
                 <div className="mt-0.5 text-[10px] font-bold uppercase tracking-widest text-purple-300">
                   Second-leg
@@ -270,37 +288,37 @@ export default function DifferentialDashboardPage() {
                   </span>
                 </div>
                 <div className="h-4 overflow-hidden rounded-full bg-black/60">
-                  <AnimatedBar pct={(firstLeg / barScale) * 100} className="bg-gradient-to-r from-[#9333EA] to-[#A855F7]" />
+                  <AnimatedBar pct={(firstLeg / barScale) * 100} className="bg-gradient-to-r from-violet-500 to-indigo-400" />
                 </div>
               </div>
 
               <div>
                 <div className="mb-1.5 flex items-baseline justify-between gap-2">
-                  <span className="text-xs font-bold uppercase tracking-widest text-fuchsia-300">Second Leg Business</span>
+                  <span className="text-xs font-bold uppercase tracking-widest text-violet-300">Second Leg Business</span>
                   <span className="text-base font-extrabold text-white">
                     <AnimatedMoney value={data.secondLegBusinessUsdt} />
                   </span>
                 </div>
                 <div className="relative">
                   <div className="h-4 overflow-hidden rounded-full bg-black/60">
-                    <AnimatedBar pct={(secondLeg / barScale) * 100} className="bg-gradient-to-r from-[#A855F7] to-[#C084FC]" delayMs={120} />
+                    <AnimatedBar pct={(secondLeg / barScale) * 100} className="bg-gradient-to-r from-sky-500 to-cyan-400" delayMs={120} />
                   </div>
                   <div
-                    className="absolute -top-1 h-6 w-0.5 rounded bg-amber-300 shadow-[0_0_8px_rgba(245,158,11,0.8)]"
+                    className="absolute -top-1 h-6 w-0.5 rounded bg-violet-300"
                     style={{ left: `${Math.min(100, (requiredSecond / barScale) * 100)}%` }}
                     aria-hidden="true"
                   />
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-400">
                   <span>
-                    Second leg is <strong className="text-amber-200">{fmtPct(secondOfFirstPct)}</strong> of first leg
+                    Second leg is <strong className="text-violet-200">{fmtPct(secondOfFirstPct)}</strong> of first leg
                   </span>
                   <span>
                     Required target: <strong className="text-white">${data.requiredSecondLegBusinessUsdt}</strong>
                   </span>
                 </div>
                 <p className="mt-1 text-[11px] leading-snug text-purple-200/70">
-                  Rank rule: the second-leg target is <strong className="text-amber-200">25% of the first-leg target</strong> for the
+                  Rank rule: the second-leg target is <strong className="text-violet-200">25% of the first-leg target</strong> for the
                   next rank — the gold marker shows that target.
                 </p>
               </div>
@@ -310,7 +328,8 @@ export default function DifferentialDashboardPage() {
 
         {/* Flow diagram: downline ROI -> differential -> credited/blocked */}
         <section className="wo-diff-panel rixos-enter rounded-3xl p-5 sm:p-6" style={{ animationDelay: '180ms' }} aria-label="Differential flow">
-          <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">How Differential Flows</h2>
+          <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-violet-300">{/* eslint-disable-next-line @next/next/no-img-element */}
+<img src="/portal/assets/icon-percentage.png" alt="" className="h-8 w-8 object-contain" />How Differential Flows</h2>
           <svg viewBox="0 0 640 170" className="mt-4 w-full" role="img" aria-label="Differential income flow diagram">
             <defs>
               <linearGradient id="flowGold" x1="0" y1="0" x2="1" y2="0">
@@ -359,7 +378,7 @@ export default function DifferentialDashboardPage() {
 
         {/* Credited vs blocked split + same-rank */}
         <section className="wo-diff-panel rixos-enter rounded-3xl p-5 sm:p-6" style={{ animationDelay: '270ms' }} aria-label="Credited versus blocked">
-          <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">Credited vs Blocked</h2>
+          <h2 className="text-sm font-bold uppercase tracking-widest text-violet-300">Credited vs Blocked</h2>
           <div className="mt-4 grid grid-cols-1 items-center gap-5 md:grid-cols-[auto_1fr]">
             <div className="mx-auto">
               <ProgressRing pct={creditedShare} size={150} stroke={14} gradientId="splitRing" from="#10b981" to="#34d399">
@@ -370,19 +389,21 @@ export default function DifferentialDashboardPage() {
             <div className="space-y-3">
               <div className="rounded-2xl bg-black/40 px-4 py-3">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-xs font-bold uppercase tracking-widest text-emerald-300">Credited Differential</span>
+                  <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-emerald-300">{/* eslint-disable-next-line @next/next/no-img-element */}
+<img src="/portal/assets/icon-coins.png" alt="" className="h-6 w-6 object-contain" />Credited Differential</span>
                   <AnimatedMoney value={data.totalDifferentialIncomeUsdt} />
                 </div>
               </div>
               <div className="rounded-2xl bg-black/40 px-4 py-3">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-xs font-bold uppercase tracking-widest text-amber-300">Blocked Differential</span>
+                  <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-violet-300"><svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>Blocked Differential</span>
                   <AnimatedMoney value={data.blockedDifferentialUsdt} />
                 </div>
               </div>
               <div className="rounded-2xl bg-black/40 px-4 py-3">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-xs font-bold uppercase tracking-widest text-[#C084FC]">Same-Rank Extra (+{data.directSameRank.extraIncomeRatePct}%)</span>
+                  <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#C084FC]">{/* eslint-disable-next-line @next/next/no-img-element */}
+<img src="/portal/assets/icon-crown.png" alt="" className="h-6 w-6 object-contain" />Same-Rank Extra (+{data.directSameRank.extraIncomeRatePct}%)</span>
                   <AnimatedMoney value={data.totalExtraIncomeUsdt} />
                 </div>
                 <p className="mt-1 text-[11px] text-slate-400">
@@ -398,8 +419,8 @@ export default function DifferentialDashboardPage() {
         {/* Recent events */}
         <section className="wo-diff-panel rixos-enter rounded-3xl p-5 sm:p-6" style={{ animationDelay: '360ms' }} aria-label="Recent events">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">Recent Differential / Extra Income</h2>
-            <Link href="/dashboard/income" className="text-xs font-semibold text-fuchsia-300 hover:text-fuchsia-200">
+            <h2 className="text-sm font-bold uppercase tracking-widest text-violet-300">Recent Differential / Extra Income</h2>
+            <Link href="/dashboard/income" className="text-xs font-semibold text-violet-300 hover:text-violet-200">
               Income Reports &rarr;
             </Link>
           </div>
@@ -415,19 +436,19 @@ export default function DifferentialDashboardPage() {
                 return (
                   <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs">
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${isCredited ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>
-                        <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5z" /><path d="m3 13 9 5 9-5" /></svg>
-                      </span>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+{/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={e.incomeType === 'SAME_RANK_EXTRA_20' ? '/portal/assets/icon-crown.png' : '/portal/assets/icon-percentage.png'} alt="" className="h-9 w-9 shrink-0 object-contain" /> 
                       <span className="min-w-0">
                         <strong className="text-white">{e.incomeType === 'SAME_RANK_EXTRA_20' ? 'Same-Rank Extra' : 'Differential'}</strong>{' '}
                         <span className="text-slate-400">· {e.downlineRankName ?? '—'} · {new Date(e.transactionDate).toLocaleDateString()}</span>
                       </span>
                     </span>
                     <span className="flex items-center gap-2">
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${isCredited ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200' : 'border-amber-400/50 bg-amber-500/15 text-amber-200'}`}>
+                      <span className={`text-[10px] font-black uppercase tracking-wider ${isCredited ? 'text-emerald-300' : 'text-violet-300'}`}>
                         {isCredited ? 'Completed' : e.entryStatus}
                       </span>
-                      <strong className={isCredited ? 'text-emerald-300' : 'text-amber-200'}>${e.incomeAmount}</strong>
+                      <strong className={isCredited ? 'text-emerald-300' : 'text-violet-200'}>${e.incomeAmount}</strong>
                     </span>
                   </li>
                 );

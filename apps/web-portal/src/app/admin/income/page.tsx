@@ -93,7 +93,7 @@ export default function AdminIncomeMonitoringPage() {
                   onClick={() => setPeriod(p)}
                   className={`rounded-xl px-3.5 py-2 text-xs font-bold capitalize ${
                     period === p
-                      ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white'
+                      ? 'bg-gradient-to-r from-violet-600 to-violet-600 text-white'
                       : 'border border-purple-500/30 bg-[#120d24] text-slate-300'
                   }`}
                 >
@@ -105,7 +105,7 @@ export default function AdminIncomeMonitoringPage() {
               type="button"
               disabled={loading}
               onClick={() => void run()}
-              className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+              className="rounded-xl bg-gradient-to-r from-violet-600 to-violet-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
             >
               {loading ? 'Loading…' : 'Load'}
             </button>
@@ -125,7 +125,7 @@ export default function AdminIncomeMonitoringPage() {
                 {userId.trim() ? `Member ${userId.trim().slice(0, 8)}…` : 'Platform-wide'} —{' '}
                 {period === 'daily' ? 'Daily' : 'Monthly'} totals
               </h2>
-              <span className="text-sm font-extrabold text-fuchsia-300">
+              <span className="text-sm font-extrabold text-violet-300">
                 Total ${formatUsdtDisplay(totals.total)} USDT
               </span>
             </div>

@@ -225,7 +225,7 @@ export default function MemberPackagesPage() {
     <PortalShell>
       <div className="space-y-4">
         {/* Safety Gate Banner */}
-        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+        <div className="rounded-2xl border border-violet-500/40 bg-violet-500/10 px-4 py-3 text-xs text-violet-200">
           <strong>Safety Gate:</strong>{' '}
           <code>REAL_MONEY_OPERATIONS_ENABLED={String(realMoneyEnabled)}</code> —{' '}
           {realMoneyEnabled
@@ -265,7 +265,7 @@ export default function MemberPackagesPage() {
 
           <div className="rounded-xl bg-[#120d24]/90 p-3">
             <div className="text-[10px] text-slate-400">Total Combined Investment</div>
-            <div className="mt-1 text-base font-extrabold text-fuchsia-300">
+            <div className="mt-1 text-base font-extrabold text-violet-300">
               ${formatUsdtDisplay(packagesData?.capSummary.combinedInvestmentUsdt)} USDT
             </div>
             <div className="text-[10px] text-slate-400">Cumulative Qualifying Base</div>
@@ -361,8 +361,10 @@ export default function MemberPackagesPage() {
                           setPendingConfirm({ mode: 'activate', plan });
                         }
                       }}
-                      className={`wo-pkg-btn wo-pkg-btn--${state} mt-4 w-full rounded-xl px-3 py-2.5 text-xs font-black uppercase tracking-wider transition disabled:cursor-not-allowed`}
+                      className={`wo-pkg-btn wo-pkg-btn--${state} mt-4 flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-black uppercase tracking-wider transition disabled:cursor-not-allowed`}
                     >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/portal/assets/icon-package.png" alt="" className="h-5 w-5 shrink-0 object-contain" />
                       {!realMoneyEnabled
                         ? 'Disabled (Dev Safety)'
                         : state === 'active'
@@ -374,7 +376,7 @@ export default function MemberPackagesPage() {
                               : 'Activate Package'}
                     </button>
                     {insufficient && realMoneyEnabled && (state === 'available' || state === 'upgrade') && (
-                      <p className="mt-2 text-center text-[10px] font-semibold text-amber-300">
+                      <p className="mt-2 text-center text-[10px] font-semibold text-violet-300">
                         Add ${formatUsdtDisplay(diffUsdt4(needUsdt, mainBalance))} more to Main Wallet
                       </p>
                     )}
@@ -461,7 +463,7 @@ export default function MemberPackagesPage() {
 
         {/* Confirmation Dialog */}
         {pendingConfirm && (
-          <section className="rounded-2xl border border-fuchsia-400/50 bg-[#190f35] p-4 text-xs text-slate-200">
+          <section className="rounded-2xl border border-violet-400/50 bg-[#190f35] p-4 text-xs text-slate-200">
             <div className="font-bold text-white">
               {pendingConfirm.mode === 'activate'
                 ? `Confirm Activation: $${formatUsdtDisplay(pendingConfirm.plan.amountUsdt)} USDT`
@@ -472,7 +474,7 @@ export default function MemberPackagesPage() {
                 type="button"
                 disabled={!realMoneyEnabled || submitting}
                 onClick={handleConfirmAction}
-                className="rounded-xl bg-fuchsia-600 px-4 py-2 font-bold text-white disabled:opacity-40"
+                className="rounded-xl bg-violet-600 px-4 py-2 font-bold text-white disabled:opacity-40"
               >
                 {submitting ? 'Processing…' : 'Confirm'}
               </button>
@@ -514,7 +516,7 @@ export default function MemberPackagesPage() {
                           pkg.status === 'ACTIVE'
                             ? 'bg-emerald-500/20 text-emerald-300'
                             : pkg.status === 'CAPPED'
-                              ? 'bg-amber-500/20 text-amber-300'
+                              ? 'bg-violet-500/20 text-violet-300'
                               : 'bg-slate-600/30 text-slate-300'
                         }`}
                       >

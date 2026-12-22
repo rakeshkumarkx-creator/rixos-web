@@ -101,7 +101,7 @@ export default function AdminAuditLogsPage() {
               type="button"
               disabled={loading}
               onClick={() => void load()}
-              className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+              className="rounded-xl bg-gradient-to-r from-violet-600 to-violet-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
             >
               {loading ? 'Loading…' : 'Refresh'}
             </button>
@@ -146,7 +146,7 @@ export default function AdminAuditLogsPage() {
                   {r.reason && <div className="mt-0.5 text-[11px] text-slate-400">Reason: {r.reason}</div>}
                   {(r.beforeState != null || r.afterState != null) && (
                     <details className="mt-1">
-                      <summary className="cursor-pointer text-[11px] font-semibold text-fuchsia-300">
+                      <summary className="cursor-pointer text-[11px] font-semibold text-violet-300">
                         State details
                       </summary>
                       <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950/70 p-2 text-[10px] text-slate-300">

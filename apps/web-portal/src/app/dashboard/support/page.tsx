@@ -19,7 +19,7 @@ const CATEGORIES = ['Account', 'Wallet & Payments', 'Investment', 'Team & Referr
 const PRIORITIES = ['Low', 'Normal', 'High'] as const;
 
 const inputClass =
-  'w-full rounded-xl border border-purple-400/30 bg-[#120d26] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-fuchsia-400';
+  'w-full rounded-xl border border-purple-400/30 bg-[#120d26] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-violet-400';
 
 export default function MemberSupportPage() {
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
@@ -65,7 +65,7 @@ export default function MemberSupportPage() {
     <PortalShell>
       <div className="space-y-5">
         <section className="rixos-glass portfolio-glow rixos-enter rounded-3xl p-4 sm:p-5">
-          <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-fuchsia-300">Support Center</div>
+          <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-violet-300">Support Center</div>
           <h1 className="mt-1 text-xl font-black tracking-tight text-white sm:text-2xl">Help &amp; Support Tickets</h1>
           <p className="mt-1 text-xs text-slate-400">
             Raise a ticket for account, wallet, investment or technical issues — we usually respond within 24 hours on
@@ -77,7 +77,7 @@ export default function MemberSupportPage() {
         </section>
 
         <section className="rixos-glass rixos-enter scroll-mt-24 rounded-3xl p-4 sm:p-5" style={{ animationDelay: '90ms' }} id="new-ticket" aria-label="New support ticket">
-          <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">New Ticket</h2>
+          <h2 className="text-sm font-bold uppercase tracking-widest text-violet-300">New Ticket</h2>
           <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-300" htmlFor="ticket-subject">Subject</label>
@@ -126,7 +126,7 @@ export default function MemberSupportPage() {
             )}
             <button
               type="submit"
-              className="w-full rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-blue-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-purple-500/30 transition hover:brightness-110 active:scale-[0.99]"
+              className="w-full rounded-2xl bg-gradient-to-r from-violet-600 via-violet-600 to-blue-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-purple-500/30 transition hover:brightness-110 active:scale-[0.99]"
             >
               Submit Ticket
             </button>
@@ -134,7 +134,7 @@ export default function MemberSupportPage() {
         </section>
 
         <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '180ms' }} aria-label="My tickets">
-          <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">My Tickets</h2>
+          <h2 className="text-sm font-bold uppercase tracking-widest text-violet-300">My Tickets</h2>
           {loadErr && <p className="mt-3 text-xs text-rose-300">{loadErr}</p>}
           {tickets.length === 0 ? (
             <div className="rixos-tile mt-3 rounded-2xl px-4 py-6 text-center">
@@ -153,7 +153,7 @@ export default function MemberSupportPage() {
                           ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
                           : tk.status === 'IN_REVIEW'
                             ? 'border-sky-400/50 bg-sky-500/15 text-sky-200'
-                            : 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+                            : 'border-violet-400/50 bg-violet-500/15 text-violet-200'
                       }`}
                     >
                       {tk.status.replace('_', ' ')}
@@ -164,7 +164,7 @@ export default function MemberSupportPage() {
                   </div>
                   <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-300">{tk.message}</p>
                   {tk.adminReply && (
-                    <p className="mt-2 rounded-xl border border-fuchsia-400/30 bg-fuchsia-500/10 px-3 py-2 text-xs leading-relaxed text-fuchsia-100">
+                    <p className="mt-2 rounded-xl border border-violet-400/30 bg-violet-500/10 px-3 py-2 text-xs leading-relaxed text-violet-100">
                       <strong>Support:</strong> {tk.adminReply}
                     </p>
                   )}
@@ -174,9 +174,9 @@ export default function MemberSupportPage() {
           )}
           <p className="mt-4 text-[11px] text-slate-500">
             For wallet or login issues, also check{' '}
-            <Link href="/dashboard/wallets" className="font-semibold text-fuchsia-300 hover:text-fuchsia-200">My Wallets</Link>{' '}
+            <Link href="/dashboard/wallets" className="font-semibold text-violet-300 hover:text-violet-200">My Wallets</Link>{' '}
             and your{' '}
-            <Link href="/dashboard/profile" className="font-semibold text-fuchsia-300 hover:text-fuchsia-200">Profile settings</Link>.
+            <Link href="/dashboard/profile" className="font-semibold text-violet-300 hover:text-violet-200">Profile settings</Link>.
           </p>
         </section>
       </div>

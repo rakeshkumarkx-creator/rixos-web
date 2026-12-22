@@ -1,6 +1,9 @@
 import { Body, Controller, Get, Ip, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { AuthService, SESSION_COOKIE_NAME, SessionMeta, sessionCookieAttributes } from './auth.service';
 import { AuthenticatedUser } from './auth.types';
+import { Role } from '@prisma/client';
+import { Roles } from './roles.decorator';
+import { RolesGuard } from './roles.guard';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
 interface CookieResponse {
@@ -28,6 +31,9 @@ export class AuthController {
       password: string;
       referralCode?: string;
       sponsorReferralCode?: string;
+      phone?: string;
+      gender?: string;
+      transactionPassword?: string;
       placementSide?: 'LEFT' | 'RIGHT';
       preferredPackage?: string;
       bep20WalletAddress?: string;
@@ -39,6 +45,23 @@ export class AuthController {
     const { user, sessionToken, expiresAt } = await this.authService.registerMember(body, this.meta(req));
     res.cookie(SESSION_COOKIE_NAME, sessionToken, sessionCookieAttributes(expiresAt));
     return { user };
+  }
+
+  @Post('forgot-password')
+  async forgotPassword(
+    @Body() body: { usernameOrEmail?: string; contactEmail?: string; message?: string },
+  ) {
+    return this.authService.requestPasswordReset(body ?? {});
+  }
+
+  @Post('transaction-password')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.MEMBER, Role.SUPER_ADMIN)
+  async setTransactionPassword(
+    @Req() req: { user: AuthenticatedUser },
+    @Body() body: { accountPassword: string; newTransactionPassword: string },
+  ) {
+    return this.authService.setTransactionPassword(req.user.userId, body ?? ({} as never));
   }
 
   @Post('login')

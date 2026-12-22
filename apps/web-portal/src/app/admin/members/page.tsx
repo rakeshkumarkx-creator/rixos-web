@@ -205,7 +205,7 @@ export default function AdminMembersPage() {
                 onClick={() => void loadMembers()}
                 disabled={loading}
                 aria-label="Refresh members"
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-purple-400/35 bg-purple-950/50 text-fuchsia-200 transition hover:bg-purple-800/50 active:scale-95 disabled:opacity-40"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-purple-400/35 bg-purple-950/50 text-violet-200 transition hover:bg-purple-800/50 active:scale-95 disabled:opacity-40"
               >
                 <svg viewBox="0 0 24 24" className={`h-4.5 w-4.5 ${loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" /></svg>
               </button>
@@ -225,7 +225,7 @@ export default function AdminMembersPage() {
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by User ID, username, email or referral code…"
               aria-label="Search members"
-              className="min-h-11 w-full flex-1 rounded-xl border border-purple-400/30 bg-[#061733] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-fuchsia-400"
+              className="min-h-11 w-full flex-1 rounded-xl border border-purple-400/30 bg-[#061733] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-violet-400"
             />
             <div className="flex gap-2">
               <select
@@ -322,7 +322,7 @@ export default function AdminMembersPage() {
                         type="button"
                         onClick={() => void handleCopyId(m)}
                         aria-label={`Copy member ID ${m.referralCode}`}
-                        className="rounded-md border border-purple-400/35 bg-purple-950/50 px-1.5 py-0.5 text-[9px] font-bold text-fuchsia-200 transition hover:bg-purple-800/50 active:scale-95"
+                        className="rounded-md border border-purple-400/35 bg-purple-950/50 px-1.5 py-0.5 text-[9px] font-bold text-violet-200 transition hover:bg-purple-800/50 active:scale-95"
                       >
                         Copy
                       </button>
@@ -337,7 +337,7 @@ export default function AdminMembersPage() {
                     <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">Active Pkg</div>
                   </div>
                   <div className="rounded-xl bg-black/40 px-2 py-2">
-                    <div className="truncate text-xs font-black text-fuchsia-200">${formatUsdtDisplay(m.mainUsdtBalance)}</div>
+                    <div className="truncate text-xs font-black text-violet-200">${formatUsdtDisplay(m.mainUsdtBalance)}</div>
                     <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">Main Wallet</div>
                   </div>
                   <div className="rounded-xl bg-black/40 px-2 py-2">
@@ -389,7 +389,7 @@ export default function AdminMembersPage() {
                       setAdjAmount('');
                       setAdjReason('');
                     }}
-                    className="min-h-11 rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/12 px-3 text-xs font-black uppercase tracking-wider text-fuchsia-100 transition hover:bg-fuchsia-500/20 active:scale-[0.98] disabled:opacity-40"
+                    className="min-h-11 rounded-xl border border-violet-400/40 bg-violet-500/12 px-3 text-xs font-black uppercase tracking-wider text-violet-100 transition hover:bg-violet-500/20 active:scale-[0.98] disabled:opacity-40"
                   >
                     Adjust Wallet
                   </button>
@@ -400,7 +400,7 @@ export default function AdminMembersPage() {
                       setPwModalMember(m);
                       setNewPassword('');
                     }}
-                    className="min-h-11 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 text-xs font-black uppercase tracking-wider text-amber-100 transition hover:bg-amber-500/20 active:scale-[0.98] disabled:opacity-40"
+                    className="min-h-11 rounded-xl border border-violet-400/40 bg-violet-500/10 px-3 text-xs font-black uppercase tracking-wider text-violet-100 transition hover:bg-violet-500/20 active:scale-[0.98] disabled:opacity-40"
                   >
                     Reset Password
                   </button>
@@ -416,7 +416,7 @@ export default function AdminMembersPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-sm">
           <form
             onSubmit={handleWalletAdjust}
-            className="w-full max-w-md rounded-2xl border border-fuchsia-400/40 bg-[#140e29] p-5 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-violet-400/40 bg-[#140e29] p-5 shadow-2xl"
           >
             <h2 className="text-sm font-extrabold text-white">
               Adjust Wallet — {walletModalMember.username}
@@ -470,7 +470,7 @@ export default function AdminMembersPage() {
               <button
                 type="submit"
                 disabled={busyId === walletModalMember.id}
-                className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white"
+                className="rounded-xl bg-gradient-to-r from-violet-600 to-violet-600 px-4 py-2 text-xs font-bold text-white"
               >
                 Confirm {adjDirection}
               </button>
@@ -484,7 +484,7 @@ export default function AdminMembersPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-sm">
           <form
             onSubmit={handleResetPassword}
-            className="w-full max-w-md rounded-2xl border border-amber-400/40 bg-[#140e29] p-5 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-violet-400/40 bg-[#140e29] p-5 shadow-2xl"
           >
             <h2 className="text-sm font-extrabold text-white">
               Reset Password — {pwModalMember.username}
@@ -515,7 +515,7 @@ export default function AdminMembersPage() {
               <button
                 type="submit"
                 disabled={busyId === pwModalMember.id}
-                className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950"
+                className="rounded-xl bg-violet-500 px-4 py-2 text-xs font-bold text-slate-950"
               >
                 Reset Password
               </button>

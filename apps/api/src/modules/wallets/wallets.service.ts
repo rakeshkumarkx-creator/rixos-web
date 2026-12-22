@@ -22,6 +22,13 @@ export class WalletsService {
 
   async getWalletSummary(userId: string) {
     const wallet = await this.ensureWallet(userId);
+    const account =
+      typeof this.prisma.user?.findUnique === 'function'
+        ? await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: { transactionPasswordHash: true },
+          })
+        : null;
     return {
       userId: wallet.userId,
       mainUsdtBalance: wallet.mainUsdtBalance.toString(),
@@ -34,6 +41,7 @@ export class WalletsService {
       totalDeposited: wallet.totalDeposited.toString(),
       totalWithdrawn: wallet.totalWithdrawn.toString(),
       earningWithdrawn: ((wallet as unknown as { earningWithdrawn?: { toString(): string } }).earningWithdrawn ?? { toString: () => '0' }).toString(),
+      transactionPasswordSet: Boolean(account?.transactionPasswordHash),
       updatedAt: wallet.updatedAt,
     };
   }

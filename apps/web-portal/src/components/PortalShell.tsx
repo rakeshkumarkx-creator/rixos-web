@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { isRealMoneyOperationsEnabled } from '@rixos/shared-config';
@@ -44,8 +44,11 @@ const MEMBER_GROUPS: NavGroup[] = [
     icon: 'user',
     items: [
       { href: '/dashboard/profile', label: 'My Profile', icon: 'user' },
+      { href: '/dashboard/profile#edit-profile', label: 'Payout Wallet Address', icon: 'wallet' },
       { href: '/dashboard/profile', label: 'KYC Verification', icon: 'idcard' },
       { href: '/dashboard/profile#change-password', label: 'Security (Password & 2FA)', icon: 'lock' },
+      { href: '/forgot-password', label: 'Forgot Password', icon: 'lock' },
+      { href: '/dashboard/profile#transaction-password', label: 'Transaction Password', icon: 'shield' },
       { href: '/dashboard/profile#edit-profile', label: 'Account Settings', icon: 'sliders' },
     ],
   },
@@ -68,7 +71,8 @@ const MEMBER_GROUPS: NavGroup[] = [
     items: [
       { href: '/dashboard/packages', label: 'Buy Package', icon: 'target' },
       { href: '/dashboard/packages', label: 'My Investments', icon: 'layers' },
-      { href: '/dashboard/income?type=PERSONAL_ROI', label: 'ROI Earnings', icon: 'chart' },
+      { href: '/dashboard/income/roi', label: 'ROI Earnings', icon: 'chart' },
+      { href: '/dashboard#daily-roi-spin', label: 'Daily ROI Spin', icon: 'clock' },
       { href: '/dashboard/packages', label: 'Upgrade Package', icon: 'up' },
     ],
   },
@@ -77,14 +81,14 @@ const MEMBER_GROUPS: NavGroup[] = [
     label: 'My Network',
     icon: 'users',
     items: [
-      { href: '/dashboard', label: 'Invite & Refer', icon: 'share' },
-      { href: '/dashboard/team', label: 'Direct Referrals', icon: 'user' },
-      { href: '/dashboard/team', label: 'Team / Downline', icon: 'users' },
-      { href: '/dashboard/team', label: 'Level Team', icon: 'layers' },
-      { href: '/dashboard/team', label: 'Genealogy (Tree View)', icon: 'share' },
-      { href: '/dashboard/team', label: 'Team Business', icon: 'briefcase' },
-      { href: '/dashboard/team', label: "Today's Business", icon: 'chart' },
-      { href: '/dashboard/team', label: 'Total Business', icon: 'chart' },
+      { href: '/dashboard#referral', label: 'Invite & Refer', icon: 'share' },
+      { href: '/dashboard/team?view=direct', label: 'Direct Referrals', icon: 'user' },
+      { href: '/dashboard/team?view=downline', label: 'Team / Downline', icon: 'users' },
+      { href: '/dashboard/team?view=levels', label: 'Level Team', icon: 'layers' },
+      { href: '/dashboard/team?view=genealogy', label: 'Genealogy (Tree View)', icon: 'share' },
+      { href: '/dashboard/team?view=business', label: 'Team Business', icon: 'briefcase' },
+      { href: '/dashboard/team?view=today', label: "Today's Business", icon: 'chart' },
+      { href: '/dashboard/team?view=total', label: 'Total Business', icon: 'chart' },
     ],
   },
   {
@@ -94,12 +98,12 @@ const MEMBER_GROUPS: NavGroup[] = [
     items: [
       { href: '/dashboard/income', label: 'Income Overview', icon: 'chart' },
       { href: '/differential', label: 'Differential Income', icon: 'target' },
-      { href: '/dashboard/income?type=DIRECT_REFERRAL', label: 'Direct Income', icon: 'user' },
-      { href: '/dashboard/income?type=GENERATION_LEVEL', label: 'Generation Income', icon: 'layers' },
-      { href: '/dashboard/income?type=SAME_RANK_EXTRA_20', label: 'Same Rank Extra', icon: 'award' },
-      { href: '/dashboard/income?type=EXCELLENCE_AWARD', label: 'Excellence Income', icon: 'trophy' },
+      { href: '/dashboard/income/direct', label: 'Direct Income', icon: 'user' },
+      { href: '/dashboard/income/level', label: 'Generation Income', icon: 'layers' },
+      { href: '/dashboard/income/same-rank', label: 'Same Rank Extra', icon: 'award' },
+      { href: '/dashboard/income/excellence', label: 'Excellence Income', icon: 'trophy' },
       { href: '/dashboard/team-rewards', label: 'Team Business Reward', icon: 'briefcase' },
-      { href: '/dashboard/income?type=PERSONAL_ROI', label: 'Daily ROI Income', icon: 'clock' },
+      { href: '/dashboard/income/roi', label: 'Daily ROI Income', icon: 'clock' },
       { href: '/champion-pool', label: 'Leadership Champion Pool', icon: 'trophy' },
     ],
   },
@@ -111,6 +115,18 @@ const MEMBER_GROUPS: NavGroup[] = [
       { href: '/dashboard/profile', label: 'My Rank', icon: 'award' },
       { href: '/dashboard/team-rewards', label: 'Rewards', icon: 'trophy' },
     ],
+  },
+  {
+    id: 'champion-pool',
+    label: 'Champion Pool',
+    icon: 'trophy',
+    items: [{ href: '/champion-pool', label: 'Leadership Champion Pool', icon: 'trophy' }],
+  },
+  {
+    id: 'leadership',
+    label: 'Leadership',
+    icon: 'award',
+    items: [{ href: '/dashboard/leadership', label: 'Our Leadership', icon: 'award' }],
   },
   {
     id: 'game',
@@ -238,28 +254,28 @@ function NavAccordion({
     });
 
   return (
-    <nav className="nav-scroll min-h-0 flex-1 space-y-2 overflow-y-auto pb-1 pr-1" aria-label="Portal navigation">
+    <nav className="nav-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto pb-1 pr-1" aria-label="Portal navigation">
       {groups.map((group) => {
         const single = group.items.length === 1;
         const open = single || openIds.has(group.id);
         const groupActive = group.items.some((i) => i === activeItem);
-        const headerCls = `flex w-full items-center justify-between gap-2 rounded-full border px-2.5 py-2 text-left transition ${
+        const headerCls = `flex w-full items-center justify-between gap-2 rounded-full border px-2.5 py-1.5 text-left transition ${
           groupActive && !open
-            ? 'border-fuchsia-400/60 bg-gradient-to-r from-violet-600/80 to-fuchsia-600/70 text-white shadow-lg shadow-purple-500/30'
+            ? 'border-violet-400/60 bg-gradient-to-r from-violet-600/80 to-violet-600/70 text-white shadow-lg shadow-purple-500/30'
             : 'border-white/10 bg-[#0d0d13] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:border-purple-400/40'
         }`;
         const headerInner = (
           <>
-            <span className="flex min-w-0 items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white shadow-md shadow-purple-600/40">
-                <Icon name={group.icon} size={16} />
+            <span className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-violet-600 text-white shadow-md shadow-purple-600/40">
+                <Icon name={group.icon} size={14} />
               </span>
-              <span className="truncate text-[13px] font-bold">{group.label}</span>
+              <span className="truncate text-xs font-bold">{group.label}</span>
             </span>
             {!single && (
               <svg
                 viewBox="0 0 24 24"
-                className={`h-4 w-4 shrink-0 text-fuchsia-300 transition-transform duration-300 ${open ? 'rotate-180' : ''}`}
+                className={`h-4 w-4 shrink-0 text-violet-300 transition-transform duration-300 ${open ? 'rotate-180' : ''}`}
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2.4"
@@ -298,14 +314,14 @@ function NavAccordion({
                           href={item.href}
                           onClick={onNavigate}
                           aria-current={active ? 'page' : undefined}
-                          className={`group flex items-center gap-2.5 rounded-full px-2.5 py-2 text-xs font-semibold transition active:scale-[0.99] ${
+                          className={`group flex items-center gap-2.5 rounded-full px-2.5 py-1.5 text-xs font-semibold transition active:scale-[0.99] ${
                             active
-                              ? 'bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 text-white shadow-lg shadow-purple-500/35'
+                              ? 'bg-gradient-to-r from-violet-600 via-purple-600 to-violet-600 text-white shadow-lg shadow-purple-500/35'
                               : 'text-slate-300 hover:bg-purple-500/15 hover:text-white'
                           }`}
                         >
-                          <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${active ? 'bg-white/20 text-white' : 'bg-purple-500/20 text-fuchsia-300'}`}>
-                            <Icon name={item.icon} size={12} />
+                          <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md ${active ? 'bg-white/20 text-white' : 'bg-purple-500/20 text-violet-300'}`}>
+                            <Icon name={item.icon} size={11} />
                           </span>
                           <span className="min-w-0 flex-1 truncate">{item.label}</span>
                           <span className={active ? 'text-white' : 'text-slate-500'}>&rsaquo;</span>
@@ -331,6 +347,23 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const [headerHidden, setHeaderHidden] = useState(false);
+  const lastScrollYRef = useRef(0);
+
+  // Hide the top bar while scrolling down (more reading space); bring it
+  // back as soon as the user scrolls up or returns near the top.
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY;
+      const last = lastScrollYRef.current;
+      if (y > 140 && y > last + 8) setHeaderHidden(true);
+      else if (y < last - 4 || y <= 140) setHeaderHidden(false);
+      lastScrollYRef.current = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   const [bellOpen, setBellOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
@@ -409,8 +442,12 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
     };
   }, [requireAdmin, router]);
 
-  const handleLogout = () => {
-    void logoutSession();
+  const handleLogout = async () => {
+    // Await the server-side logout (cookie revoke) before routing to /login,
+    // otherwise the still-valid session could bounce the user straight back
+    // to the dashboard from the portal root.
+    await logoutSession();
+    clearAccessToken();
     router.replace('/login');
   };
 
@@ -419,7 +456,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
     if (ok) {
       window.location.href = '/portal/admin/members';
     } else {
-      handleLogout();
+      await handleLogout();
     }
   };
 
@@ -437,6 +474,32 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
   const spaceLabel = inAdminSpace ? 'CONTROL ROOM' : 'MEMBER SPACE';
   const homeHref = inAdminSpace ? '/admin' : '/dashboard';
 
+  const handleDockMove = (e: React.MouseEvent) => {
+    if (typeof window === 'undefined' || !window.matchMedia('(pointer: fine)').matches) return;
+    const dock = dockRef.current;
+    if (!dock) return;
+    const r = dock.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    dock.style.transform = `rotateX(${((y - r.height / 2) / 8).toFixed(2)}deg) rotateY(${(-(x - r.width / 2) / 16).toFixed(2)}deg)`;
+    dock.style.setProperty('--dock-x', `${x}px`);
+    dock.style.setProperty('--dock-y', `${y}px`);
+    dock.querySelectorAll<HTMLElement>('.rixos-dock-item').forEach((item) => {
+      const b = item.getBoundingClientRect();
+      const d = Math.abs(e.clientX - (b.left + b.width / 2));
+      const scale = d < 110 ? 1 + 0.32 * Math.pow(1 - d / 110, 1.5) : 1;
+      item.style.transform = `scale(${scale}) translateY(${-(scale - 1) * 14}px)`;
+    });
+  };
+  const handleDockLeave = () => {
+    const dock = dockRef.current;
+    if (!dock) return;
+    dock.style.transform = '';
+    dock.querySelectorAll<HTMLElement>('.rixos-dock-item').forEach((item) => {
+      item.style.transform = '';
+    });
+  };
+
   return (
     <div className="min-h-screen pb-24 lg:flex lg:pb-0">
       {/* Desktop Sidebar (Glowing Pill Navigation) */}
@@ -449,7 +512,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
           />
           <div>
             <div className="text-base font-black tracking-wider text-white">
-              RIXOS <span className="text-fuchsia-400">GLOBAL</span>
+              RIXOS <span className="text-violet-400">GLOBAL</span>
             </div>
             <div className="text-[10px] font-bold tracking-[0.2em] text-slate-400">{spaceLabel}</div>
           </div>
@@ -457,7 +520,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
 
         {/* User Profile Pill Card */}
         <div className="mb-4 flex items-center gap-3 rounded-2xl border border-purple-500/30 bg-[#100b22]/90 p-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-600 text-xs font-black text-white shadow-md shadow-purple-500/40">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-violet-500 to-violet-600 text-xs font-black text-white shadow-md shadow-purple-500/40">
             {user.profilePhotoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={user.profilePhotoUrl} alt="" className="h-full w-full rounded-full object-cover" />
@@ -483,13 +546,13 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
           {adminUser && !inAdminSpace && (
             <Link
               href="/admin"
-              className="block w-full rounded-full border border-fuchsia-400/45 bg-fuchsia-500/15 px-3 py-2 text-center text-xs font-bold text-fuchsia-200 hover:bg-fuchsia-500/25"
+              className="block w-full rounded-full border border-violet-400/45 bg-violet-500/15 px-3 py-2 text-center text-xs font-bold text-violet-200 hover:bg-violet-500/25"
             >
               Open Admin Control Room
             </Link>
           )}
           <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-[#0d141d] px-3 py-2 text-[11px] font-medium text-slate-200">
-            <span className={`h-2 w-2 rounded-full ${realMoneyEnabled ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+            <span className={`h-2 w-2 rounded-full ${realMoneyEnabled ? 'bg-emerald-400' : 'bg-violet-400'}`} />
             <span className="truncate">
               {realMoneyEnabled ? 'Live Operations Enabled' : 'Sandbox Safety Gate Active'}
             </span>
@@ -507,7 +570,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
       {/* Main Column */}
       <div className="flex-1">
         {/* Top App Bar */}
-        <header className="sticky top-0 z-30 border-b border-purple-500/20 bg-[#070511]/90 backdrop-blur-xl">
+        <header className={`portal-topbar sticky top-0 z-30 transition-transform duration-300 ease-out ${headerHidden ? '-translate-y-full' : 'translate-y-0'}`}>
           <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
             <button
               type="button"
@@ -526,11 +589,11 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               <img
                 src="/portal/assets/rixos-logo-official.png"
                 alt="RIXOS GLOBAL"
-                className="h-8 w-8 rounded-lg border border-fuchsia-400/50 object-cover shadow-md shadow-purple-500/30"
+                className="h-8 w-8 rounded-lg border border-violet-400/50 object-cover shadow-md shadow-purple-500/30"
               />
               <div className="leading-none">
                 <div className="text-sm font-black tracking-wider text-white">RIXOS</div>
-                <div className="text-[9px] tracking-[0.25em] text-fuchsia-300">
+                <div className="text-[9px] tracking-[0.25em] text-violet-300">
                   {inAdminSpace ? 'ADMIN' : 'GLOBAL'}
                 </div>
               </div>
@@ -546,7 +609,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
                 onClick={toggleTheme}
                 aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to night mode'}
                 title={theme === 'dark' ? 'Light mode' : 'Night mode'}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-purple-500/30 bg-purple-950/50 text-amber-200 transition hover:bg-purple-800/50"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-purple-500/30 bg-purple-950/50 text-violet-200 transition hover:bg-purple-800/50"
               >
                 {theme === 'dark' ? (
                   <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -570,14 +633,14 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
                   <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                 </svg>
                 {(notifAnnouncement || notifSpin) && (
-                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-fuchsia-400 shadow-[0_0_6px_rgba(217,70,239,0.9)]" aria-hidden="true" />
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-violet-400 shadow-[0_0_6px_rgba(217,70,239,0.9)]" aria-hidden="true" />
                 )}
               </button>
 
               <Link
                 href={inAdminSpace ? '/admin/settings' : '/dashboard/profile'}
                 aria-label={inAdminSpace ? 'Admin Settings' : 'Member Profile'}
-                className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-fuchsia-400/50 bg-gradient-to-br from-violet-600/70 to-fuchsia-600/70 text-xs font-bold text-white"
+                className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-violet-400/50 bg-gradient-to-br from-violet-600/70 to-violet-600/70 text-xs font-bold text-white"
               >
                 {photoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -592,9 +655,9 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
                   <div className="font-bold text-white">Notifications</div>
                   <div className="mt-2 space-y-2">
                     {notifAnnouncement && (
-                      <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2">
-                        <div className="text-[10px] font-bold uppercase tracking-widest text-amber-300">Announcement</div>
-                        <p className="mt-0.5 text-[11px] text-amber-100">{notifAnnouncement}</p>
+                      <div className="rounded-xl border border-violet-400/40 bg-violet-500/10 px-3 py-2">
+                        <div className="text-[10px] font-bold uppercase tracking-widest text-violet-300">Announcement</div>
+                        <p className="mt-0.5 text-[11px] text-violet-100">{notifAnnouncement}</p>
                       </div>
                     )}
                     {notifSpin && (
@@ -626,7 +689,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
 
         {/* Read-Only View-As Banner */}
         {user.impersonatedByAdminId && (
-          <div className="border-b border-amber-400/40 bg-amber-500/15 px-4 py-2 text-xs text-amber-200">
+          <div className="border-b border-violet-400/40 bg-violet-500/15 px-4 py-2 text-xs text-violet-200">
             <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
               <span>
                 <strong>View-As Mode (Full Access · Audited):</strong> Operating as member{' '}
@@ -635,7 +698,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               <button
                 type="button"
                 onClick={handleExitViewAs}
-                className="rounded-lg border border-amber-300/60 bg-amber-500/20 px-3 py-1 text-[11px] font-bold text-amber-100 hover:bg-amber-500/35"
+                className="rounded-lg border border-violet-300/60 bg-violet-500/20 px-3 py-1 text-[11px] font-bold text-violet-100 hover:bg-violet-500/35"
               >
                 Exit View-As &rarr;
               </button>
@@ -654,16 +717,16 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
             className="fixed inset-0 bg-black/75 backdrop-blur-sm"
             onClick={() => setDrawerOpen(false)}
           />
-          <div className="member-drawer relative z-10 flex w-72 flex-col border-r border-purple-500/30 bg-[#050505] p-4">
-            <div className="mb-4 flex items-center justify-between">
+          <div className="member-drawer relative z-10 flex h-full w-64 max-w-[85vw] flex-col border-r border-purple-500/30">
+            <div className="flex items-center justify-between px-4 pt-4">
               <div className="flex items-center gap-2.5">
                 <img
                   src="/portal/assets/rixos-logo-official.png"
                   alt="RIXOS GLOBAL"
-                  className="h-9 w-9 rounded-xl border border-fuchsia-400/50 object-cover"
+                  className="h-9 w-9 rounded-xl border border-violet-400/50 object-cover"
                 />
                 <div className="text-sm font-black tracking-wider text-white">
-                  RIXOS <span className="text-fuchsia-400">GLOBAL</span>
+                  RIXOS <span className="text-violet-400">GLOBAL</span>
                 </div>
               </div>
               <button
@@ -676,8 +739,9 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               </button>
             </div>
 
+            <div className="drawer-scroll mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
             <div className="mb-4 flex items-center gap-3 rounded-2xl border border-purple-500/30 bg-[#100b22] p-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-600 text-xs font-black text-white">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-violet-500 to-violet-600 text-xs font-black text-white">
                 {user.profilePhotoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={user.profilePhotoUrl} alt="" className="h-full w-full rounded-full object-cover" />
@@ -699,11 +763,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
 
             <NavAccordion groups={navGroups} pathname={pathname} onNavigate={() => setDrawerOpen(false)} />
 
-            <div className="mt-4 space-y-2 border-t border-purple-500/20 pt-3">
-              <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-[#0d141d] px-3 py-2 text-[11px] text-slate-200">
-                <span className={`h-2 w-2 rounded-full ${realMoneyEnabled ? 'bg-emerald-400' : 'bg-amber-400'}`} />
-                <span>{realMoneyEnabled ? 'Live Operations' : 'Verified Credits Only'}</span>
-              </div>
+            <div className="mt-4 border-t border-purple-500/20 pt-3">
               <button
                 type="button"
                 onClick={handleLogout}
@@ -712,17 +772,25 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
                 Logout
               </button>
             </div>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation — floating glass dock (Navigation-Bar-6 style) */}
       {inAdminSpace ? (
         <nav
           aria-label="Admin Bottom Navigation"
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-purple-500/30 bg-[#090616]/95 backdrop-blur-xl lg:hidden"
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center pb-[max(10px,env(safe-area-inset-bottom))] lg:hidden"
+          style={{ perspective: '900px' }}
         >
-          <div className="mx-auto grid max-w-md grid-cols-5 items-center px-2 pb-2 pt-1.5 text-center text-[10px]">
+          <div
+            ref={dockRef}
+            onMouseMove={handleDockMove}
+            onMouseLeave={handleDockLeave}
+            className="rixos-dock pointer-events-auto"
+          >
+            <div className="rixos-dock-sheen" aria-hidden="true" />
             {[
               { href: '/admin', label: 'Control', icon: 'shield', match: pathname === '/admin' },
               { href: '/admin/members', label: 'Members', icon: 'users', match: pathname.startsWith('/admin/members') },
@@ -733,87 +801,82 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               <Link
                 key={tab.href}
                 href={tab.href}
-                className={`flex flex-col items-center gap-1 py-1.5 ${
-                  tab.match ? 'wo-bottom-nav-active font-bold text-white' : 'text-slate-400'
-                }`}
+                aria-label={tab.label}
+                className={`rixos-dock-item ${tab.match ? 'is-active' : ''}`}
               >
-                <Icon name={tab.icon} size={18} />
-                <span>{tab.label}</span>
+                <span className="rixos-dock-tile"><Icon name={tab.icon} size={20} /></span>
+                <span className="mt-1 text-[9px] font-bold leading-none">{tab.label}</span>
+                <span className="rixos-dock-dot" aria-hidden="true" />
               </Link>
             ))}
           </div>
         </nav>
       ) : (
-        /* Image 4: 7-Slot RIXOS Member Bottom Nav with Glowing Center R Packages Button */
         <nav
           aria-label="Member Bottom Navigation"
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-purple-500/30 bg-[#090616]/95 backdrop-blur-xl lg:hidden"
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center pb-[max(10px,env(safe-area-inset-bottom))] lg:hidden"
+          style={{ perspective: '900px' }}
         >
-          <div className="mx-auto grid max-w-md grid-cols-7 items-center px-1.5 pb-2 pt-1.5 text-center text-[10px]">
+          <div
+            ref={dockRef}
+            onMouseMove={handleDockMove}
+            onMouseLeave={handleDockLeave}
+            className="rixos-dock pointer-events-auto"
+          >
+            <div className="rixos-dock-sheen" aria-hidden="true" />
             <Link
               href="/dashboard"
-              className={`flex flex-col items-center gap-1 py-1.5 ${
-                pathname === '/dashboard' ? 'wo-bottom-nav-active font-bold text-white' : 'text-slate-400'
-              }`}
+              aria-label="Home"
+              className={`rixos-dock-item ${pathname === '/dashboard' ? 'is-active' : ''}`}
             >
-              <Icon name="home" size={18} />
-              <span>Home</span>
+              <span className="rixos-dock-tile"><Icon name="home" size={20} /></span>
+              <span className="mt-1 text-[9px] font-bold leading-none">Home</span>
+              <span className="rixos-dock-dot" aria-hidden="true" />
             </Link>
             <Link
               href="/dashboard/team"
-              className={`flex flex-col items-center gap-1 py-1.5 ${
-                pathname.startsWith('/dashboard/team') ? 'wo-bottom-nav-active font-bold text-white' : 'text-slate-400'
-              }`}
+              aria-label="Team"
+              className={`rixos-dock-item ${pathname.startsWith('/dashboard/team') ? 'is-active' : ''}`}
             >
-              <Icon name="users" size={18} />
-              <span>Team</span>
+              <span className="rixos-dock-tile"><Icon name="users" size={20} /></span>
+              <span className="mt-1 text-[9px] font-bold leading-none">Team</span>
+              <span className="rixos-dock-dot" aria-hidden="true" />
             </Link>
             <Link
               href="/dashboard/game-zone"
-              className={`flex flex-col items-center gap-1 py-1.5 ${
-                pathname.startsWith('/dashboard/game-zone') ? 'wo-bottom-nav-active font-bold text-white' : 'text-slate-400'
-              }`}
+              aria-label="Game Zone"
+              className={`rixos-dock-item ${pathname.startsWith('/dashboard/game-zone') ? 'is-active' : ''}`}
             >
-              <Icon name="game" size={18} />
-              <span>Game Zone</span>
+              <span className="rixos-dock-tile"><Icon name="game" size={20} /></span>
+              <span className="mt-1 text-[9px] font-bold leading-none">Game Zone</span>
+              <span className="rixos-dock-dot" aria-hidden="true" />
             </Link>
-
-            <Link
-              href="/dashboard/packages"
-              aria-label="RIXOS Packages"
-              className="-mt-4 flex items-center justify-center"
-            >
-              <span className="rixos-spin-glow flex h-12 w-12 items-center justify-center rounded-full border-2 border-fuchsia-400 bg-gradient-to-br from-violet-600 via-fuchsia-600 to-blue-600 text-lg font-black text-white shadow-lg shadow-fuchsia-500/40">
-                R
-              </span>
-            </Link>
-
             <Link
               href="/dashboard/wallets"
-              className={`flex flex-col items-center gap-1 py-1.5 ${
-                pathname.startsWith('/dashboard/wallets') ? 'wo-bottom-nav-active font-bold text-white' : 'text-slate-400'
-              }`}
+              aria-label="Wallet"
+              className={`rixos-dock-item ${pathname.startsWith('/dashboard/wallets') ? 'is-active' : ''}`}
             >
-              <Icon name="wallet" size={18} />
-              <span>Wallet</span>
+              <span className="rixos-dock-tile"><Icon name="wallet" size={20} /></span>
+              <span className="mt-1 text-[9px] font-bold leading-none">Wallet</span>
+              <span className="rixos-dock-dot" aria-hidden="true" />
             </Link>
             <Link
               href="/dashboard/income"
-              className={`flex flex-col items-center gap-1 py-1.5 ${
-                pathname.startsWith('/dashboard/income') ? 'wo-bottom-nav-active font-bold text-white' : 'text-slate-400'
-              }`}
+              aria-label="Reports"
+              className={`rixos-dock-item ${pathname.startsWith('/dashboard/income') ? 'is-active' : ''}`}
             >
-              <Icon name="reports" size={18} />
-              <span>Reports</span>
+              <span className="rixos-dock-tile"><Icon name="reports" size={20} /></span>
+              <span className="mt-1 text-[9px] font-bold leading-none">Reports</span>
+              <span className="rixos-dock-dot" aria-hidden="true" />
             </Link>
             <Link
               href="/dashboard/profile"
-              className={`flex flex-col items-center gap-1 py-1.5 ${
-                pathname.startsWith('/dashboard/profile') ? 'wo-bottom-nav-active font-bold text-white' : 'text-slate-400'
-              }`}
+              aria-label="Profile"
+              className={`rixos-dock-item ${pathname.startsWith('/dashboard/profile') ? 'is-active' : ''}`}
             >
-              <Icon name="user" size={18} />
-              <span>Profile</span>
+              <span className="rixos-dock-tile"><Icon name="user" size={20} /></span>
+              <span className="mt-1 text-[9px] font-bold leading-none">Profile</span>
+              <span className="rixos-dock-dot" aria-hidden="true" />
             </Link>
           </div>
         </nav>

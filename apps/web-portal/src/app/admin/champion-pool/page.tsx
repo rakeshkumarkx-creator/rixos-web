@@ -282,8 +282,8 @@ export default function AdminChampionPoolPage() {
             Approve & Release 100% Pool
           </button>
         ) : (
-          <div className="mt-4 rounded-lg border border-amber-600/60 bg-amber-950/30 p-4">
-            <p className="text-sm font-medium text-amber-200">
+          <div className="mt-4 rounded-lg border border-violet-600/60 bg-violet-950/30 p-4">
+            <p className="text-sm font-medium text-violet-200">
               Confirm release of ${cycle?.totalPoolCollectionUsdt} USDT (Cycle #{cycle?.cycleNumber}) to{' '}
               {winner?.email} ({winner?.rankName})?
             </p>

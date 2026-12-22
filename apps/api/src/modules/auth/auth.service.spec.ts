@@ -258,4 +258,136 @@ describe('AuthService, JwtAuthGuard & RolesGuard (Stage 2C-1 Security Tests)', (
     // Sponsor chain is untouched by spillover placement.
     assert.equal(created[0].sponsorId, 'sponsor-1');
   });
+
+  it('registerMember stores normalized phone and hashed transaction password', async () => {
+    const { prisma, created } = makeRegisterPrisma([]);
+    const svc = new AuthService(prisma as never);
+    await svc.registerMember({ ...registerInput, phone: '+91 98765 43210', transactionPassword: '654321' });
+    assert.equal(created.length, 1);
+    assert.equal(created[0].phone, '9876543210');
+    assert.equal(typeof created[0].transactionPasswordHash, 'string');
+    assert.notEqual(created[0].transactionPasswordHash, '654321');
+    assert.equal(svc.verifyPassword('654321', created[0].transactionPasswordHash as string), true);
+  });
+
+  it('registerMember rejects a malformed transaction password', async () => {
+    const { prisma, created } = makeRegisterPrisma([]);
+    const svc = new AuthService(prisma as never);
+    await assert.rejects(
+      () => svc.registerMember({ ...registerInput, transactionPassword: '12345' }),
+      BadRequestException,
+    );
+    assert.equal(created.length, 0);
+  });
+});
+
+describe('AuthService.requestPasswordReset', () => {
+  function makeResetPrisma(found: boolean, recentExists: boolean) {
+    const createdTickets: Array<Record<string, unknown>> = [];
+    const prisma = {
+      user: {
+        findFirst: async () => (found ? { id: 'u1', username: 'alice' } : null),
+      },
+      supportTicket: {
+        findFirst: async () => (recentExists ? { id: 't1' } : null),
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          createdTickets.push(data);
+          return data;
+        },
+      },
+    };
+    return { prisma, createdTickets };
+  }
+
+  it('creates a high-priority reset ticket for a matched account', async () => {
+    const { prisma, createdTickets } = makeResetPrisma(true, false);
+    const svc = new AuthService(prisma as never);
+    const res = await svc.requestPasswordReset({
+      usernameOrEmail: 'alice',
+      contactEmail: 'alice@example.com',
+      message: 'Please call me',
+    });
+    assert.match(res.message, /support team will contact you/);
+    assert.equal(createdTickets.length, 1);
+    assert.equal(createdTickets[0].userId, 'u1');
+    assert.equal(createdTickets[0].category, 'Password Reset');
+    assert.equal(createdTickets[0].priority, 'High');
+    assert.match(String(createdTickets[0].message), /alice@example\.com/);
+    assert.match(String(createdTickets[0].message), /Please call me/);
+  });
+
+  it('returns the same generic message and creates nothing for unknown accounts', async () => {
+    const { prisma, createdTickets } = makeResetPrisma(false, false);
+    const svc = new AuthService(prisma as never);
+    const res = await svc.requestPasswordReset({ usernameOrEmail: 'ghost' });
+    assert.match(res.message, /support team will contact you/);
+    assert.equal(createdTickets.length, 0);
+  });
+
+  it('does not duplicate an already-open reset request within 24h', async () => {
+    const { prisma, createdTickets } = makeResetPrisma(true, true);
+    const svc = new AuthService(prisma as never);
+    await svc.requestPasswordReset({ usernameOrEmail: 'alice' });
+    assert.equal(createdTickets.length, 0);
+  });
+});
+
+describe('AuthService login by mobile + setTransactionPassword', () => {
+  function makeLoginSvc() {
+    let svc!: AuthService;
+    let capturedWhere: Record<string, unknown> | null = null;
+    const updated: Array<Record<string, unknown>> = [];
+    const userRow = () => ({
+      id: 'u1',
+      username: 'alice',
+      email: 'alice@example.com',
+      phone: '9876543210',
+      role: 'MEMBER',
+      isActive: true,
+      passwordHash: svc.hashPassword('password123'),
+    });
+    const prisma = {
+      user: {
+        findFirst: async ({ where }: { where: Record<string, unknown> }) => {
+          capturedWhere = where;
+          return userRow();
+        },
+        findUnique: async () => userRow(),
+        update: async ({ data }: { data: Record<string, unknown> }) => {
+          updated.push(data);
+          return data;
+        },
+      },
+      refreshSession: {
+        create: async ({ data }: { data: Record<string, unknown> }) => ({
+          id: 'sess-1',
+          sessionToken: 'tok',
+          expiresAt: (data.expiresAt as Date) ?? new Date(Date.now() + 1000),
+        }),
+      },
+    };
+    svc = new AuthService(prisma as never);
+    return { svc, updated, getWhere: () => capturedWhere };
+  }
+
+  it('login accepts a mobile number identifier', async () => {
+    const { svc, getWhere } = makeLoginSvc();
+    const res = await svc.login({ usernameOrEmail: '+91 98765 43210', password: 'password123' });
+    assert.equal(res.user.id, 'u1');
+    const orClauses = (getWhere() as { OR: Array<Record<string, unknown>> }).OR;
+    assert.ok(orClauses.some((c) => c.phone === '9876543210'));
+  });
+
+  it('setTransactionPassword requires the correct account password', async () => {
+    const { svc, updated } = makeLoginSvc();
+    await assert.rejects(
+      () => svc.setTransactionPassword('u1', { accountPassword: 'wrong-password', newTransactionPassword: '111111' }),
+      UnauthorizedException,
+    );
+    assert.equal(updated.length, 0);
+    const res = await svc.setTransactionPassword('u1', { accountPassword: 'password123', newTransactionPassword: '111111' });
+    assert.equal(res.transactionPasswordSet, true);
+    assert.equal(updated.length, 1);
+    assert.equal(svc.verifyPassword('111111', updated[0].transactionPasswordHash as string), true);
+  });
 });

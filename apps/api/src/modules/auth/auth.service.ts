@@ -4,8 +4,10 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { BinaryPlacementSide, Prisma, Role } from '@prisma/client';
+import { hashSecretValue, isValidTransactionPassword, verifySecretValue } from './password-hash';
+import { normalizePhone } from './phone';
 import { resolveAutoPlacement, type PlacementNodeInput } from './placement';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthenticatedUser } from './auth.types';
@@ -45,18 +47,11 @@ export class AuthService {
     if (!password || password.length < 8) {
       throw new BadRequestException('Password must be at least 8 characters.');
     }
-    const salt = randomBytes(16).toString('hex');
-    const derived = scryptSync(password, salt, 64).toString('hex');
-    return `${salt}:${derived}`;
+    return hashSecretValue(password);
   }
 
   verifyPassword(password: string, storedHash: string): boolean {
-    const [salt, expectedHex] = storedHash.split(':');
-    if (!salt || !expectedHex) return false;
-    const derived = scryptSync(password, salt, 64);
-    const expected = Buffer.from(expectedHex, 'hex');
-    if (derived.length !== expected.length) return false;
-    return timingSafeEqual(derived, expected);
+    return verifySecretValue(password, storedHash);
   }
 
   private hashSessionToken(token: string): string {
@@ -202,6 +197,9 @@ export class AuthService {
       password: string;
       referralCode?: string;
       sponsorReferralCode?: string;
+      phone?: string;
+      gender?: string;
+      transactionPassword?: string;
       placementSide?: 'LEFT' | 'RIGHT';
       preferredPackage?: string;
       bep20WalletAddress?: string;
@@ -260,6 +258,30 @@ export class AuthService {
     // downline (breadth-first). @@unique([placementParentId,
     // placementSide]) backstops races; the sponsor remains the referral
     // parent either way, so income chains are unchanged.
+    const genderRaw = input.gender?.trim().toUpperCase();
+    const gender = genderRaw === 'MALE' || genderRaw === 'FEMALE' ? genderRaw : null;
+    // Optional mobile number (normalized + unique) enables login by mobile.
+    let normalizedPhone: string | null = null;
+    if (input.phone !== undefined && String(input.phone).trim() !== '') {
+      normalizedPhone = normalizePhone(input.phone);
+      if (!normalizedPhone) {
+        throw new BadRequestException('Invalid mobile number.');
+      }
+      const clash = await this.prisma.user.findFirst({
+        where: { phone: normalizedPhone },
+        select: { id: true },
+      });
+      if (clash) throw new BadRequestException('Mobile number already registered.');
+    }
+    // Optional 6-digit transaction password (PIN) for withdrawals.
+    let transactionPasswordHash: string | null = null;
+    if (input.transactionPassword !== undefined && String(input.transactionPassword).trim() !== '') {
+      if (!isValidTransactionPassword(input.transactionPassword)) {
+        throw new BadRequestException('Transaction password must be exactly 6 digits.');
+      }
+      transactionPasswordHash = hashSecretValue(input.transactionPassword);
+    }
+
     const passwordHash = this.hashPassword(input.password);
     const explicitSide = (placementSide as BinaryPlacementSide | null) ?? null;
     const autoPlaced = sponsorId !== null && explicitSide === null;
@@ -288,6 +310,9 @@ export class AuthService {
               sponsorId,
               placementSide: resolvedSide,
               placementParentId,
+              phone: normalizedPhone,
+              gender,
+              transactionPasswordHash,
               bep20WalletAddress: bep20,
             },
             select: {
@@ -295,6 +320,9 @@ export class AuthService {
               username: true,
               email: true,
               role: true,
+              referralCode: true,
+              phone: true,
+              gender: true,
               bep20WalletAddress: true,
             },
           });
@@ -352,6 +380,73 @@ export class AuthService {
     return members;
   }
 
+  /**
+   * Forgot-password request (admin-assisted): creates a high-priority
+   * support ticket for the matched account so an admin can reset the
+   * password through the existing admin reset flow. The response is
+   * intentionally generic either way (no account enumeration), and
+   * duplicate open requests within 24h are not recreated.
+   */
+  async requestPasswordReset(input: { usernameOrEmail?: string; contactEmail?: string; message?: string }) {
+    const identifier = input.usernameOrEmail?.trim();
+    if (!identifier) {
+      throw new BadRequestException('Username or email is required.');
+    }
+    const user = await this.prisma.user.findFirst({
+      where: { OR: [{ username: identifier }, { email: identifier.toLowerCase() }] },
+      select: { id: true, username: true },
+    });
+    if (user) {
+      const recent = await this.prisma.supportTicket.findFirst({
+        where: {
+          userId: user.id,
+          category: 'Password Reset',
+          status: 'OPEN',
+          createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+        },
+        select: { id: true },
+      });
+      if (!recent) {
+        const contact = input.contactEmail?.trim() || identifier;
+        const note = input.message?.trim() ? ` Member note: ${input.message.trim().slice(0, 500)}` : '';
+        await this.prisma.supportTicket.create({
+          data: {
+            userId: user.id,
+            subject: 'Password Reset Request',
+            category: 'Password Reset',
+            priority: 'High',
+            message: `Member requested a password reset for username "${user.username}". Preferred contact: ${contact}.${note}`,
+          },
+        });
+      }
+    }
+    return { message: 'If an account matches, our support team will contact you to reset your password.' };
+  }
+
+  async setTransactionPassword(
+    userId: string,
+    input: { accountPassword: string; newTransactionPassword: string },
+  ) {
+    if (!input?.accountPassword) {
+      throw new BadRequestException('Current account password is required.');
+    }
+    if (!isValidTransactionPassword(input.newTransactionPassword)) {
+      throw new BadRequestException('Transaction password must be exactly 6 digits.');
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { passwordHash: true },
+    });
+    if (!user || !this.verifyPassword(input.accountPassword, user.passwordHash)) {
+      throw new UnauthorizedException('Invalid account password.');
+    }
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { transactionPasswordHash: hashSecretValue(input.newTransactionPassword) },
+    });
+    return { transactionPasswordSet: true };
+  }
+
   async login(
     input: { usernameOrEmail: string; password: string; rememberMe?: boolean },
     meta?: SessionMeta,
@@ -361,9 +456,14 @@ export class AuthService {
       throw new BadRequestException('usernameOrEmail and password are required.');
     }
 
+    const normalizedPhone = normalizePhone(identifier);
     const user = await this.prisma.user.findFirst({
       where: {
-        OR: [{ username: identifier }, { email: identifier.toLowerCase() }],
+        OR: [
+          { username: identifier },
+          { email: identifier.toLowerCase() },
+          ...(normalizedPhone ? [{ phone: normalizedPhone }] : []),
+        ],
       },
     });
 

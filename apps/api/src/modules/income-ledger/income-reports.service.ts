@@ -131,11 +131,40 @@ export class IncomeReportsService {
       const m = /:L(\d+)$/.exec(lockKey ?? '');
       return m ? Number.parseInt(m[1], 10) : null;
     };
+    // Resolve display names so members can tell whose referral/income a row
+    // is (raw UUIDs are unreadable). Additive fields only; ids unchanged.
+    const relatedIds = [
+      ...new Set(
+        rows.flatMap((row) => [row.memberId, row.uplineId, row.downlineId].filter((v): v is string => Boolean(v))),
+      ),
+    ];
+    const relatedUsers =
+      relatedIds.length > 0 && typeof this.prisma.user?.findMany === 'function'
+        ? await this.prisma.user.findMany({
+            where: { id: { in: relatedIds } },
+            select: { id: true, username: true, referralCode: true, gender: true, profilePhotoUrl: true },
+          })
+        : [];
+    const userById = new Map(relatedUsers.map((u) => [u.id, u]));
+    const nameOf = (id: string | null) => (id ? (userById.get(id)?.username ?? null) : null);
+    const codeOf = (id: string | null) => (id ? (userById.get(id)?.referralCode ?? null) : null);
     return rows.map((row) => ({
       id: row.id,
       memberId: row.memberId,
+      memberUsername: nameOf(row.memberId),
+      memberReferralCode: codeOf(row.memberId),
       uplineId: row.uplineId,
+      uplineUsername: nameOf(row.uplineId),
+      uplineReferralCode: codeOf(row.uplineId),
       downlineId: row.downlineId,
+      downlineUsername: nameOf(row.downlineId),
+      downlineReferralCode: codeOf(row.downlineId),
+      memberGender: row.memberId ? (userById.get(row.memberId)?.gender ?? null) : null,
+      memberProfilePhotoUrl: row.memberId ? (userById.get(row.memberId)?.profilePhotoUrl ?? null) : null,
+      uplineGender: row.uplineId ? (userById.get(row.uplineId)?.gender ?? null) : null,
+      uplineProfilePhotoUrl: row.uplineId ? (userById.get(row.uplineId)?.profilePhotoUrl ?? null) : null,
+      downlineGender: row.downlineId ? (userById.get(row.downlineId)?.gender ?? null) : null,
+      downlineProfilePhotoUrl: row.downlineId ? (userById.get(row.downlineId)?.profilePhotoUrl ?? null) : null,
       rankName: row.rankName,
       roiPercentage: row.roiPercentage.toString(),
       eligibleRoiBase: row.eligibleRoiBase.toString(),

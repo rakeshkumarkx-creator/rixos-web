@@ -244,7 +244,7 @@ export default function AdminSettingsPage() {
                       type="button"
                       disabled={saving || !(drafts[field.key] ?? '').trim()}
                       onClick={() => void upsertSetting(field.key, drafts[field.key] ?? '')}
-                      className="rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3 py-1.5 text-[11px] font-bold text-white hover:brightness-110 disabled:opacity-40"
+                      className="rounded-lg bg-gradient-to-r from-violet-600 to-violet-600 px-3 py-1.5 text-[11px] font-bold text-white hover:brightness-110 disabled:opacity-40"
                     >
                       Save
                     </button>
@@ -332,7 +332,7 @@ export default function AdminSettingsPage() {
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
+                className="rounded-xl bg-gradient-to-r from-violet-600 to-violet-600 px-4 py-2 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
               >
                 {saving ? 'Saving…' : 'Save Setting'}
               </button>

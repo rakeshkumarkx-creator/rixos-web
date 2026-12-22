@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { normalizePhone } from '../auth/phone';
 import { PrismaService } from '../../prisma/prisma.service';
 import { formatUsdt4 } from '../double-entry/double-entry.types';
 import { getDifferentialRankDef } from '../differential-income/differential-income.service';
@@ -16,9 +17,9 @@ export class MembersService {
 
   async updateMyProfile(
     userId: string,
-    input: { username?: string; bep20WalletAddress?: string | null; phone?: string | null },
+    input: { username?: string; email?: string; bep20WalletAddress?: string | null; phone?: string | null; gender?: string | null },
   ) {
-    const data: { username?: string; bep20WalletAddress?: string | null; phone?: string | null } = {};
+    const data: { username?: string; email?: string; bep20WalletAddress?: string | null; phone?: string | null; gender?: string | null } = {};
 
     if (input.username !== undefined) {
       const username = input.username.trim();
@@ -33,6 +34,19 @@ export class MembersService {
       data.username = username;
     }
 
+    if (input.email !== undefined) {
+      const email = input.email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new BadRequestException('Invalid email address.');
+      }
+      const clash = await this.prisma.user.findFirst({
+        where: { email, NOT: { id: userId } },
+        select: { id: true },
+      });
+      if (clash) throw new BadRequestException('Email already taken.');
+      data.email = email;
+    }
+
     if (input.bep20WalletAddress !== undefined) {
       const wallet = input.bep20WalletAddress?.trim() || null;
       if (wallet && !/^0x[0-9a-fA-F]{40}$/.test(wallet)) {
@@ -42,11 +56,26 @@ export class MembersService {
     }
 
     if (input.phone !== undefined) {
-      const phone = input.phone?.trim() || null;
-      if (phone && !/^\+?[0-9\s-]{7,20}$/.test(phone)) {
-        throw new BadRequestException('Invalid phone number.');
+      const rawPhone = input.phone?.trim() || null;
+      if (!rawPhone) {
+        data.phone = null;
+      } else {
+        const normalized = normalizePhone(rawPhone);
+        if (!normalized) {
+          throw new BadRequestException('Invalid mobile number.');
+        }
+        const clash = await this.prisma.user.findFirst({
+          where: { phone: normalized, NOT: { id: userId } },
+          select: { id: true },
+        });
+        if (clash) throw new BadRequestException('Mobile number already taken.');
+        data.phone = normalized;
       }
-      data.phone = phone;
+    }
+
+    if (input.gender !== undefined) {
+      const g = input.gender?.trim().toUpperCase();
+      data.gender = g === 'MALE' || g === 'FEMALE' ? g : null;
     }
 
     const updated = await this.prisma.user.update({
@@ -57,6 +86,7 @@ export class MembersService {
         username: true,
         email: true,
         phone: true,
+        gender: true,
         profilePhotoUrl: true,
         bep20WalletAddress: true,
         referralCode: true,
@@ -99,6 +129,7 @@ export class MembersService {
         activeDirectCount: true,
         differentialRankId: true,
         createdAt: true,
+        gender: true,
       },
     });
     if (!user) {
@@ -121,6 +152,8 @@ export class MembersService {
           combinedInvestmentUsdt: true,
           differentialRankId: true,
           createdAt: true,
+          gender: true,
+          profilePhotoUrl: true,
         },
         orderBy: { createdAt: 'desc' },
       }),
@@ -192,6 +225,8 @@ export class MembersService {
           combinedInvestmentUsdt: true,
           differentialRankId: true,
           createdAt: true,
+          gender: true,
+          profilePhotoUrl: true,
         },
         orderBy: { createdAt: 'asc' },
       });

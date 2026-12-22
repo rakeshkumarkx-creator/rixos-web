@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import PortalShell from '@/components/PortalShell';
+import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
 
 interface OverviewResponse {
@@ -14,6 +15,7 @@ interface OverviewResponse {
     sponsorId: string | null;
     bep20WalletAddress: string | null;
     phone?: string | null;
+    gender?: string | null;
     profilePhotoUrl?: string | null;
     isWorking: boolean;
     activeDirectCount: number;
@@ -30,7 +32,7 @@ interface OverviewResponse {
 }
 
 const inputClass =
-  'w-full rounded-xl border border-purple-400/30 bg-[#120d26] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-fuchsia-400';
+  'w-full rounded-xl border border-purple-400/30 bg-[#120d26] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-violet-400';
 
 export default function MemberProfilePage() {
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
@@ -38,7 +40,9 @@ export default function MemberProfilePage() {
   const [error, setError] = useState<string | null>(null);
 
   const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [gender, setGender] = useState('');
   const [wallet, setWallet] = useState('');
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -52,13 +56,20 @@ export default function MemberProfilePage() {
   const [pwMsg, setPwMsg] = useState<string | null>(null);
   const [pwErr, setPwErr] = useState<string | null>(null);
   const [pwSaving, setPwSaving] = useState(false);
+  const [txnAccountPassword, setTxnAccountPassword] = useState('');
+  const [newTxnPin, setNewTxnPin] = useState('');
+  const [txnMsg, setTxnMsg] = useState<string | null>(null);
+  const [txnErr, setTxnErr] = useState<string | null>(null);
+  const [txnSaving, setTxnSaving] = useState(false);
 
   const loadProfile = useCallback(async () => {
     try {
       const data = await apiFetch<OverviewResponse>('/members/overview');
       setOverview(data);
       setUsername(data.user.username);
+      setEmail(data.user.email ?? '');
       setPhone(data.user.phone ?? '');
+      setGender(data.user.gender ?? '');
       setWallet(data.user.bep20WalletAddress ?? '');
       setPhotoUrl(data.user.profilePhotoUrl ?? null);
       setError(null);
@@ -83,7 +94,9 @@ export default function MemberProfilePage() {
         method: 'PATCH',
         body: JSON.stringify({
           username: username.trim(),
+          email: email.trim().toLowerCase(),
           phone: phone.trim() || null,
+          gender: gender || null,
           bep20WalletAddress: wallet.trim() || null,
         }),
       });
@@ -151,15 +164,15 @@ export default function MemberProfilePage() {
               <img
                 src={photoUrl}
                 alt="Profile photo"
-                className="h-16 w-16 rounded-2xl border border-fuchsia-400/50 object-cover shadow-[0_0_20px_rgba(168,85,247,0.45)]"
+                className="h-16 w-16 rounded-2xl border border-violet-400/50 object-cover shadow-[0_0_20px_rgba(168,85,247,0.45)]"
               />
             ) : (
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-fuchsia-400/50 bg-gradient-to-br from-violet-600/80 to-fuchsia-600/70 text-lg font-black text-white shadow-[0_0_20px_rgba(168,85,247,0.45)]">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-violet-400/50 bg-gradient-to-br from-violet-600/80 to-violet-600/70 text-lg font-black text-white shadow-[0_0_20px_rgba(168,85,247,0.45)]">
                 {initials}
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-fuchsia-300">My Profile</div>
+              <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-violet-300">My Profile</div>
               <h1 className="truncate text-xl font-black text-white sm:text-2xl">{user?.username ?? 'Member'}</h1>
               <p className="truncate text-xs text-slate-300">
                 {user?.email} · ID {user?.referralCode}
@@ -167,17 +180,36 @@ export default function MemberProfilePage() {
             </div>
             <a
               href="#change-password"
-              className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-fuchsia-600/30 transition hover:brightness-110"
+              className="rounded-xl bg-gradient-to-r from-violet-600 to-violet-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-violet-600/30 transition hover:brightness-110"
             >
               Change Password
             </a>
           </div>
           {error && <p className="mt-3 text-xs text-rose-300">{error}</p>}
+          <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Quick account actions">
+            {[
+              { label: 'Change Email', href: '#profile-email' },
+              { label: 'Mobile Number', href: '#profile-phone' },
+              { label: 'Wallet Address', href: '#profile-wallet' },
+              { label: 'Upload Photo', href: '#edit-profile' },
+              { label: 'Change Password', href: '#change-password' },
+              { label: 'Transaction Password', href: '#transaction-password' },
+              { label: 'Forgot Password', href: '/forgot-password' },
+            ].map((chip) => (
+              <Link
+                key={chip.label}
+                href={chip.href}
+                className="rounded-full border border-purple-400/30 bg-purple-950/50 px-3 py-1.5 text-[11px] font-bold text-purple-100 transition hover:bg-purple-600/40 active:scale-[0.98]"
+              >
+                {chip.label}
+              </Link>
+            ))}
+          </div>
         </section>
 
         {/* Edit profile */}
         <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '90ms' }} id="edit-profile" aria-label="Edit profile">
-          <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">Edit Profile</h2>
+          <h2 className="text-sm font-bold uppercase tracking-widest text-violet-300">Edit Profile</h2>
 
           <div className="rixos-tile mt-4 flex flex-wrap items-center gap-4 rounded-2xl p-4">
             {photoUrl ? (
@@ -191,7 +223,7 @@ export default function MemberProfilePage() {
             <div>
               <label
                 htmlFor="profile-photo-input"
-                className="inline-flex cursor-pointer items-center rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-fuchsia-600/30 transition hover:brightness-110"
+                className="inline-flex cursor-pointer items-center rounded-xl bg-gradient-to-r from-violet-600 to-violet-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-violet-600/30 transition hover:brightness-110"
               >
                 {photoBusy ? 'Uploading…' : 'Upload Photo'}
               </label>
@@ -213,12 +245,22 @@ export default function MemberProfilePage() {
               <input id="profile-username" type="text" required value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Your username" autoComplete="username" className={inputClass} />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">Email (login ID)</label>
-              <input type="email" readOnly value={user?.email ?? ''} className={`${inputClass} opacity-70`} />
+              <label className="mb-1 block text-xs font-medium text-slate-300" htmlFor="profile-email">Email Address (Login ID)</label>
+              <input id="profile-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" className={inputClass} />
+              <p className="mt-1 text-[11px] text-slate-400">You can also login with this email. Changing it takes effect immediately.</p>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-300" htmlFor="profile-phone">Phone Number</label>
               <input id="profile-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210" autoComplete="tel" className={inputClass} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-300" htmlFor="profile-gender">Gender</label>
+              <select id="profile-gender" value={gender} onChange={(e) => setGender(e.target.value)} className={inputClass}>
+                <option value="">Not specified</option>
+                <option value="MALE">Male</option>
+                <option value="FEMALE">Female</option>
+              </select>
+              <p className="mt-1 text-[11px] text-slate-400">Your dashboard greeting icon changes with this (male/female avatar). You can also upload your own photo above.</p>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-300" htmlFor="profile-wallet">Withdrawal Wallet (BEP-20 USDT)</label>
@@ -232,7 +274,7 @@ export default function MemberProfilePage() {
             <button
               type="submit"
               disabled={saving}
-              className="w-full rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-blue-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-purple-500/30 transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
+              className="w-full rounded-2xl bg-gradient-to-r from-violet-600 via-violet-600 to-blue-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-purple-500/30 transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
             >
               {saving ? 'Saving…' : 'Save Profile'}
             </button>
@@ -242,7 +284,7 @@ export default function MemberProfilePage() {
         {/* Account info (read-only) */}
         {user && (
           <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '180ms' }} aria-label="Account information">
-            <h2 className="text-sm font-bold uppercase tracking-widest text-fuchsia-300">Account Information</h2>
+            <h2 className="text-sm font-bold uppercase tracking-widest text-violet-300">Account Information</h2>
             <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {[
                 ['Status', user.isWorking ? `Working (${overview?.capSummary.capMultiplier ?? 3}X cap)` : `Non-Working (${overview?.capSummary.capMultiplier ?? 3}X cap)`],
@@ -290,12 +332,47 @@ export default function MemberProfilePage() {
           >
             <input type="password" required autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} placeholder="Current password" className="rounded-xl border border-purple-400/30 bg-[#120d26] px-3 py-2.5 text-xs text-white placeholder:text-slate-500" />
             <input type="password" required minLength={8} autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="New password (8+ chars)" className="rounded-xl border border-purple-400/30 bg-[#120d26] px-3 py-2.5 text-xs text-white placeholder:text-slate-500" />
-            <button type="submit" disabled={pwSaving} className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-fuchsia-600/30 transition hover:brightness-110 disabled:opacity-50">
+            <button type="submit" disabled={pwSaving} className="rounded-xl bg-gradient-to-r from-violet-600 to-violet-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-violet-600/30 transition hover:brightness-110 disabled:opacity-50">
               {pwSaving ? 'Updating…' : 'Update Password'}
             </button>
           </form>
           {pwMsg && <p className="mt-2 text-xs text-emerald-300">{pwMsg}</p>}
           {pwErr && <p className="mt-2 text-xs text-rose-300">{pwErr}</p>}
+
+          <div className="mt-5 scroll-mt-24 border-t border-purple-400/20 pt-4" id="transaction-password">
+            <h3 className="text-xs font-black uppercase tracking-wider text-violet-200">Transaction Password</h3>
+            <p className="mt-0.5 text-[11px] text-slate-400">A 6-digit PIN required to confirm every withdrawal. Forgot your PIN? Verify with your login (account) password below and set a new one — your old transaction password is not needed.</p>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setTxnSaving(true);
+                setTxnMsg(null);
+                setTxnErr(null);
+                try {
+                  await apiFetch('/auth/transaction-password', {
+                    method: 'POST',
+                    body: JSON.stringify({ accountPassword: txnAccountPassword, newTransactionPassword: newTxnPin }),
+                  });
+                  setTxnMsg('Transaction password updated successfully.');
+                  setTxnAccountPassword('');
+                  setNewTxnPin('');
+                } catch (err) {
+                  setTxnErr(err instanceof Error ? err.message : 'Unable to update transaction password.');
+                } finally {
+                  setTxnSaving(false);
+                }
+              }}
+              className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3"
+            >
+              <input type="password" required autoComplete="current-password" value={txnAccountPassword} onChange={(e) => setTxnAccountPassword(e.target.value)} placeholder="Account password" className="rounded-xl border border-purple-400/30 bg-[#120d26] px-3 py-2.5 text-xs text-white placeholder:text-slate-500" />
+              <input type="password" required inputMode="numeric" maxLength={6} autoComplete="new-password" value={newTxnPin} onChange={(e) => setNewTxnPin(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="New 6-digit PIN" className="rounded-xl border border-purple-400/30 bg-[#120d26] px-3 py-2.5 text-xs text-white placeholder:text-slate-500" />
+              <button type="submit" disabled={txnSaving || newTxnPin.length !== 6} className="rounded-xl bg-gradient-to-r from-violet-600 to-violet-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-violet-600/30 transition hover:brightness-110 disabled:opacity-50">
+                {txnSaving ? 'Saving…' : 'Set / Reset Transaction Password'}
+              </button>
+            </form>
+            {txnMsg && <p className="mt-2 text-xs text-emerald-300">{txnMsg}</p>}
+            {txnErr && <p className="mt-2 text-xs text-rose-300">{txnErr}</p>}
+          </div>
         </section>
       </div>
     </PortalShell>

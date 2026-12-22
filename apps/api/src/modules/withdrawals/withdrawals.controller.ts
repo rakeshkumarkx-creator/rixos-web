@@ -21,7 +21,7 @@ export class WithdrawalsController {
   @Roles(Role.MEMBER)
   async requestWithdrawal(
     @Req() req: { user: AuthenticatedUser },
-    @Body() body: { grossAmountUsdt: string; toAddress: string; idempotencyKey: string },
+    @Body() body: { grossAmountUsdt: string; toAddress: string; idempotencyKey: string; txnPassword?: string },
   ) {
     return this.withdrawalsService.requestWithdrawal({
       userId: req.user.userId,
@@ -29,6 +29,7 @@ export class WithdrawalsController {
       toAddress: body?.toAddress,
       idempotencyKey: body?.idempotencyKey,
       actorId: req.user.userId,
+      txnPassword: body?.txnPassword,
     });
   }
 }

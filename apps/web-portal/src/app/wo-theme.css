@@ -55,7 +55,7 @@
   position: absolute;
   inset: -14%;
   border-radius: 9999px;
-  background: radial-gradient(circle, rgba(217, 70, 239, 0.38) 0%, rgba(124, 58, 237, 0.18) 45%, transparent 68%);
+  background: radial-gradient(circle, rgba(139, 92, 246, 0.30) 0%, rgba(124, 58, 237, 0.14) 45%, transparent 68%);
   filter: blur(8px);
   animation: woRoiGlowPulse 2.8s ease-in-out infinite;
   pointer-events: none;
@@ -158,7 +158,7 @@ html:not([data-theme="light"]) [class~="text-slate-400"] { color: #a8a29e !impor
 html:not([data-theme="light"]) [class~="text-slate-500"] { color: #8a7a63 !important; }
 html:not([data-theme="light"]) [class*="border-purple-400"],
 html:not([data-theme="light"]) [class*="border-purple-500"],
-html:not([data-theme="light"]) [class*="border-fuchsia-400"] {
+html:not([data-theme="light"]) [class*="border-violet-400"] {
   border-color: rgba(167, 139, 250, 0.38) !important;
 }
 html:not([data-theme="light"]) [class*="border-slate-"] {
@@ -177,7 +177,7 @@ html:not([data-theme="light"]) .wallet-panel {
 }
 .from-blue-600 { --tw-gradient-from: #6d28d9 !important; }
 .to-blue-600 { --tw-gradient-to: #6d28d9 !important; }
-.via-fuchsia-600 { --tw-gradient-via: #db2777 !important; }
+.via-violet-600 { --tw-gradient-via: #7c3aed !important; }
 ::selection { background: rgba(139, 92, 246, 0.45); color: #ffffff; }
 html { scrollbar-color: rgba(139, 92, 246, 0.55) #0a0a0a; }
 
@@ -199,7 +199,7 @@ html[data-theme="light"] [class*="bg-[#060312]"] {
 /* ===== Wealth Orbit full background + theme colours (colours only, no layout) =====
    Palette copied 1:1 from Wealth Orbit frontend/src/styles.css:
    :root vars, body layered radial background, liquid-glass surfaces,
-   violet/gold gradient accents. Applied over RIXOS class hooks
+   violet gradient accents. Applied over RIXOS class hooks
    (.rixos-cosmic-bg, .rixos-glass, .rixos-tile) which every portal
    page already uses — so the whole portal re-themes without JSX changes. */
 :root {
@@ -211,10 +211,10 @@ html[data-theme="light"] [class*="bg-[#060312]"] {
   --muted: #a8a29e;
   --wo-blue: #c084fc;
   --wo-sky: #c4b5fd;
-  --wo-gold: #f5b921;
+  --wo-gold: #8b5cf6;
   --wo-gold2: #ddd6fe;
   --wo-green: #35d99a;
-  --wo-amber: #ffa726;
+  --wo-violet: #ffa726;
   --wo-red: #ff6b6b;
   --wo-gold-grad: linear-gradient(135deg, #c084fc 0%, #8b5cf6 45%, #6d28d9 100%);
   --wo-glass-bg: linear-gradient(150deg, rgba(24, 24, 24, 0.62), rgba(5, 5, 5, 0.78));
@@ -229,7 +229,7 @@ html[data-theme="light"] [class*="bg-[#060312]"] {
   --rixos-blue: #c4b5fd;
   --rixos-cyan: #c084fc;
   --rixos-emerald: #35d99a;
-  --rixos-amber: #ffa726;
+  --rixos-violet: #ffa726;
 }
 
 /* Wealth Orbit body backdrop: warm top-right glow, violet bottom-left
@@ -525,35 +525,31 @@ main:has(.auth-dark-card) > div:first-child { opacity: .5; }
 
 /* Income Report (purple retheme): hero, frosted cards, tabs, export */
 .wo-income-hero {
-  background:
-    radial-gradient(560px 260px at 85% -10%, rgba(168,85,247,.28), transparent 65%),
-    linear-gradient(150deg, rgba(107,33,168,.38), rgba(10,6,24,.92) 65%) !important;
-  border-color: rgba(168,85,247,.45) !important;
-  box-shadow: 0 18px 44px rgba(0,0,0,.5), 0 0 34px rgba(147,51,234,.22), inset 0 1px 0 rgba(255,255,255,.12) !important;
+  background: linear-gradient(165deg, #17102c 0%, #0d0819 100%) !important;
+  border-color: rgba(255,255,255,.1) !important;
+  box-shadow: 0 10px 28px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.08) !important;
 }
 .wo-income-hero-total {
-  border: 1px solid rgba(192,132,252,.4);
-  background: linear-gradient(150deg, rgba(147,51,234,.35), rgba(20,10,40,.75));
-  box-shadow: 0 0 24px rgba(168,85,247,.25), inset 0 1px 0 rgba(255,255,255,.12);
+  border: 1px solid rgba(255,255,255,.12);
+  background: rgba(255,255,255,.04);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
 }
 .wo-income-card {
   background: linear-gradient(160deg, rgba(24,24,27,.72), rgba(5,5,8,.85));
-  border: 1px solid rgba(168,85,247,.28);
+  border: 1px solid rgba(255,255,255,.1);
   backdrop-filter: blur(14px) saturate(140%);
   -webkit-backdrop-filter: blur(14px) saturate(140%);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 14px 36px rgba(0,0,0,.45);
 }
-.wo-income-tab-active { background: linear-gradient(135deg, #9333EA, #A855F7); box-shadow: 0 6px 20px rgba(147,51,234,.45); }
-.wo-income-export { background: linear-gradient(135deg, #9333EA, #A855F7); box-shadow: 0 6px 20px rgba(147,51,234,.4); }
+.wo-income-tab-active { background: #ffffff; color: #17102c; box-shadow: 0 8px 20px rgba(0,0,0,.4); }
+.wo-income-export { background: #ffffff; color: #17102c; box-shadow: 0 8px 20px rgba(0,0,0,.35); }
 .wo-income-export:hover:not(:disabled) { filter: brightness(1.15); }
 
 /* Rewards: premium charcoal + purple (no glassmorphism, no rank language) */
 .wo-reward-hero {
-  background:
-    radial-gradient(520px 240px at 88% -10%, rgba(168,85,247,.32), transparent 65%),
-    linear-gradient(145deg, rgba(107,33,168,.5), rgba(12,7,26,.94) 68%);
-  border: 1px solid rgba(168,85,247,.45);
-  box-shadow: 0 18px 44px rgba(0,0,0,.5), 0 0 34px rgba(147,51,234,.2), inset 0 1px 0 rgba(255,255,255,.1);
+  background: linear-gradient(165deg, #1d1136 0%, #0d0819 100%);
+  border: 1px solid rgba(255,255,255,.1);
+  box-shadow: 0 14px 36px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08);
 }
 .wo-reward-card {
   background: linear-gradient(180deg, #141414 0%, #0b0b0b 100%);
@@ -563,22 +559,21 @@ main:has(.auth-dark-card) > div:first-child { opacity: .5; }
 .wo-reward-tile { transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
 .wo-reward-tile:hover { transform: translateY(-2px); border-color: rgba(192,132,252,.55); box-shadow: 0 18px 40px rgba(0,0,0,.55), 0 0 24px rgba(147,51,234,.22); }
 .wo-reward-claim {
-  background: linear-gradient(135deg, #9333EA, #A855F7);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 8px 22px rgba(147,51,234,.4);
+  background: linear-gradient(135deg, #fcd34d, #f59e0b);
+  color: #451a03;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 10px 26px rgba(245,158,11,.4);
 }
 .wo-reward-claim:hover:not(:disabled) { filter: brightness(1.15); }
 
 /* Differential infographic panel: framed medallion + charcoal stats */
 .wo-diff-panel {
-  border-color: rgba(168,85,247,.38) !important;
-  box-shadow: 0 18px 44px rgba(0,0,0,.5), 0 0 30px rgba(147,51,234,.16), inset 0 1px 0 rgba(255,255,255,.08) !important;
+  border-color: rgba(255,255,255,.1) !important;
+  box-shadow: 0 10px 28px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.08) !important;
 }
 .wo-diff-medallion {
   border: 1px solid rgba(255,255,255,.1);
   border-radius: 22px;
-  background:
-    radial-gradient(220px 150px at 50% 0%, rgba(168,85,247,.22), transparent 70%),
-    linear-gradient(180deg, #171126, #0b0817);
+  background: linear-gradient(180deg, #171126, #0b0817);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 10px 26px rgba(0,0,0,.4);
 }
 
@@ -602,20 +597,17 @@ main:has(.auth-dark-card) > div:first-child { opacity: .5; }
 .wallet-premium-card {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(130deg, rgba(139, 92, 246, 0.42), rgba(76, 29, 149, 0.32) 45%, rgba(192, 38, 211, 0.30));
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-  backdrop-filter: blur(16px) saturate(160%);
-  border: 1px solid rgba(240, 171, 252, 0.5);
-  box-shadow: 0 18px 40px rgba(88, 28, 135, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  background: linear-gradient(150deg, rgba(124, 58, 237, 0.24), rgba(23, 16, 44, 0.55) 55%, rgba(10, 6, 24, 0.68));
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -12px 24px rgba(124, 58, 237, 0.08);
 }
 .wallet-premium-card::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.16) 48%, transparent 64%);
-  transform: translateX(-120%);
-  animation: pfCardShine 4.5s ease-in-out infinite;
-  pointer-events: none;
+  display: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .wallet-premium-card::after { animation: none !important; }
@@ -653,4 +645,310 @@ html[data-theme="light"] .wallet-premium-card {
 }
 @media (prefers-reduced-motion: reduce) {
   .wo-casino-play, .wo-casino-play::after { animation: none !important; }
+}
+
+/* ===== Floating glass dock bottom navigation (macOS-style, RIXOS dark glass) ===== */
+.rixos-dock {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  width: min(600px, calc(100vw - 24px));
+  gap: 8px;
+  padding: 10px 14px 8px;
+  border-radius: 28px;
+  background: rgba(19, 11, 40, 0.72);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+  border: 1px solid rgba(216, 180, 254, 0.28);
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transform-style: preserve-3d;
+  transition: transform 0.18s ease-out;
+  max-width: calc(100vw - 24px);
+}
+.rixos-dock-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 28px;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--dock-x, 50%) var(--dock-y, 0%), rgba(255, 255, 255, 0.22) 0%, transparent 60%);
+}
+.rixos-dock-item {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: bottom center;
+  transition: transform 0.18s ease-out;
+  will-change: transform;
+  color: #c4b5fd;
+}
+.rixos-dock-tile {
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e9d5ff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+}
+.rixos-dock-tile svg { transition: transform 0.2s; }
+.rixos-dock-item:hover .rixos-dock-tile { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+.rixos-dock-item.is-active { color: #ffffff; }
+.rixos-dock-item.is-active .rixos-dock-tile {
+  background: linear-gradient(150deg, rgba(139, 92, 246, 0.92), rgba(192, 38, 211, 0.88));
+  border-color: rgba(240, 171, 252, 0.55);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(168, 85, 247, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.rixos-dock-item.is-active .rixos-dock-tile svg { transform: scale(1.1); }
+.rixos-dock-dot {
+  position: absolute;
+  bottom: -1px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: #f0abfc;
+  opacity: 0;
+  transform: scale(0);
+  transition: opacity 0.2s, transform 0.25s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+.rixos-dock-item.is-active .rixos-dock-dot { opacity: 1; transform: scale(1); }
+@media (prefers-reduced-motion: reduce) {
+  .rixos-dock, .rixos-dock-item { transition: none !important; }
+}
+html[data-theme="light"] .rixos-dock {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: #ddd0fb;
+  box-shadow: 0 20px 40px rgba(76, 29, 149, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+html[data-theme="light"] .rixos-dock-tile {
+  background: rgba(255, 255, 255, 0.8);
+  border-color: #e9d5ff;
+  color: #6d28d9;
+}
+html[data-theme="light"] .rixos-dock-item { color: #7c3aed; }
+html[data-theme="light"] .rixos-dock-item.is-active { color: #4c1d95; }
+html[data-theme="light"] .rixos-dock-item.is-active .rixos-dock-tile { color: #ffffff; }
+@media (max-width: 400px) {
+  .rixos-dock { gap: 4px; padding: 8px 10px 7px; max-width: calc(100vw - 16px); }
+  .rixos-dock-tile { width: 32px; height: 32px; border-radius: 11px; }
+  .rixos-dock-tile svg { width: 16px; height: 16px; }
+  .rixos-dock-item .rixos-spin-glow { width: 42px !important; height: 42px !important; }
+  .rixos-dock-item > span:nth-child(2) { font-size: 8px; }
+}
+
+/* Dock item entrance stagger (sheen is child 1, items start at child 2) */
+@keyframes dockItemIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.8); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.rixos-dock-item { animation: dockItemIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.rixos-dock-item:nth-child(2) { animation-delay: 0s; }
+.rixos-dock-item:nth-child(3) { animation-delay: 0.05s; }
+.rixos-dock-item:nth-child(4) { animation-delay: 0.1s; }
+.rixos-dock-item:nth-child(5) { animation-delay: 0.15s; }
+.rixos-dock-item:nth-child(6) { animation-delay: 0.2s; }
+.rixos-dock-item:nth-child(7) { animation-delay: 0.25s; }
+.rixos-dock-item:nth-child(8) { animation-delay: 0.3s; }
+.rixos-dock-item:active { transform: scale(0.92) !important; }
+@keyframes dockActivePulse {
+  0%, 100% { box-shadow: 0 8px 20px rgba(168, 85, 247, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+  50% { box-shadow: 0 8px 28px rgba(217, 70, 246, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+}
+.rixos-dock-item.is-active .rixos-dock-tile { animation: dockActivePulse 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .rixos-dock-item { animation: none !important; }
+  .rixos-dock-item.is-active .rixos-dock-tile { animation: none !important; }
+}
+
+/* ===== Transparent glass top app bar ===== */
+.portal-topbar {
+  background: rgba(10, 6, 24, 0.30);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+}
+html[data-theme="light"] .portal-topbar {
+  background: rgba(255, 255, 255, 0.45);
+  border-bottom-color: rgba(109, 40, 217, 0.15);
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-topbar { transition: none !important; }
+}
+
+/* ===== Home classic theme: deep purple, professional, no neon ===== */
+/* Full-page dashboard background: generated dark violet fluid waves,
+   fixed behind the content with a readability overlay. */
+.home-classic { position: relative; isolation: isolate; }
+.home-classic::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(6, 3, 14, 0.38) 0%, rgba(6, 3, 14, 0.58) 100%),
+    url("/portal/assets/dashboard-bg.webp") center top / cover no-repeat #07030d;
+}
+.home-classic .rixos-glass {
+  background: linear-gradient(165deg, #17102c 0%, #0d0819 100%) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.home-classic .wo-casino-banner {
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35) !important;
+}
+.home-classic .wo-casino-banner img { filter: saturate(0.85); }
+.home-classic .wo-casino-play { animation: none !important; box-shadow: 0 6px 16px rgba(245, 158, 11, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.5) !important; }
+.home-classic .wo-casino-play::after { animation: none !important; }
+.home-classic .rixos-glow-pulse { animation: none !important; }
+.home-classic .wo-roi-wheel-wrap svg { filter: none !important; }
+.home-classic .wo-roi-panel button { box-shadow: 0 6px 16px rgba(124, 58, 237, 0.35) !important; }
+.home-classic #excellence-award { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3) !important; }
+.home-classic .pool-winner { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3) !important; }
+
+/* ===== Post-login welcome slide motion ===== */
+@keyframes welcomeRise {
+  from { opacity: 0; transform: translateY(26px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.welcome-rise { animation: welcomeRise 0.8s cubic-bezier(0.22, 0.8, 0.26, 1) both; }
+@keyframes welcomeBgDrift {
+  from { transform: scale(1); }
+  to { transform: scale(1.08); }
+}
+.welcome-bg-img { animation: welcomeBgDrift 16s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) {
+  .welcome-rise, .welcome-bg-img { animation: none !important; }
+}
+
+/* ===== Reference-style transaction rows (deposit/withdraw) ===== */
+.wo-txn-rail {
+  position: absolute;
+  left: 27px;
+  top: 16px;
+  bottom: 16px;
+  border-left: 2px dashed rgba(216, 180, 254, 0.35);
+  pointer-events: none;
+}
+.wo-txn-input {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.18);
+  border-radius: 0;
+  padding: 10px 2px;
+  font-size: 2rem;
+  line-height: 1.1;
+  font-weight: 900;
+  color: #ffffff;
+  outline: none;
+  transition: border-color 0.18s ease;
+}
+.wo-txn-input:focus { border-bottom-color: #a78bfa; }
+.wo-txn-input::placeholder { color: #475569; }
+
+/* Wallet tabs: panel slides in below the tab bar on switch */
+@keyframes woTabSlideIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.wo-tab-panel-in { animation: woTabSlideIn 0.38s cubic-bezier(0.22, 0.8, 0.26, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .wo-tab-panel-in { animation: none !important; }
+}
+
+/* ===== Spin celebration (win moment) ===== */
+@keyframes woWinBounce {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.06); }
+  60% { transform: scale(0.98); }
+  100% { transform: scale(1); }
+}
+.wo-win-bounce { animation: woWinBounce 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
+@keyframes woWinPulse {
+  0%, 100% { text-shadow: 0 0 18px rgba(245, 158, 11, 0.45); }
+  50% { text-shadow: 0 0 36px rgba(245, 158, 11, 0.9); }
+}
+.wo-win-pulse { animation: woWinPulse 1.6s ease-in-out infinite; }
+@keyframes woTrophyPop {
+  0% { opacity: 0; transform: scale(0.4) rotate(-10deg); }
+  60% { opacity: 1; transform: scale(1.15) rotate(3deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+.wo-trophy-pop { animation: woTrophyPop 0.65s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+.wo-celebrate-btn { position: relative; overflow: hidden; }
+.wo-celebrate-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.55) 48%, transparent 64%);
+  transform: translateX(-130%);
+  animation: woCelebrateShine 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes woCelebrateShine {
+  0% { transform: translateX(-130%); }
+  45%, 100% { transform: translateX(130%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wo-win-bounce, .wo-win-pulse, .wo-trophy-pop, .wo-celebrate-btn::after { animation: none !important; }
+}
+
+/* ===== Differential page animations ===== */
+@keyframes woDiffFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+.wo-diff-float { animation: woDiffFloat 4s ease-in-out infinite; }
+@keyframes woLadderPop {
+  0% { opacity: 0; transform: scale(0.3); }
+  60% { opacity: 1; transform: scale(1.35); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.wo-ladder-dot { animation: woLadderPop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+.wo-diff-medallion { position: relative; overflow: hidden; }
+.wo-diff-medallion::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.14) 48%, transparent 64%);
+  transform: translateX(-130%);
+  animation: woCelebrateShine 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wo-diff-float, .wo-ladder-dot, .wo-diff-medallion::after { animation: none !important; }
+}
+
+/* ===== Ecosystem services ticker (moving strip) ===== */
+.wo-marquee {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.wo-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: woMarqueeScroll 30s linear infinite;
+}
+.wo-marquee:hover .wo-marquee-track { animation-play-state: paused; }
+@keyframes woMarqueeScroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wo-marquee-track { animation: none !important; }
 }
