@@ -47,6 +47,11 @@ export class AdminController {
     });
   }
 
+  @Get('members/:id/income-detail')
+  getMemberIncomeDetail(@Param('id') memberId: string) {
+    return this.adminService.getMemberIncomeDetail(memberId);
+  }
+
   @Patch('members/:id/status')
   updateMemberStatus(
     @Param('id') memberId: string,
@@ -108,6 +113,48 @@ export class AdminController {
     return this.adminService.adjustMemberWallet({
       ...body,
       actorId: req.user.userId,
+    });
+  }
+
+  @Post('members/:id/top-up-activate')
+  topUpAndActivateMember(
+    @Param('id') memberId: string,
+    @Body()
+    body: {
+      amountUsdt: string;
+      planId?: string;
+      reason: string;
+      idempotencyKey?: string;
+    },
+    @Req() req: { user: AuthenticatedUser },
+  ) {
+    return this.adminService.topUpAndActivateMember({
+      userId: memberId,
+      amountUsdt: body.amountUsdt,
+      planId: body.planId,
+      reason: body.reason,
+      actorId: req.user.userId,
+      idempotencyKey: body.idempotencyKey,
+    });
+  }
+
+  @Post('members/:id/activate-package')
+  activatePackageForMember(
+    @Param('id') memberId: string,
+    @Body()
+    body: {
+      planId: string;
+      reason: string;
+      idempotencyKey?: string;
+    },
+    @Req() req: { user: AuthenticatedUser },
+  ) {
+    return this.adminService.activatePackageForMember({
+      userId: memberId,
+      planId: body.planId,
+      reason: body.reason,
+      actorId: req.user.userId,
+      idempotencyKey: body.idempotencyKey,
     });
   }
 }

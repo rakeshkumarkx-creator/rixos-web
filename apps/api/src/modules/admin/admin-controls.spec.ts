@@ -297,6 +297,144 @@ describe('Super Admin Controls & View-As Read-Only Mode', () => {
     );
   });
 
+  it('topUpAndActivateMember credits top-up then activates the selected package once', async () => {
+    await withEnv(
+      {
+        REAL_MONEY_OPERATIONS_ENABLED: 'true',
+        NODE_ENV: 'test',
+        DATABASE_URL: 'postgresql://rixos_test:pw@localhost:5432/rixos_stage2b_test',
+      },
+      async () => {
+        let balance = '10.0000';
+        const batches: Array<Record<string, unknown>> = [];
+        const activateCalls: Array<Record<string, unknown>> = [];
+        const txMock = {
+          $executeRaw: async () => 1,
+          user: {
+            findUnique: async () => ({ id: 'member-1', username: 'alice' }),
+          },
+          wallet: {
+            upsert: async () => ({ id: 'wal-1', userId: 'member-1', mainUsdtBalance: balance }),
+            update: async ({ data }: { data: { mainUsdtBalance: string } }) => {
+              balance = data.mainUsdtBalance;
+              return { id: 'wal-1', mainUsdtBalance: balance };
+            },
+          },
+          systemTreasuryWallet: {
+            upsert: async () => ({ accountKey: 'SYSTEM:TREASURY', balance: '0.0000' }),
+            update: async () => ({ accountKey: 'SYSTEM:TREASURY', balance: '-100.0000' }),
+          },
+          auditLog: {
+            create: async ({ data }: { data: Record<string, unknown> }) => data,
+          },
+        };
+        const makeService = (isActive: boolean) =>
+          new AdminService(
+            {
+              $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(txMock),
+              user: {
+                findUnique: async () => ({ id: 'member-1', username: 'alice', isActive }),
+              },
+              packagePlan: {
+                findUnique: async ({ where }: { where: { id: string } }) =>
+                  where.id === 'plan-100' ? { id: 'plan-100', isActive: true, amountUsdt: '100' } : null,
+              },
+              memberPackage: { findUnique: async () => null },
+            } as never,
+            {} as never,
+            {
+              recordBatch: async (input: Record<string, unknown>) => {
+                batches.push(input);
+                return { batch: { id: 'batch-1' }, deduplicated: false };
+              },
+            } as never,
+            {
+              activatePackage: async (args: Record<string, unknown>) => {
+                activateCalls.push(args);
+                return {
+                  deduplicated: false,
+                  memberPackage: { id: 'pkg-1', userId: args.userId, planId: args.planId, status: 'ACTIVE' },
+                  capSummary: {},
+                };
+              },
+            } as never,
+          );
+
+        const service = makeService(true);
+        const res = await service.topUpAndActivateMember({
+          userId: 'member-1',
+          amountUsdt: '100.0000',
+          planId: 'plan-100',
+          reason: 'Activation top-up',
+          actorId: 'admin-1',
+          idempotencyKey: 'topup-test-1',
+        });
+        assert.equal((res.topUp as { mainUsdtBalance: string }).mainUsdtBalance, '110.0000');
+        assert.equal((res.memberPackage as { id: string }).id, 'pkg-1');
+        assert.equal(activateCalls.length, 1);
+        assert.equal(activateCalls[0].idempotencyKey, 'topup-test-1:activate');
+        assert.equal(batches.length, 1);
+
+        // Top-up below plan amount is rejected before any credit
+        await assert.rejects(
+          () =>
+            service.topUpAndActivateMember({
+              userId: 'member-1',
+              amountUsdt: '50.0000',
+              planId: 'plan-100',
+              reason: 'Activation top-up',
+              actorId: 'admin-1',
+              idempotencyKey: 'topup-test-2',
+            }),
+          BadRequestException,
+        );
+        assert.equal(batches.length, 1);
+
+        // Frozen member cannot be topped up/activated
+        const frozenService = makeService(false);
+        await assert.rejects(
+          () =>
+            frozenService.topUpAndActivateMember({
+              userId: 'member-1',
+              amountUsdt: '100.0000',
+              planId: 'plan-100',
+              reason: 'Activation top-up',
+              actorId: 'admin-1',
+              idempotencyKey: 'topup-test-3',
+            }),
+          BadRequestException,
+        );
+        assert.equal(activateCalls.length, 1);
+
+        // Plain top-up without a package is allowed for any member, even frozen
+        const frozenTopUp = await frozenService.topUpAndActivateMember({
+          userId: 'member-1',
+          amountUsdt: '10.0000',
+          reason: 'Plain top-up',
+          actorId: 'admin-1',
+          idempotencyKey: 'topup-test-4',
+        });
+        assert.equal((frozenTopUp.topUp as { mainUsdtBalance: string }).mainUsdtBalance, '120.0000');
+        assert.equal(frozenTopUp.memberPackage, null);
+        assert.equal(activateCalls.length, 1);
+
+        // Direct package activation (no member funds entered by admin):
+        // exactly the plan amount is credited first, then the package is activated.
+        const direct = await service.activatePackageForMember({
+          userId: 'member-1',
+          planId: 'plan-100',
+          reason: 'Admin package activation',
+          actorId: 'admin-1',
+          idempotencyKey: 'act-test-1',
+        });
+        assert.equal((direct.memberPackage as { id: string }).id, 'pkg-1');
+        assert.equal(activateCalls.length, 2);
+        assert.equal(activateCalls[1].idempotencyKey, 'act-test-1:activate');
+        assert.equal((direct.topUp as { amountUsdt: string }).amountUsdt, '100.0000');
+      },
+    );
+  });
+
   it('AuthService.changePassword verifies currentPassword and updates passwordHash', async () => {
     const authHelper = new AuthService({} as never);
     let storedHash = authHelper.hashPassword('OldPass123!');

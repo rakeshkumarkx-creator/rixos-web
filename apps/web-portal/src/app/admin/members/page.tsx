@@ -4,6 +4,74 @@ import React, { useCallback, useEffect, useState } from 'react';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
 
+interface PackagePlanRow {
+  id: string;
+  name?: string | null;
+  amountUsdt: string | number;
+}
+
+interface MemberIncomeDetail {
+  memberId: string;
+  username: string;
+  referralCode: string;
+  directs: Array<{
+    id: string;
+    username: string;
+    email: string;
+    referralCode: string;
+    isActive: boolean;
+    isWorking: boolean;
+    combinedInvestmentUsdt: string;
+    activePackageUsdt: string;
+    mainUsdtBalance: string;
+    createdAt: string;
+  }>;
+  packages: Array<{
+    id: string;
+    planName: string | null;
+    amountUsdt: string;
+    roiEarnedUsdt: string;
+    totalEarnedUsdt: string;
+    status: string;
+    activatedAt: string;
+  }>;
+}
+
+interface IncomeSummaryRow {
+  period: string;
+  personalRoiUsdt: string;
+  directReferralUsdt: string;
+  generationLevelUsdt: string;
+  excellenceAwardUsdt: string;
+  teamBusinessRewardUsdt: string;
+  differentialIncomeUsdt: string;
+  sameRankExtraUsdt: string;
+  championPoolPayoutUsdt: string;
+  totalIncomeUsdt: string;
+}
+
+interface IncomeTxRow {
+  id: string;
+  incomeType: string;
+  incomeAmount: string;
+  entryStatus: string;
+  transactionDate: string;
+  downlineUsername: string | null;
+  downlineReferralCode: string | null;
+  levelNumber: number | null;
+}
+
+const INCOME_TYPE_LABELS: Record<string, string> = {
+  PERSONAL_ROI: 'Personal ROI',
+  DIRECT_REFERRAL: 'Direct Referral',
+  GENERATION_LEVEL: 'Generation Level',
+  EXCELLENCE_AWARD: 'Excellence Award',
+  TEAM_BUSINESS_REWARD: 'Team Business Reward',
+  DIFFERENTIAL_INCOME: 'Differential Income',
+  SAME_RANK_EXTRA_20: 'Same Rank Extra',
+  CHAMPION_POOL_PAYOUT: 'Champion Pool Payout',
+};
+
 interface AdminMemberRow {
   id: string;
   username: string;
@@ -37,6 +105,26 @@ export default function AdminMembersPage() {
   const [adjDirection, setAdjDirection] = useState<'CREDIT' | 'DEBIT'>('CREDIT');
   const [adjAmount, setAdjAmount] = useState('');
   const [adjReason, setAdjReason] = useState('');
+  const [adjActivatePackage, setAdjActivatePackage] = useState(false);
+  const [adjPlanId, setAdjPlanId] = useState('');
+  const [adjIdempotencyKey, setAdjIdempotencyKey] = useState('');
+  const [plans, setPlans] = useState<PackagePlanRow[]>([]);
+  const [packageModalMember, setPackageModalMember] = useState<AdminMemberRow | null>(null);
+  const [detailMember, setDetailMember] = useState<AdminMemberRow | null>(null);
+  const [detailData, setDetailData] = useState<MemberIncomeDetail | null>(null);
+  const [detailSummaryRows, setDetailSummaryRows] = useState<IncomeSummaryRow[]>([]);
+  const [detailTxs, setDetailTxs] = useState<IncomeTxRow[]>([]);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [packagePlanId, setPackagePlanId] = useState('');
+  const [packageReason, setPackageReason] = useState('');
+  const [packageIdempotencyKey, setPackageIdempotencyKey] = useState('');
+
+  useEffect(() => {
+    apiFetch<PackagePlanRow[]>('/packages/plans')
+      .then((d) => setPlans(Array.isArray(d) ? d : []))
+      .catch(() => setPlans([]));
+  }, []);
 
   const [pwModalMember, setPwModalMember] = useState<AdminMemberRow | null>(null);
   const [newPassword, setNewPassword] = useState('');
@@ -124,33 +212,124 @@ export default function AdminMembersPage() {
   const handleWalletAdjust = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!walletModalMember) return;
-    if (!window.confirm(`${adjDirection === 'CREDIT' ? 'Credit' : 'Debit'} $${adjAmount.trim()} USDT ${adjDirection === 'CREDIT' ? 'to' : 'from'} ${walletModalMember.username}? Reason: ${adjReason.trim() || '—'}`)) return;
+    const activatePackage = adjDirection === 'CREDIT' && adjActivatePackage;
+    if (activatePackage && !adjPlanId) {
+      setError('Please select a package plan to activate.');
+      return;
+    }
+    const confirmText = activatePackage
+      ? `Credit $${adjAmount.trim()} USDT to ${walletModalMember.username} AND activate the selected package? Reason: ${adjReason.trim() || '—'}`
+      : `${adjDirection === 'CREDIT' ? 'Credit' : 'Debit'} $${adjAmount.trim()} USDT ${adjDirection === 'CREDIT' ? 'to' : 'from'} ${walletModalMember.username}? Reason: ${adjReason.trim() || '—'}`;
+    if (!window.confirm(confirmText)) return;
     setBusyId(walletModalMember.id);
     setError(null);
     setFeedback(null);
     try {
-      await apiFetch('/admin/wallet-adjustments', {
-        method: 'POST',
-        body: JSON.stringify({
-          userId: walletModalMember.id,
-          direction: adjDirection,
-          amountUsdt: adjAmount.trim(),
-          reason: adjReason.trim(),
-        }),
-      });
-      setFeedback(
-        `${adjDirection} $${adjAmount.trim()} USDT applied to ${walletModalMember.username}.`,
-      );
+      if (activatePackage) {
+        await apiFetch(`/admin/members/${walletModalMember.id}/top-up-activate`, {
+          method: 'POST',
+          body: JSON.stringify({
+            amountUsdt: adjAmount.trim(),
+            planId: adjPlanId,
+            reason: adjReason.trim(),
+            idempotencyKey: adjIdempotencyKey,
+          }),
+        });
+        setFeedback(`Top-up $${adjAmount.trim()} credited and package activated for ${walletModalMember.username}.`);
+      } else {
+        await apiFetch('/admin/wallet-adjustments', {
+          method: 'POST',
+          body: JSON.stringify({
+            userId: walletModalMember.id,
+            direction: adjDirection,
+            amountUsdt: adjAmount.trim(),
+            reason: adjReason.trim(),
+          }),
+        });
+        setFeedback(
+          `${adjDirection} $${adjAmount.trim()} USDT applied to ${walletModalMember.username}.`,
+        );
+      }
       setWalletModalMember(null);
       setAdjAmount('');
       setAdjReason('');
+      setAdjActivatePackage(false);
+      setAdjPlanId('');
       await loadMembers();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Wallet adjustment failed.');
+      setError(err instanceof Error ? err.message : (activatePackage ? 'Top-up + activation failed.' : 'Wallet adjustment failed.'));
     } finally {
       setBusyId(null);
     }
   };
+
+  const handleActivatePackage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!packageModalMember) return;
+    if (!packagePlanId) {
+      setError('Please select a package plan to activate.');
+      return;
+    }
+    if (!window.confirm(`Activate the selected package for ${packageModalMember.username}? No amount will be deducted from the member's existing balance. Reason: ${packageReason.trim() || '—'}`)) return;
+    setBusyId(packageModalMember.id);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiFetch(`/admin/members/${packageModalMember.id}/activate-package`, {
+        method: 'POST',
+        body: JSON.stringify({
+          planId: packagePlanId,
+          reason: packageReason.trim(),
+          idempotencyKey: packageIdempotencyKey,
+        }),
+      });
+      setFeedback(`Package activated for ${packageModalMember.username}.`);
+      setPackageModalMember(null);
+      setPackagePlanId('');
+      setPackageReason('');
+      await loadMembers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Package activation failed.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleOpenIncomeDetail = async (m: AdminMemberRow) => {
+    setDetailMember(m);
+    setDetailData(null);
+    setDetailSummaryRows([]);
+    setDetailTxs([]);
+    setDetailError(null);
+    setDetailLoading(true);
+    try {
+      const [detailRes, summaryRes, txRes] = await Promise.all([
+        apiFetch<MemberIncomeDetail>(`/admin/members/${m.id}/income-detail`).catch(() => null),
+        apiFetch<IncomeSummaryRow[]>(`/admin/income-reports/summary?userId=${encodeURIComponent(m.id)}&period=monthly`).catch(() => [] as IncomeSummaryRow[]),
+        apiFetch<IncomeTxRow[]>(`/admin/income-reports/transactions?userId=${encodeURIComponent(m.id)}&take=100`).catch(() => [] as IncomeTxRow[]),
+      ]);
+      setDetailData(detailRes);
+      setDetailSummaryRows(Array.isArray(summaryRes) ? summaryRes : []);
+      setDetailTxs(Array.isArray(txRes) ? txRes : []);
+      if (!detailRes) setDetailError('Member detail could not be loaded.');
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const detailTotals = detailSummaryRows.length
+    ? {
+        personal: sumUsdt4(detailSummaryRows.map((r) => r.personalRoiUsdt)),
+        direct: sumUsdt4(detailSummaryRows.map((r) => r.directReferralUsdt)),
+        generation: sumUsdt4(detailSummaryRows.map((r) => r.generationLevelUsdt)),
+        excellence: sumUsdt4(detailSummaryRows.map((r) => r.excellenceAwardUsdt)),
+        team: sumUsdt4(detailSummaryRows.map((r) => r.teamBusinessRewardUsdt)),
+        differential: sumUsdt4(detailSummaryRows.map((r) => r.differentialIncomeUsdt)),
+        sameRank: sumUsdt4(detailSummaryRows.map((r) => r.sameRankExtraUsdt)),
+        champion: sumUsdt4(detailSummaryRows.map((r) => r.championPoolPayoutUsdt)),
+        total: sumUsdt4(detailSummaryRows.map((r) => r.totalIncomeUsdt)),
+      }
+    : null;
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -388,10 +567,34 @@ export default function AdminMembersPage() {
                       setAdjDirection('CREDIT');
                       setAdjAmount('');
                       setAdjReason('');
+                      setAdjActivatePackage(false);
+                      setAdjPlanId('');
+                      setAdjIdempotencyKey(`admin-topup-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
                     }}
                     className="min-h-11 rounded-xl border border-violet-400/40 bg-violet-500/12 px-3 text-xs font-black uppercase tracking-wider text-violet-100 transition hover:bg-violet-500/20 active:scale-[0.98] disabled:opacity-40"
                   >
-                    Adjust Wallet
+                    Top-up / Adjust Wallet
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === m.id}
+                    onClick={() => {
+                      setPackageModalMember(m);
+                      setPackagePlanId('');
+                      setPackageReason('');
+                      setPackageIdempotencyKey(`admin-activate-pkg-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+                    }}
+                    className="min-h-11 rounded-xl border border-emerald-400/40 bg-emerald-500/12 px-3 text-xs font-black uppercase tracking-wider text-emerald-100 transition hover:bg-emerald-500/20 active:scale-[0.98] disabled:opacity-40"
+                  >
+                    Activate Package
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === m.id}
+                    onClick={() => void handleOpenIncomeDetail(m)}
+                    className="min-h-11 rounded-xl border border-amber-400/40 bg-amber-500/12 px-3 text-xs font-black uppercase tracking-wider text-amber-100 transition hover:bg-amber-500/20 active:scale-[0.98] disabled:opacity-40"
+                  >
+                    Income & Directs
                   </button>
                   <button
                     type="button"
@@ -429,13 +632,50 @@ export default function AdminMembersPage() {
                 <label className="mb-1 block text-slate-300">Direction</label>
                 <select
                   value={adjDirection}
-                  onChange={(e) => setAdjDirection(e.target.value as 'CREDIT' | 'DEBIT')}
+                  onChange={(e) => {
+                    const v = e.target.value as 'CREDIT' | 'DEBIT';
+                    setAdjDirection(v);
+                    if (v === 'DEBIT') setAdjActivatePackage(false);
+                  }}
                   className="w-full rounded-xl border border-purple-400/30 bg-[#0d0820] px-3 py-2 text-white"
                 >
                   <option value="CREDIT">CREDIT (+ Add USDT)</option>
                   <option value="DEBIT">DEBIT (- Deduct USDT)</option>
                 </select>
               </div>
+              {adjDirection === 'CREDIT' && (
+                <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3">
+                  <label className="flex items-center gap-2 text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={adjActivatePackage}
+                      onChange={(e) => setAdjActivatePackage(e.target.checked)}
+                    />
+                    Also activate a package after top-up (member becomes working/invested)
+                  </label>
+                  {adjActivatePackage && (
+                    <select
+                      value={adjPlanId}
+                      onChange={(e) => {
+                        setAdjPlanId(e.target.value);
+                        const plan = plans.find((pl) => pl.id === e.target.value);
+                        if (plan) setAdjAmount(String(plan.amountUsdt));
+                      }}
+                      className="mt-2 w-full rounded-xl border border-purple-400/30 bg-[#0d0820] px-3 py-2 text-white"
+                    >
+                      <option value="">Select package plan</option>
+                      {plans.map((plan) => (
+                        <option key={plan.id} value={plan.id}>
+                          {plan.name ?? 'Plan'} — ${String(plan.amountUsdt)} USDT
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <p className="mt-1 text-[10px] text-slate-400">
+                    Amount must be at least the plan amount. Leave this unchecked for a plain top-up only.
+                  </p>
+                </div>
+              )}
               <div>
                 <label className="mb-1 block text-slate-300">Amount (USDT)</label>
                 <input
@@ -476,6 +716,219 @@ export default function AdminMembersPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Activate Package Modal */}
+      {packageModalMember && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-sm">
+          <form
+            onSubmit={handleActivatePackage}
+            className="w-full max-w-md rounded-2xl border border-emerald-400/40 bg-[#140e29] p-5 shadow-2xl"
+          >
+            <h2 className="text-sm font-extrabold text-white">
+              Activate Package — {packageModalMember.username}
+            </h2>
+            <p className="mt-1 text-[11px] text-slate-300">
+              No amount will be deducted from the member's existing balance. The plan amount is funded by the company and spent on activation. The account must be active.
+            </p>
+            <div className="mt-3 space-y-3 text-xs">
+              <div>
+                <label className="mb-1 block text-slate-300">Package Plan</label>
+                <select
+                  value={packagePlanId}
+                  onChange={(e) => setPackagePlanId(e.target.value)}
+                  required
+                  className="w-full rounded-xl border border-purple-400/30 bg-[#0d0820] px-3 py-2 text-white"
+                >
+                  <option value="">Select package plan</option>
+                  {plans.map((plan) => (
+                    <option key={plan.id} value={plan.id}>
+                      {plan.name ?? 'Plan'} — ${String(plan.amountUsdt)} USDT
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-slate-300">Reason (logged in AuditLog)</label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  value={packageReason}
+                  onChange={(e) => setPackageReason(e.target.value)}
+                  placeholder="e.g. Manual activation on member request"
+                  className="w-full rounded-xl border border-purple-400/30 bg-[#0d0820] px-3 py-2 text-white"
+                />
+              </div>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPackageModalMember(null)}
+                className="rounded-xl border border-purple-400/30 px-3 py-2 text-xs text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busyId === packageModalMember.id}
+                className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+              >
+                Activate Package
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+
+      {/* Member Income & Directs Detail Modal */}
+      {detailMember && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 py-6 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) setDetailMember(null); }}
+        >
+          <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-purple-400/40 bg-[#140e29] p-5 shadow-2xl" role="dialog" aria-modal="true" aria-label="Member income and directs detail">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="truncate text-base font-extrabold text-white">
+                  {detailMember.username} ka Income & Directs Detail
+                </h2>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  Member ID: <span className="font-mono font-bold text-[#C084FC]">{detailMember.referralCode}</span>
+                  {' '}· Joined {new Date(detailMember.createdAt).toLocaleDateString()}
+                </p>
+              </div>
+              <button type="button" aria-label="Close" onClick={() => setDetailMember(null)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/5 text-base font-black text-white transition hover:bg-white/15 active:scale-95">
+                ×
+              </button>
+            </div>
+
+            {detailLoading && <p className="mt-6 text-center text-xs text-slate-300">Loading detail…</p>}
+            {detailError && !detailLoading && (
+              <p className="mt-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{detailError}</p>
+            )}
+
+            {!detailLoading && detailData && (
+              <div className="mt-4 space-y-5">
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl bg-black/40 px-2 py-2.5">
+                    <div className="text-sm font-black text-white">{detailData.directs.length}</div>
+                    <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">Directs</div>
+                  </div>
+                  <div className="rounded-xl bg-black/40 px-2 py-2.5">
+                    <div className="truncate text-sm font-black text-amber-200">${formatUsdtDisplay(detailTotals?.personal ?? '0')}</div>
+                    <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">Total ROI (Personal)</div>
+                  </div>
+                  <div className="rounded-xl bg-black/40 px-2 py-2.5">
+                    <div className="truncate text-sm font-black text-emerald-300">${formatUsdtDisplay(detailTotals?.total ?? '0')}</div>
+                    <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">All Income (Lifetime)</div>
+                  </div>
+                </div>
+
+                {detailTotals && (
+                  <div>
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Income by Stream (Lifetime)</h3>
+                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {([
+                        ['Personal ROI', detailTotals.personal],
+                        ['Direct Referral', detailTotals.direct],
+                        ['Generation Level', detailTotals.generation],
+                        ['Excellence Award', detailTotals.excellence],
+                        ['Team Business Reward', detailTotals.team],
+                        ['Differential Income', detailTotals.differential],
+                        ['Same Rank Extra', detailTotals.sameRank],
+                        ['Champion Pool Payout', detailTotals.champion],
+                      ] as Array<[string, string]>).map(([label, amount]) => (
+                        <div key={label} className="rounded-xl bg-black/40 px-3 py-2.5">
+                          <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">{label}</div>
+                          <div className="mt-0.5 text-xs font-black text-white">${formatUsdtDisplay(amount)} USDT</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Iske Direct Members ({detailData.directs.length})</h3>
+                  {detailData.directs.length === 0 ? (
+                    <p className="mt-2 text-xs text-slate-400">Koi direct member nahi hai.</p>
+                  ) : (
+                    <div className="mt-2 space-y-2">
+                      {detailData.directs.map((d) => (
+                        <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs">
+                          <div className="min-w-0">
+                            <span className="font-bold text-white">{d.username}</span>
+                            <span className="ml-2 font-mono text-[#C084FC]">{d.referralCode}</span>
+                            {d.isWorking && <span className="ml-2 rounded-full border border-purple-400/40 bg-purple-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#e9d5ff]">Working</span>}
+                            {!d.isActive && <span className="ml-2 rounded-full border border-rose-400/50 bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-rose-200">Frozen</span>}
+                            <div className="mt-0.5 text-[10px] text-slate-400">Joined {new Date(d.createdAt).toLocaleDateString()}</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-bold text-white">Pkg ${formatUsdtDisplay(d.activePackageUsdt)} · Invested ${formatUsdtDisplay(d.combinedInvestmentUsdt)}</div>
+                            <div className="text-[10px] text-slate-400">Main ${formatUsdtDisplay(d.mainUsdtBalance)}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Packages aur ROI Earned</h3>
+                  {detailData.packages.length === 0 ? (
+                    <p className="mt-2 text-xs text-slate-400">Koi package nahi hai.</p>
+                  ) : (
+                    <div className="mt-2 space-y-2">
+                      {detailData.packages.map((pkg) => (
+                        <div key={pkg.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs">
+                          <div>
+                            <span className="font-bold text-white">{pkg.planName ?? 'Package'}</span>
+                            <span className="ml-2 text-slate-300">${formatUsdtDisplay(pkg.amountUsdt)} USDT</span>
+                            <span className="ml-2 rounded-full border border-white/15 bg-white/5 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-300">{pkg.status}</span>
+                          </div>
+                          <div className="text-right">
+                            <div>ROI Earned <span className="font-bold text-amber-200">${formatUsdtDisplay(pkg.roiEarnedUsdt)}</span></div>
+                            <div className="text-[10px] text-slate-400">Total Earned ${formatUsdtDisplay(pkg.totalEarnedUsdt)} · {new Date(pkg.activatedAt).toLocaleDateString()}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Recent Income — Kis Direct Se Mila</h3>
+                  {detailTxs.length === 0 ? (
+                    <p className="mt-2 text-xs text-slate-400">Koi income transaction nahi mili.</p>
+                  ) : (
+                    <div className="mt-2 space-y-2">
+                      {detailTxs.map((tx) => (
+                        <div key={tx.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs">
+                          <div>
+                            <div className="font-bold text-white">{INCOME_TYPE_LABELS[tx.incomeType] ?? tx.incomeType}{tx.levelNumber ? ` · Level ${tx.levelNumber}` : ''}</div>
+                            <div className="mt-0.5 text-[10px] text-slate-400">
+                              {tx.incomeType === 'PERSONAL_ROI'
+                                ? 'Apne package se ROI'
+                                : tx.downlineUsername
+                                  ? `From direct: ${tx.downlineUsername} (${tx.downlineReferralCode ?? ''})`
+                                  : '—'}
+                              {' '}· {new Date(tx.transactionDate).toLocaleString()}
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-bold text-emerald-300">+${formatUsdtDisplay(tx.incomeAmount)}</div>
+                            <div className="text-[10px] text-slate-500">{tx.entryStatus}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
 

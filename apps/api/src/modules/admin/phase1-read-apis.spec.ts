@@ -220,4 +220,54 @@ describe('Phase 1 Backend Read/List APIs & Authorization', () => {
       else process.env.REAL_MONEY_OPERATIONS_ENABLED = prevRealMoney;
     }
   });
+  it('AdminService.getMemberIncomeDetail returns directs with investment and packages with ROI earned', async () => {
+    const prisma = {
+      user: {
+        findUnique: async ({ where }: { where: { id: string } }) =>
+          where.id === 'm1' ? { id: 'm1', username: 'alice', referralCode: 'ALICE01' } : null,
+        findMany: async () => [
+          {
+            id: 'd1',
+            username: 'bob',
+            email: 'b@x.c',
+            referralCode: 'BOB01',
+            isActive: true,
+            isWorking: true,
+            combinedInvestmentUsdt: '500.0000',
+            createdAt: new Date('2026-01-01T00:00:00Z'),
+            wallet: { mainUsdtBalance: '25.0000' },
+            packages: [{ amountUsdt: '500.00' }],
+          },
+        ],
+      },
+      memberPackage: {
+        findMany: async () => [
+          {
+            id: 'pkg1',
+            plan: { name: 'Starter', amountUsdt: '100.00' },
+            amountUsdt: '100.00',
+            roiEarnedUsdt: '1.2300',
+            totalEarnedUsdt: '2.3400',
+            status: 'ACTIVE',
+            capMultiplier: '3.00',
+            maxCapUsdt: '300.0000',
+            activatedAt: new Date('2026-01-02T00:00:00Z'),
+            nextSpinAt: new Date('2026-01-03T00:00:00Z'),
+          },
+        ],
+      },
+    };
+    const svc = new AdminService(prisma as never, {} as never, {} as never);
+    const res = await svc.getMemberIncomeDetail('m1');
+    assert.equal(res.username, 'alice');
+    assert.equal(res.directs.length, 1);
+    assert.equal(res.directs[0].referralCode, 'BOB01');
+    assert.equal(res.directs[0].activePackageUsdt, '500.0000');
+    assert.equal(res.directs[0].mainUsdtBalance, '25.0000');
+    assert.equal(res.packages.length, 1);
+    assert.equal(res.packages[0].planName, 'Starter');
+    assert.equal(res.packages[0].roiEarnedUsdt, '1.2300');
+    await assert.rejects(() => svc.getMemberIncomeDetail('missing'), /not found/i);
+  });
+
 });

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Role, TxStatus } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -10,6 +11,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
 import { DoubleEntryService } from '../double-entry/double-entry.service';
 import { formatUsdt4, parsePositiveUsdt4 } from '../double-entry/double-entry.types';
+import { PackagesService } from '../packages/packages.service';
 import { runSerializableWithRetry } from '../packages/serializable-retry.helper';
 
 const SYSTEM_TREASURY_ACCOUNT = 'SYSTEM:TREASURY';
@@ -20,6 +22,7 @@ export class AdminService {
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
     private readonly doubleEntryService: DoubleEntryService,
+    @Optional() private readonly packagesService?: PackagesService,
   ) {}
 
   async getOverview() {
@@ -483,6 +486,276 @@ export class AdminService {
       };
     });
   }
+  /**
+   * Admin top-up + optional package activation in one call: credits the
+   * member's main wallet (same audited adjustment path as wallet-adjustments)
+   * and, when a plan is selected, activates that package for the member so
+   * the ID becomes working/invested immediately. Idempotent per
+   * idempotencyKey: a retry returns the already-activated package without
+   * crediting the top-up again.
+   */
+  async topUpAndActivateMember(params: {
+    userId: string;
+    amountUsdt: string;
+    planId?: string | null;
+    reason: string;
+    actorId: string;
+    idempotencyKey?: string;
+  }) {
+    assertRealMoneyEnabled();
+
+    const reason = params.reason?.trim();
+    if (!reason || reason.length < 3) {
+      throw new BadRequestException('A descriptive reason (at least 3 chars) is required.');
+    }
+    let scaled: bigint;
+    try {
+      scaled = parsePositiveUsdt4(params.amountUsdt);
+    } catch {
+      throw new BadRequestException('Invalid amountUsdt.');
+    }
+    const amountStr = formatUsdt4(scaled);
+    const planId = params.planId?.trim() || null;
+    const baseKey =
+      params.idempotencyKey?.trim() || `admin:topup-activate:${params.userId}:${randomUUID()}`;
+
+    const member = await this.prisma.user.findUnique({
+      where: { id: params.userId },
+      select: { id: true, username: true, isActive: true },
+    });
+    if (!member) {
+      throw new NotFoundException(`Member ${params.userId} not found.`);
+    }
+    // Plain top-up (main wallet credit) is allowed for any member, including
+    // frozen accounts. Package activation additionally requires an active
+    // account (enforced by PackagesService), so check it only on that path.
+    if (planId && !member.isActive) {
+      throw new BadRequestException('Member account is frozen. Activate the account first.');
+    }
+
+    if (planId) {
+      if (!this.packagesService) {
+        throw new BadRequestException('Package activation is unavailable.');
+      }
+      const existingPkg = await this.prisma.memberPackage.findUnique({
+        where: { idempotencyKey: `${baseKey}:activate` },
+      });
+      if (existingPkg) {
+        if (existingPkg.userId !== params.userId) {
+          throw new BadRequestException('idempotencyKey belongs to a different member.');
+        }
+        return { deduplicated: true, topUp: null, memberPackage: existingPkg, capSummary: null };
+      }
+      const plan = await this.prisma.packagePlan.findUnique({ where: { id: planId } });
+      if (!plan || !plan.isActive) {
+        throw new NotFoundException('Active package plan not found.');
+      }
+      if (scaled < parsePositiveUsdt4(plan.amountUsdt.toString())) {
+        throw new BadRequestException(
+          `Top-up amount must be at least the plan amount (${plan.amountUsdt.toString()} USDT).`,
+        );
+      }
+    }
+
+    const topUp = await this.adjustMemberWallet({
+      userId: params.userId,
+      direction: 'CREDIT',
+      amountUsdt: amountStr,
+      reason,
+      actorId: params.actorId,
+      idempotencyKey: `${baseKey}:topup`,
+    });
+
+    if (!planId) {
+      return { deduplicated: false, topUp, memberPackage: null, capSummary: null };
+    }
+
+    const activation = (await this.packagesService!.activatePackage({
+      userId: params.userId,
+      planId,
+      actorId: params.actorId,
+      idempotencyKey: `${baseKey}:activate`,
+    })) as unknown as {
+      deduplicated?: boolean;
+      memberPackage: unknown;
+      capSummary?: unknown;
+    };
+
+    return {
+      deduplicated: activation.deduplicated ?? false,
+      topUp,
+      memberPackage: activation.memberPackage,
+      capSummary: activation.capSummary ?? null,
+    };
+  }
+
+  /**
+   * Admin activates a package for a member WITHOUT taking money from the
+   * member's existing balance: the exact plan amount is credited to the
+   * member's main wallet from treasury (same audited top-up path) and then
+   * immediately spent by the normal package activation, so the member's
+   * pre-existing balance is unchanged and no financial calculation changes.
+   * Idempotent per idempotencyKey (retry returns the existing package
+   * without crediting again).
+   */
+  async activatePackageForMember(params: {
+    userId: string;
+    planId: string;
+    reason: string;
+    actorId: string;
+    idempotencyKey?: string;
+  }) {
+    assertRealMoneyEnabled();
+
+    const reason = params.reason?.trim();
+    if (!reason || reason.length < 3) {
+      throw new BadRequestException('A descriptive reason (at least 3 chars) is required.');
+    }
+    if (!this.packagesService) {
+      throw new BadRequestException('Package activation is unavailable.');
+    }
+    const planId = params.planId?.trim();
+    if (!planId) {
+      throw new BadRequestException('planId is required.');
+    }
+    const baseKey =
+      params.idempotencyKey?.trim() || `admin:activate-package:${params.userId}:${randomUUID()}`;
+
+    const member = await this.prisma.user.findUnique({
+      where: { id: params.userId },
+      select: { id: true, username: true, isActive: true },
+    });
+    if (!member) {
+      throw new NotFoundException(`Member ${params.userId} not found.`);
+    }
+    if (!member.isActive) {
+      throw new BadRequestException('Member account is frozen. Activate the account first.');
+    }
+
+    const existingPkg = await this.prisma.memberPackage.findUnique({
+      where: { idempotencyKey: `${baseKey}:activate` },
+    });
+    if (existingPkg) {
+      if (existingPkg.userId !== params.userId) {
+        throw new BadRequestException('idempotencyKey belongs to a different member.');
+      }
+      return { deduplicated: true, topUp: null, memberPackage: existingPkg, capSummary: null };
+    }
+
+    const plan = await this.prisma.packagePlan.findUnique({ where: { id: planId } });
+    if (!plan || !plan.isActive) {
+      throw new NotFoundException('Active package plan not found.');
+    }
+    const planAmountStr = formatUsdt4(parsePositiveUsdt4(plan.amountUsdt.toString()));
+
+    const topUp = await this.adjustMemberWallet({
+      userId: params.userId,
+      direction: 'CREDIT',
+      amountUsdt: planAmountStr,
+      reason,
+      actorId: params.actorId,
+      idempotencyKey: `${baseKey}:topup`,
+    });
+
+    const activation = (await this.packagesService.activatePackage({
+      userId: params.userId,
+      planId,
+      actorId: params.actorId,
+      idempotencyKey: `${baseKey}:activate`,
+    })) as unknown as {
+      deduplicated?: boolean;
+      memberPackage: unknown;
+      capSummary?: unknown;
+    };
+
+    return {
+      deduplicated: activation.deduplicated ?? false,
+      topUp,
+      memberPackage: activation.memberPackage,
+      capSummary: activation.capSummary ?? null,
+    };
+  }
+
+  /** Read-only per-member detail for the admin panel: direct members with
+   * their investment/balance, plus the member's own packages with ROI
+   * earned. Income totals/transactions come from IncomeReportsService. */
+  async getMemberIncomeDetail(memberId: string) {
+    const member = await this.prisma.user.findUnique({
+      where: { id: memberId },
+      select: { id: true, username: true, referralCode: true },
+    });
+    if (!member) {
+      throw new NotFoundException(`Member ${memberId} not found.`);
+    }
+
+    const [directsRaw, packagesRaw] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { sponsorId: memberId },
+        select: {
+          id: true,
+          username: true,
+          email: true,
+          referralCode: true,
+          isActive: true,
+          isWorking: true,
+          combinedInvestmentUsdt: true,
+          createdAt: true,
+          wallet: { select: { mainUsdtBalance: true } },
+          packages: { where: { status: 'ACTIVE' }, select: { amountUsdt: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 250,
+      }),
+      this.prisma.memberPackage.findMany({
+        where: { userId: memberId },
+        include: { plan: { select: { name: true, amountUsdt: true } } },
+        orderBy: { activatedAt: 'desc' },
+        take: 100,
+      }),
+    ]);
+
+    const directs = directsRaw.map((u) => {
+      const activePackageUsdt = u.packages.reduce(
+        (acc, pkg) => acc + parsePositiveUsdt4IfNonZero(pkg.amountUsdt.toString()),
+        0n,
+      );
+      return {
+        id: u.id,
+        username: u.username,
+        email: u.email,
+        referralCode: u.referralCode,
+        isActive: u.isActive,
+        isWorking: u.isWorking,
+        combinedInvestmentUsdt: u.combinedInvestmentUsdt.toString(),
+        activePackageUsdt: formatUsdt4(activePackageUsdt),
+        mainUsdtBalance: u.wallet?.mainUsdtBalance.toString() ?? '0.0000',
+        createdAt: u.createdAt,
+      };
+    });
+
+    const packages = packagesRaw.map((pkg) => ({
+      id: pkg.id,
+      planName: pkg.plan?.name ?? null,
+      planAmountUsdt: pkg.plan ? pkg.plan.amountUsdt.toString() : pkg.amountUsdt.toString(),
+      amountUsdt: pkg.amountUsdt.toString(),
+      roiEarnedUsdt: pkg.roiEarnedUsdt.toString(),
+      totalEarnedUsdt: pkg.totalEarnedUsdt.toString(),
+      status: pkg.status,
+      capMultiplier: pkg.capMultiplier?.toString() ?? null,
+      maxCapUsdt: pkg.maxCapUsdt.toString(),
+      activatedAt: pkg.activatedAt,
+      nextSpinAt: pkg.nextSpinAt,
+    }));
+
+    return {
+      memberId: member.id,
+      username: member.username,
+      referralCode: member.referralCode,
+      directs,
+      packages,
+    };
+  }
+
 }
 
 function parsePositiveUsdt4IfNonZero(value: string): bigint {
