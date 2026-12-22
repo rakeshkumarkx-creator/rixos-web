@@ -254,12 +254,12 @@ function NavAccordion({
     });
 
   return (
-    <nav className="nav-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto pb-1 pr-1" aria-label="Portal navigation">
+    <nav className="nav-scroll min-h-0 flex-1 space-y-1 overflow-y-auto pb-1 pr-1" aria-label="Portal navigation">
       {groups.map((group) => {
         const single = group.items.length === 1;
         const open = single || openIds.has(group.id);
         const groupActive = group.items.some((i) => i === activeItem);
-        const headerCls = `flex w-full items-center justify-between gap-2 rounded-full border px-2.5 py-1.5 text-left transition ${
+        const headerCls = `flex w-full items-center justify-between gap-2 rounded-full border px-2.5 py-1 text-left transition ${
           groupActive && !open
             ? 'border-violet-400/60 bg-gradient-to-r from-violet-600/80 to-violet-600/70 text-white shadow-lg shadow-purple-500/30'
             : 'border-white/10 bg-[#0d0d13] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:border-purple-400/40'
@@ -267,7 +267,7 @@ function NavAccordion({
         const headerInner = (
           <>
             <span className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-violet-600 text-white shadow-md shadow-purple-600/40">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-violet-600 text-white shadow-md shadow-purple-600/40">
                 <Icon name={group.icon} size={14} />
               </span>
               <span className="truncate text-xs font-bold">{group.label}</span>
@@ -347,6 +347,8 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [menuQuery, setMenuQuery] = useState('');
+  const [menuSearchFocus, setMenuSearchFocus] = useState(false);
   const dockRef = useRef<HTMLDivElement>(null);
   const [headerHidden, setHeaderHidden] = useState(false);
   const lastScrollYRef = useRef(0);
@@ -503,12 +505,12 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
   return (
     <div className="min-h-screen pb-24 md:flex md:pb-0">
       {/* Desktop Sidebar (Glowing Pill Navigation) */}
-      <aside className="hidden md:flex md:sticky md:top-0 md:z-20 md:h-screen md:w-72 md:shrink-0 md:flex-col md:border-r md:border-purple-500/20 md:bg-[#050505] md:p-4">
-        <Link href={homeHref} className="mb-4 flex items-center gap-3 px-1">
+      <aside className="hidden md:flex md:sticky md:top-0 md:z-20 md:h-screen md:w-72 md:shrink-0 md:flex-col md:border-r md:border-purple-500/20 md:bg-[#050505] md:p-3">
+        <Link href={homeHref} className="mb-2.5 flex shrink-0 items-center gap-3 px-1">
           <img
             src="/portal/assets/rixos-logo-official.png"
             alt="RIXOS GLOBAL"
-            className="h-10 w-10 object-contain drop-shadow-[0_0_14px_rgba(139,92,246,0.4)]"
+            className="h-9 w-9 object-contain drop-shadow-[0_0_14px_rgba(139,92,246,0.4)]"
           />
           <div>
             <div className="text-base font-black tracking-wider text-white">
@@ -519,8 +521,8 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
         </Link>
 
         {/* User Profile Pill Card */}
-        <div className="mb-4 flex items-center gap-3 rounded-2xl border border-purple-500/30 bg-[#100b22]/90 p-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-violet-500 to-violet-600 text-xs font-black text-white shadow-md shadow-purple-500/40">
+        <div className="mb-2.5 flex shrink-0 items-center gap-2.5 rounded-2xl border border-purple-500/30 bg-[#100b22]/90 p-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-violet-500 to-violet-600 text-xs font-black text-white shadow-md shadow-purple-500/40">
             {user.profilePhotoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={user.profilePhotoUrl} alt="" className="h-full w-full rounded-full object-cover" />
@@ -536,13 +538,13 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
           </div>
         </div>
 
-        <div className="mb-2 px-1 text-[10px] font-bold tracking-[0.22em] text-slate-400">
+        <div className="mb-1.5 shrink-0 px-1 text-[10px] font-bold tracking-[0.22em] text-slate-400">
           {spaceLabel}
         </div>
 
         <NavAccordion groups={navGroups} pathname={pathname} />
 
-        <div className="mt-4 space-y-2.5 border-t border-purple-500/20 pt-4">
+        <div className="mt-2.5 shrink-0 space-y-2 border-t border-purple-500/20 pt-3">
           {adminUser && !inAdminSpace && (
             <Link
               href="/admin"
@@ -551,7 +553,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               Open Admin Control Room
             </Link>
           )}
-          <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-[#0d141d] px-3 py-2 text-[11px] font-medium text-slate-200">
+          <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-[#0d141d] px-3 py-1.5 text-[11px] font-medium text-slate-200">
             <span className={`h-2 w-2 rounded-full ${realMoneyEnabled ? 'bg-emerald-400' : 'bg-violet-400'}`} />
             <span className="truncate">
               {realMoneyEnabled ? 'Live Operations Enabled' : 'Sandbox Safety Gate Active'}
@@ -560,7 +562,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full rounded-full border border-rose-500/50 bg-gradient-to-r from-rose-600/25 to-rose-900/20 px-3 py-2.5 text-xs font-bold text-rose-100 shadow-md shadow-rose-950/40 transition hover:brightness-125 active:scale-[0.99]"
+            className="w-full rounded-full border border-rose-500/50 bg-gradient-to-r from-rose-600/25 to-rose-900/20 px-3 py-2 text-xs font-bold text-rose-100 shadow-md shadow-rose-950/40 transition hover:brightness-125 active:scale-[0.99]"
           >
             Logout
           </button>
@@ -603,13 +605,56 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               {inAdminSpace ? 'Admin / Control Room' : 'Member / Dashboard'} · RIXOS GLOBAL
             </div>
 
+            <div className="relative mx-2 min-w-0 flex-1 sm:mx-3 sm:w-56 sm:flex-none lg:w-72">
+              <svg viewBox="0 0 24 24" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
+              <input
+                type="search"
+                value={menuQuery}
+                onChange={(e) => setMenuQuery(e.target.value)}
+                onFocus={() => setMenuSearchFocus(true)}
+                onBlur={() => window.setTimeout(() => setMenuSearchFocus(false), 180)}
+                onKeyDown={(e) => { if (e.key === 'Escape') setMenuQuery(''); }}
+                placeholder="Search…"
+                aria-label="Search menu"
+                className="w-full rounded-full border border-white/15 bg-white/[0.06] py-2 pl-9 pr-8 text-base text-white placeholder-slate-400 outline-none transition focus:border-violet-400 sm:text-xs"
+              />
+              {menuQuery && (
+                <button
+                  type="button"
+                  onClick={() => setMenuQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-white"
+                >
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
+              )}
+              {menuSearchFocus && menuQuery.trim() && (
+                <div className="absolute left-0 top-full z-40 mt-2 w-72 max-w-[80vw] rounded-2xl border border-white/15 bg-[#120d26] p-1.5 shadow-[0_18px_44px_rgba(0,0,0,0.6)] sm:left-auto sm:right-0">
+                  {navGroups.flatMap((g) => g.items.filter((i) => i.label.toLowerCase().includes(menuQuery.trim().toLowerCase()) || g.label.toLowerCase().includes(menuQuery.trim().toLowerCase())).map((i) => ({ ...i, groupLabel: g.label }))).slice(0, 8).map((item) => (
+                    <Link
+                      key={`${item.href}-${item.label}`}
+                      href={item.href}
+                      onClick={() => { setMenuQuery(''); setMenuSearchFocus(false); }}
+                      className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/10 hover:text-white"
+                    >
+                      <span className="truncate">{item.label}</span>
+                      <span className="shrink-0 text-[9px] font-bold uppercase tracking-wide text-violet-300">{item.groupLabel}</span>
+                    </Link>
+                  ))}
+                  {navGroups.flatMap((g) => g.items.filter((i) => i.label.toLowerCase().includes(menuQuery.trim().toLowerCase()) || g.label.toLowerCase().includes(menuQuery.trim().toLowerCase()))).length === 0 && (
+                    <div className="px-3 py-3 text-center text-xs text-slate-500">No matching menu found</div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="relative flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={toggleTheme}
                 aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to night mode'}
                 title={theme === 'dark' ? 'Light mode' : 'Night mode'}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-purple-500/30 bg-purple-950/50 text-violet-200 transition hover:bg-purple-800/50"
+                className="hidden h-9 w-9 items-center justify-center rounded-full border border-purple-500/30 bg-purple-950/50 text-violet-200 transition hover:bg-purple-800/50 sm:flex"
               >
                 {theme === 'dark' ? (
                   <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
