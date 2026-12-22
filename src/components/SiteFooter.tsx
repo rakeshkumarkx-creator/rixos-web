@@ -32,10 +32,7 @@ export default function SiteFooter() {
         <div className="footer-bottom">
           <span>&copy; 2026 RIXOS GLOBAL DIGITAL ECOSYSTEM. All rights reserved.</span>
           <span>
-            Developed by <strong style={{ color: "#38bdf8" }}>Codevanta Technology</strong> &bull;{" "}
-            <a href="tel:+919113798955" style={{ color: "#38bdf8", fontWeight: 600 }}>
-              9113798955
-            </a>
+            Developed by <strong style={{ color: "#38bdf8" }}>Codevanta Technology</strong>
           </span>
         </div>
       </div>
