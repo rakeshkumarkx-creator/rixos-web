@@ -23,6 +23,10 @@ interface WalletSummaryResponse {
   transactionPasswordSet?: boolean;
 }
 
+interface MemberOverviewResponse {
+  user?: { bep20WalletAddress?: string | null };
+}
+
 interface DepositConfigResponse {
   companyDepositWalletAddress: string;
   chainId: number;
@@ -150,6 +154,7 @@ export default function MemberWalletsPage() {
 
   const [wallets, setWallets] = useState<WalletSummaryResponse | null>(null);
   const [depositConfig, setDepositConfig] = useState<DepositConfigResponse | null>(null);
+  const [boundWalletAddress, setBoundWalletAddress] = useState<string | null>(null);
   const [deposits, setDeposits] = useState<DepositRecord[]>([]);
   const [withdrawals, setWithdrawals] = useState<WithdrawalRecord[]>([]);
   const [incomeTxs, setIncomeTxs] = useState<IncomeTransactionRow[]>([]);
@@ -214,16 +219,18 @@ export default function MemberWalletsPage() {
     setLoading(true);
     setError(null);
     try {
-      const [wal, depCfg, depList, wdList, incList, incSummary] = await Promise.all([
+      const [wal, depCfg, depList, wdList, incList, incSummary, overview] = await Promise.all([
         apiFetch<WalletSummaryResponse>('/wallets/me'),
         apiFetch<DepositConfigResponse>('/deposits/config').catch(() => null),
         apiFetch<DepositRecord[]>('/deposits').catch(() => [] as DepositRecord[]),
         apiFetch<WithdrawalRecord[]>('/withdrawals').catch(() => [] as WithdrawalRecord[]),
         apiFetch<IncomeTransactionRow[]>('/income-reports/transactions').catch(() => [] as IncomeTransactionRow[]),
         apiFetch<IncomeSummaryRow[]>('/income-reports/summary?period=monthly').catch(() => null),
+        apiFetch<MemberOverviewResponse>('/members/overview').catch(() => null),
       ]);
       setWallets(wal);
       setDepositConfig(depCfg);
+      if (overview) setBoundWalletAddress(overview.user?.bep20WalletAddress ?? null);
       setDeposits(Array.isArray(depList) ? depList : []);
       setWithdrawals(Array.isArray(wdList) ? wdList : []);
       setIncomeTxs(Array.isArray(incList) ? incList : []);
@@ -411,10 +418,10 @@ export default function MemberWalletsPage() {
       return res.reason ?? 'Deposit queued for manual admin review.';
     }
     if (res.awaitingConfirmations) {
-      return `Transaction found on-chain. ${res.confirmations ?? 0}/${res.requiredConfirmations ?? '?'} confirmations — tap Verify Now again in a few minutes.`;
+      return `Payment on-chain mil gaya hai. ${res.confirmations ?? 0}/${res.requiredConfirmations ?? '?'} confirmations — balance auto-credit hoga, kuch karne ki zaroorat nahi hai.`;
     }
     if (res.deduplicated && res.deposit?.status !== 'VERIFIED') {
-      return 'Deposit is being processed. Tap Verify Now again shortly.';
+      return 'Deposit process ho raha hai — auto-verification chal rahi hai, thoda intezaar karein.';
     }
     return `Deposit verified and credited: $${res.deposit?.amountUsdt ?? ''} USDT.`;
   };
@@ -453,7 +460,7 @@ export default function MemberWalletsPage() {
         const text = await runVerifyDeposit(created.id);
         setNotice({ text });
       } catch {
-        setNotice({ text: 'Deposit submitted. Tap “Verify Now” on the transaction once it appears on-chain.' });
+        setNotice({ text: 'Deposit submitted. Auto-verification chal rahi hai — status yahin auto-update hoga.' });
       }
       await loadWalletsData();
     } catch (err) {
@@ -560,6 +567,14 @@ export default function MemberWalletsPage() {
       if (!account) throw new Error('No account was returned by the wallet.');
       await ensureBscNetwork(provider);
       setConnectedAddress(account);
+      if (
+        boundWalletAddress &&
+        boundWalletAddress.trim().toLowerCase() !== account.toLowerCase()
+      ) {
+        setWalletError(
+          'Ye connected wallet aapke linked wallet se alag hai. Payment se pehle wallet mein wahi account select karein jo Profile mein linked hai, warna payment admin review mein jayega.',
+        );
+      }
       await refreshWalletBalance(provider, account);
     } catch (err) {
       const msg = (err as { message?: string })?.message ?? 'Wallet connection failed.';
@@ -567,7 +582,7 @@ export default function MemberWalletsPage() {
     } finally {
       setWalletBusy(null);
     }
-  }, [getWalletProvider, ensureBscNetwork, refreshWalletBalance]);
+  }, [getWalletProvider, ensureBscNetwork, refreshWalletBalance, boundWalletAddress]);
 
   const handlePayWithConnectedWallet = useCallback(async () => {
     setWalletError(null);
@@ -601,6 +616,30 @@ export default function MemberWalletsPage() {
         if (!account) throw new Error('No account was returned by the wallet.');
         setConnectedAddress(account);
       }
+      // One-tap deposit: block sending from a wallet different to the linked
+      // one (it would land in manual review), and link this wallet
+      // automatically on first use so verification can auto-credit.
+      let bound = boundWalletAddress?.trim().toLowerCase() ?? '';
+      try {
+        const ov = await apiFetch<MemberOverviewResponse>('/members/overview');
+        bound = ov.user?.bep20WalletAddress?.trim().toLowerCase() ?? '';
+        setBoundWalletAddress(ov.user?.bep20WalletAddress ?? null);
+      } catch {
+        /* fall back to the cached bound wallet from page load */
+      }
+      if (bound && bound !== account.toLowerCase()) {
+        setWalletError(
+          'Connected wallet aapke linked wallet se alag hai — payment bheja nahi gaya. Wallet mein wahi account select karein jo linked hai, ya Profile > Withdrawal Wallet update karein.',
+        );
+        return;
+      }
+      if (!bound) {
+        await apiFetch('/members/me', {
+          method: 'PATCH',
+          body: JSON.stringify({ bep20WalletAddress: account }),
+        });
+        setBoundWalletAddress(account);
+      }
       await ensureBscNetwork(provider);
       const data =
         '0xa9059cbb' +
@@ -622,7 +661,7 @@ export default function MemberWalletsPage() {
           const text = await runVerifyDeposit(created.id);
           setNotice({ text });
         } catch {
-          setNotice({ text: 'Payment sent. Tap \u201cVerify Now\u201d on the transaction once it appears on-chain.' });
+          setNotice({ text: 'Payment sent. Auto-verification chal rahi hai — confirmations ke baad balance auto credit hoga.' });
         }
       } catch {
         setActiveDepositId(null);
@@ -637,7 +676,7 @@ export default function MemberWalletsPage() {
     } finally {
       setWalletBusy(null);
     }
-  }, [getWalletProvider, realMoneyEnabled, depositPayment, minAtomic, depositConfig, connectedAddress, ensureBscNetwork, refreshWalletBalance, loadWalletsData]);
+  }, [getWalletProvider, realMoneyEnabled, depositPayment, minAtomic, depositConfig, connectedAddress, ensureBscNetwork, refreshWalletBalance, loadWalletsData, boundWalletAddress]);
 
   const handleWithdrawalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1094,7 +1133,7 @@ export default function MemberWalletsPage() {
                   <ol className="mt-2.5 space-y-2">
                     {[
                       'Pay the exact USDT (BEP-20) amount using the QR code, MetaMask / Trust Wallet button, or Connect Wallet inside the wallet browser.',
-                      'Right after payment, the transaction hash is auto-submitted. The system verifies it on BNB Smart Chain by itself — receiver wallet, amount and confirmations. For instant auto-credit, pay from the same wallet address bound in Profile → Payout Wallet; other senders go to admin review.',
+                      'Right after payment, the transaction hash is auto-submitted. The system verifies it on BNB Smart Chain by itself — receiver wallet, amount and confirmations. Pay with Connect Wallet inside the app: your wallet links automatically on first payment and the deposit auto-credits. Payments from a different, unlinked wallet go to admin review.',
                       'Once verified, USDT is credited to your Main Wallet automatically. Track it above: Sent \u2192 Pending \u2192 Complete. If the hash is ever missed, paste it in the Verification step and tap Verify.',
                     ].map((step, i) => (
                       <li key={step.slice(0, 16)} className="flex items-start gap-2.5 text-[11px] leading-relaxed text-slate-300">
@@ -1143,7 +1182,14 @@ export default function MemberWalletsPage() {
                   </p>
                 </div>
 
-                                {activeDepositStatus !== 'Approved' && (
+                                {activeDepositId && activeDepositStatus !== 'Approved' && (
+                  <p className="mx-2 mt-4 rounded-xl border border-emerald-400/30 bg-emerald-950/30 px-4 py-3 text-center text-xs leading-relaxed text-emerald-100">
+                    Auto-verification chal rahi hai — on-chain confirmations ke baad balance auto credit hoga.
+                    Ye page band karne par bhi payment credit hoga, kuch karne ki zaroorat nahi hai.
+                  </p>
+                )}
+
+                                {!activeDepositId && activeDepositStatus !== 'Approved' && (
                   <form onSubmit={handleDepositSubmit} className="mt-4 space-y-3">
                     <label className="block text-xs font-medium text-slate-300">Transaction Hash</label>
                     <input
