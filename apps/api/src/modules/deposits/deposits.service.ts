@@ -360,45 +360,13 @@ export class DepositsService implements OnModuleInit, OnModuleDestroy {
       };
     }
 
-    // Anti-front-running & wallet-binding ownership check:
-    // - If wallet binding is missing on User: keep PENDING for manual Admin review (never auto-credit Member).
-    // - If wallet binding is present and mismatches fromAddress: keep PENDING for manual Admin review.
+    // Any-wallet payments are accepted (business decision): the sender does
+    // not need to match the member's bound withdrawal wallet. The on-chain
+    // transfer itself (USDT contract, company recipient, amount, expected
+    // amount above, and confirmations) is still fully verified before the
+    // deposit is credited to the submitting member.
     const isAdminActor =
       params.actorRole === Role.SUPER_ADMIN;
-    const registeredWallet = owner.bep20WalletAddress?.trim().toLowerCase() ?? null;
-    const senderWallet = verified.transfer.fromAddress.toLowerCase();
-
-    if (!registeredWallet && !isAdminActor) {
-      const pendingReview = await this.recordManualReviewPending(
-        existing.id,
-        actorId,
-        verified.transfer,
-        'DEPOSIT_MANUAL_REVIEW_REQUIRED',
-        'Member has no bound bep20WalletAddress; awaiting admin review.',
-      );
-      return {
-        deposit: pendingReview,
-        deduplicated: false,
-        manualReviewRequired: true,
-        reason: 'Member wallet binding is not set; deposit queued for manual admin review.',
-      };
-    }
-
-    if (registeredWallet && registeredWallet !== senderWallet && !isAdminActor) {
-      const pendingReview = await this.recordManualReviewPending(
-        existing.id,
-        actorId,
-        verified.transfer,
-        'DEPOSIT_OWNERSHIP_MISMATCH_MANUAL_REVIEW',
-        `On-chain sender ${senderWallet} does not match member registered wallet ${registeredWallet}.`,
-      );
-      return {
-        deposit: pendingReview,
-        deduplicated: false,
-        manualReviewRequired: true,
-        reason: 'Sender wallet does not match registered BEP-20 wallet; queued for manual admin review.',
-      };
-    }
 
     try {
       return await this.prisma.$transaction(

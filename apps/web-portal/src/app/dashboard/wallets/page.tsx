@@ -160,6 +160,12 @@ export default function MemberWalletsPage() {
   const [wallets, setWallets] = useState<WalletSummaryResponse | null>(null);
   const [depositConfig, setDepositConfig] = useState<DepositConfigResponse | null>(null);
   const [boundWalletAddress, setBoundWalletAddress] = useState<string | null>(null);
+  const [linkWalletInput, setLinkWalletInput] = useState('');
+  const [linkingWallet, setLinkingWallet] = useState(false);
+  const [linkWalletMsg, setLinkWalletMsg] = useState<string | null>(null);
+  const [linkWalletErr, setLinkWalletErr] = useState<string | null>(null);
+  const [showLinkWalletModal, setShowLinkWalletModal] = useState(false);
+  const [showWalletOptionsModal, setShowWalletOptionsModal] = useState(false);
   const [deposits, setDeposits] = useState<DepositRecord[]>([]);
   const [withdrawals, setWithdrawals] = useState<WithdrawalRecord[]>([]);
   const [incomeTxs, setIncomeTxs] = useState<IncomeTransactionRow[]>([]);
@@ -237,7 +243,12 @@ export default function MemberWalletsPage() {
       ]);
       setWallets(wal);
       setDepositConfig(depCfg);
-      if (overview) setBoundWalletAddress(overview.user?.bep20WalletAddress ?? null);
+      if (overview) {
+        setBoundWalletAddress(overview.user?.bep20WalletAddress ?? null);
+        if (overview.user?.bep20WalletAddress) {
+          setLinkWalletInput((prev) => prev || (overview.user?.bep20WalletAddress as string));
+        }
+      }
       setDeposits(Array.isArray(depList) ? depList : []);
       setWithdrawals(Array.isArray(wdList) ? wdList : []);
       setIncomeTxs(Array.isArray(incList) ? incList : []);
@@ -277,6 +288,9 @@ export default function MemberWalletsPage() {
       trust: to && contract && atomic
         ? `https://link.trustwallet.com/send?asset=c714_t${contract}&address=${to}&amount=${amt}`
         : '',
+      bitget: to && contract && atomic
+        ? `https://bkcode.vip?chain=bnb&contract=${contract}&to=${to}&amount=${amt}&action=send`
+        : '',
     };
   }, [depositConfig, depositAmount]);
 
@@ -306,6 +320,31 @@ export default function MemberWalletsPage() {
     setAddressCopied(true);
     window.setTimeout(() => setAddressCopied(false), 2000);
   }, [depositConfig]);
+
+  const handleLinkWallet = async () => {
+    const addr = linkWalletInput.trim();
+    setLinkWalletMsg(null);
+    setLinkWalletErr(null);
+    if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) {
+      setLinkWalletErr('Sahi 42-character BEP-20 wallet address daalein (0x se shuru).');
+      return;
+    }
+    setLinkingWallet(true);
+    try {
+      await apiFetch('/members/me', {
+        method: 'PATCH',
+        body: JSON.stringify({ bep20WalletAddress: addr }),
+      });
+      setBoundWalletAddress(addr);
+      setLinkWalletMsg('Wallet link ho gaya. Ab isi wallet se payment bhejne par deposit auto-verify hoga.');
+      setShowLinkWalletModal(false);
+      setNotice({ text: 'Wallet link ho gaya. Ab isi wallet se payment bhejne par deposit auto-verify hoga.' });
+    } catch (err) {
+      setLinkWalletErr(err instanceof Error ? err.message : 'Wallet link nahi hua. Dobara try karein.');
+    } finally {
+      setLinkingWallet(false);
+    }
+  };
 
   const pendingWithdrawal = useMemo(
     () => sumUsdt4(withdrawals.filter((w) => w.status === 'PENDING').map((w) => w.grossAmount)),
@@ -576,14 +615,6 @@ export default function MemberWalletsPage() {
       await ensureBscNetwork(provider);
       setWalletProvider(provider);
       setConnectedAddress(account);
-      if (
-        boundWalletAddress &&
-        boundWalletAddress.trim().toLowerCase() !== account.toLowerCase()
-      ) {
-        setWalletError(
-          'Ye connected wallet aapke linked wallet se alag hai. Payment se pehle wallet mein wahi account select karein jo Profile mein linked hai, warna payment admin review mein jayega.',
-        );
-      }
       await refreshWalletBalance(provider, account);
     } catch (err) {
       const msg = (err as { message?: string })?.message ?? 'Wallet connection failed.';
@@ -692,9 +723,8 @@ export default function MemberWalletsPage() {
         if (!account) throw new Error('No account was returned by the wallet.');
         setConnectedAddress(account);
       }
-      // One-tap deposit: block sending from a wallet different to the linked
-      // one (it would land in manual review), and link this wallet
-      // automatically on first use so verification can auto-credit.
+      // One-tap deposit: any wallet is accepted. Link this wallet
+      // automatically on first use (as the withdrawal wallet) if none is linked.
       let bound = boundWalletAddress?.trim().toLowerCase() ?? '';
       try {
         const ov = await apiFetch<MemberOverviewResponse>('/members/overview');
@@ -702,12 +732,6 @@ export default function MemberWalletsPage() {
         setBoundWalletAddress(ov.user?.bep20WalletAddress ?? null);
       } catch {
         /* fall back to the cached bound wallet from page load */
-      }
-      if (bound && bound !== account.toLowerCase()) {
-        setWalletError(
-          'Connected wallet aapke linked wallet se alag hai — payment bheja nahi gaya. Wallet mein wahi account select karein jo linked hai, ya Profile > Withdrawal Wallet update karein.',
-        );
-        return;
       }
       if (!bound) {
         await apiFetch('/members/me', {
@@ -1007,6 +1031,25 @@ export default function MemberWalletsPage() {
 
             {depositStep === 'amount' && (
               <div className="mt-5">
+                <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/30 p-3.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-white">Withdrawal Wallet (Link / Bind)</p>
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
+                      {boundWalletAddress ? (
+                        <span className="text-emerald-300">Linked: {maskAddress(boundWalletAddress)}</span>
+                      ) : (
+                        'Abhi koi wallet linked nahi hai'
+                      )}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setLinkWalletErr(null); setLinkWalletMsg(null); setShowLinkWalletModal(true); }}
+                    className="shrink-0 rounded-full bg-white px-4 py-2.5 text-[11px] font-black text-[#17102c] transition hover:bg-violet-100 active:scale-[0.99]"
+                  >
+                    {boundWalletAddress ? 'Change Wallet' : 'Link Wallet'}
+                  </button>
+                </div>
                 <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-400">Amount to deposit</label>
                 <div className="relative">
                   <input
@@ -1155,7 +1198,7 @@ export default function MemberWalletsPage() {
                     <>
                       <button
                         type="button"
-                        onClick={() => void handleConnectWallet()}
+                        onClick={() => setShowWalletOptionsModal(true)}
                         disabled={walletBusy !== null}
                         className="w-full rounded-2xl border border-purple-400/60 bg-purple-500/15 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-purple-100 transition hover:bg-purple-500/25 active:scale-[0.99] disabled:opacity-50"
                       >
@@ -1214,7 +1257,28 @@ export default function MemberWalletsPage() {
                       Trust Wallet
                     </button>
                   )}
+                  {depositPayment.bitget && !payDisabled ? (
+                    <a
+                      href={depositPayment.bitget}
+                      className="flex min-h-12 items-center justify-center gap-2.5 rounded-2xl border border-blue-400/40 bg-blue-500/10 px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-blue-100 transition hover:bg-blue-500/20 active:scale-[0.99]"
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[#0066FF] text-sm font-black text-white shadow-[0_6px_16px_rgba(0,102,255,0.45)]" aria-hidden="true">
+                        B
+                      </span>
+                      Bitget Wallet
+                    </a>
+                  ) : (
+                    <button type="button" disabled className="flex min-h-12 items-center justify-center gap-2.5 rounded-2xl bg-slate-700/60 px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-slate-400 opacity-70">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[#0066FF] text-sm font-black text-white opacity-60 grayscale" aria-hidden="true">
+                        B
+                      </span>
+                      Bitget Wallet
+                    </button>
+                  )}
                 </div>
+                <p className="mt-2 text-center text-[11px] leading-relaxed text-slate-400">
+                  SafePal / OKX / Binance Web3 wallet se bhi payment kar sakte hain — site us wallet ke browser mein kholein (Connect Wallet), ya company address copy karke bhejein aur Verification step mein hash daalein.
+                </p>
 
                 <div className="mt-4 rounded-2xl border border-white/10 bg-black/40 p-3.5">
                   <div className="flex items-center gap-2 text-xs font-black text-white">
@@ -1224,7 +1288,7 @@ export default function MemberWalletsPage() {
                   <ol className="mt-2.5 space-y-2">
                     {[
                       'Pay the exact USDT (BEP-20) amount using the QR code, MetaMask / Trust Wallet button, or Connect Wallet inside the wallet browser.',
-                      'Right after payment, the transaction hash is auto-submitted. The system verifies it on BNB Smart Chain by itself — receiver wallet, amount and confirmations. Pay with Connect Wallet inside the app: your wallet links automatically on first payment and the deposit auto-credits. Payments from a different, unlinked wallet go to admin review.',
+                      'Right after payment, the transaction hash is auto-submitted. The system verifies it on BNB Smart Chain by itself — receiver wallet, amount and confirmations. Pay with Connect Wallet inside the app: your wallet links automatically on first payment and the deposit auto-credits. Payments from any wallet are accepted and auto-credit to the member who submits the hash after on-chain verification.',
                       'Once verified, USDT is credited to your Main Wallet automatically. Track it above: Sent \u2192 Pending \u2192 Complete. If the hash is ever missed, paste it in the Verification step and tap Verify.',
                     ].map((step, i) => (
                       <li key={step.slice(0, 16)} className="flex items-start gap-2.5 text-[11px] leading-relaxed text-slate-300">
@@ -1240,7 +1304,7 @@ export default function MemberWalletsPage() {
                   onClick={() => setDepositStep('verification')}
                   className="mt-5 flex w-full items-center justify-between rounded-full bg-white px-6 py-4 text-sm font-black text-[#17102c] shadow-[0_14px_36px_rgba(0,0,0,0.45)] transition hover:bg-violet-100 active:scale-[0.99]"
                 >
-                  <span>Continue to Verification</span>
+                  <span>Payment ho gaya? Hash Verify karein</span>
                   <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M8 7h9v9" /></svg>
                 </button>
               </div>
@@ -1573,6 +1637,120 @@ export default function MemberWalletsPage() {
         </section>
 
       </div>
+      {showLinkWalletModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 sm:items-center"
+          onClick={(e) => { if (e.target === e.currentTarget) setShowLinkWalletModal(false); }}
+        >
+          <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#17102c] p-5 shadow-2xl" role="dialog" aria-modal="true" aria-label="Link Withdrawal Wallet">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-base font-black text-white">Withdrawal Wallet Link Karein</h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                  Ye wallet withdrawal ke liye link hai. Deposit kisi bhi wallet se kar sakte hain — payment hash verify hone par auto-credit hoga. Connect Wallet se pehli baar pay karne par wallet automatic link ho jata hai.
+                </p>
+              </div>
+              <button type="button" aria-label="Band karein" onClick={() => setShowLinkWalletModal(false)} className="shrink-0 rounded-full border border-white/20 bg-white/5 px-3 py-1.5 text-sm font-black text-white transition hover:bg-white/15 active:scale-95">
+                ×
+              </button>
+            </div>
+            {boundWalletAddress && (
+              <p className="mt-3 truncate font-mono text-[11px] text-emerald-300">Abhi linked wallet: {maskAddress(boundWalletAddress)}</p>
+            )}
+            <label className="mb-1 mt-4 block text-xs font-semibold uppercase tracking-wider text-slate-400" htmlFor="link-wallet-input">
+              BEP-20 Wallet Address
+            </label>
+            <input
+              id="link-wallet-input"
+              type="text"
+              autoFocus
+              value={linkWalletInput}
+              onChange={(e) => { setLinkWalletInput(e.target.value); setLinkWalletErr(null); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') void handleLinkWallet(); }}
+              placeholder="0x... apna BEP-20 wallet address"
+              className="wo-txn-input font-mono"
+            />
+            {linkWalletErr && <p className="mt-2 text-[11px] leading-relaxed text-rose-300">{linkWalletErr}</p>}
+            {linkWalletMsg && <p className="mt-2 text-[11px] leading-relaxed text-emerald-300">{linkWalletMsg}</p>}
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setShowLinkWalletModal(false)} className="rounded-full border border-white/25 bg-white/5 px-5 py-3 text-xs font-black uppercase tracking-wider text-white transition hover:bg-white/10 active:scale-[0.99]">
+                Cancel
+              </button>
+              <button type="button" onClick={() => void handleLinkWallet()} disabled={linkingWallet} className="flex-1 rounded-full bg-white px-5 py-3 text-xs font-black uppercase tracking-wider text-[#17102c] transition hover:bg-violet-100 active:scale-[0.99] disabled:opacity-50">
+                {linkingWallet ? 'Linking\u2026' : 'Link Wallet'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showWalletOptionsModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 sm:items-center"
+          onClick={(e) => { if (e.target === e.currentTarget) setShowWalletOptionsModal(false); }}
+        >
+          <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#17102c] p-5 shadow-2xl" role="dialog" aria-modal="true" aria-label="Wallet options">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-base font-black text-white">Wallet se Connect / Pay Karein</h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-400">Ek option chunein — Connect Wallet is browser ke wallet se seedha pay hoga, baaki options wallet app kholenge.</p>
+              </div>
+              <button type="button" aria-label="Band karein" onClick={() => setShowWalletOptionsModal(false)} className="shrink-0 rounded-full border border-white/20 bg-white/5 px-3 py-1.5 text-sm font-black text-white transition hover:bg-white/15 active:scale-95">
+                ×
+              </button>
+            </div>
+            <div className="mt-4 space-y-2">
+              <button
+                type="button"
+                disabled={walletBusy !== null}
+                onClick={() => { setShowWalletOptionsModal(false); void handleConnectWallet(); }}
+                className="w-full rounded-2xl bg-gradient-to-r from-violet-600 to-purple-600 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-white transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
+              >
+                {walletBusy === 'connect' ? 'Connecting\u2026' : 'Connect Wallet (is browser ka wallet)'}
+              </button>
+              {depositPayment.metamask && !payDisabled ? (
+                <a href={depositPayment.metamask} onClick={() => setShowWalletOptionsModal(false)} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-orange-400/40 bg-orange-500/10 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-orange-100 transition hover:bg-orange-500/20 active:scale-[0.99]">
+                  MetaMask se Pay karein
+                </a>
+              ) : (
+                <button type="button" disabled className="w-full rounded-2xl bg-slate-700/60 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-slate-400 opacity-70">
+                  MetaMask se Pay karein
+                </button>
+              )}
+              {depositPayment.trust && !payDisabled ? (
+                <a href={depositPayment.trust} onClick={() => setShowWalletOptionsModal(false)} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-sky-400/40 bg-sky-500/10 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-sky-100 transition hover:bg-sky-500/20 active:scale-[0.99]">
+                  Trust Wallet se Pay karein
+                </a>
+              ) : (
+                <button type="button" disabled className="w-full rounded-2xl bg-slate-700/60 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-slate-400 opacity-70">
+                  Trust Wallet se Pay karein
+                </button>
+              )}
+              {depositPayment.bitget && !payDisabled ? (
+                <a href={depositPayment.bitget} onClick={() => setShowWalletOptionsModal(false)} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-blue-400/40 bg-blue-500/10 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-blue-100 transition hover:bg-blue-500/20 active:scale-[0.99]">
+                  Bitget Wallet se Pay karein
+                </a>
+              ) : (
+                <button type="button" disabled className="w-full rounded-2xl bg-slate-700/60 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-slate-400 opacity-70">
+                  Bitget Wallet se Pay karein
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={!depositPayment.to}
+                onClick={() => void handleCopyDepositAddress()}
+                className="w-full rounded-2xl border border-white/25 bg-white/5 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-white transition hover:bg-white/10 active:scale-[0.99] disabled:opacity-50"
+              >
+                {addressCopied ? 'Company Wallet Address Copied' : 'Company Wallet Address Copy karein'}
+              </button>
+            </div>
+            <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
+              SafePal / OKX / Binance Web3 wallet se bhi payment kar sakte hain — site us wallet ke browser mein kholein (Connect Wallet), ya address copy karke bhejein. Payment ke baad Verification step mein hash verify karein; Connect Wallet se pay par hash auto-submit hota hai.
+            </p>
+          </div>
+        </div>
+      )}
+
     </PortalShell>
   );
 }

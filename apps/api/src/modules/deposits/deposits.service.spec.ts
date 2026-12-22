@@ -299,7 +299,7 @@ describe('DepositsService & BscRpcVerifierService (Stage 2C-1 Security & Unit Te
     );
   });
 
-  it('queues deposit PENDING for manual review if sender wallet mismatches or member wallet is unbound', async () => {
+  it('credits deposit from any wallet, even if sender mismatches bound wallet or member is unbound', async () => {
     const mismatch = setup({ sender: OTHER_WALLET, boundWallet: SENDER_WALLET });
     const subMismatch = await mismatch.depositsService.submitDeposit({
       userId: USER_ID,
@@ -309,11 +309,11 @@ describe('DepositsService & BscRpcVerifierService (Stage 2C-1 Security & Unit Te
       actorId: USER_ID,
       actorRole: Role.MEMBER,
     });
-    assert.equal((resMismatch as { manualReviewRequired?: boolean }).manualReviewRequired, true);
-    assert.equal(resMismatch.deposit.status, TxStatus.PENDING);
-    assert.equal(mismatch.wallets.size, 0);
+    assert.equal((resMismatch as { manualReviewRequired?: boolean }).manualReviewRequired, undefined);
+    assert.equal(resMismatch.deposit.status, TxStatus.VERIFIED);
+    assert.equal(mismatch.wallets.get(USER_ID)?.mainUsdtBalance, 250);
 
-    // Unbound member wallet: Member cannot auto-credit, stays PENDING; Admin can explicitly verify
+    // Unbound member wallet: any-wallet payment still auto-credits the submitter
     const unbound = setup({ boundWallet: null });
     const subUnbound = await unbound.depositsService.submitDeposit({
       userId: USER_ID,
@@ -323,9 +323,11 @@ describe('DepositsService & BscRpcVerifierService (Stage 2C-1 Security & Unit Te
       actorId: USER_ID,
       actorRole: Role.MEMBER,
     });
-    assert.equal((memberTry as { manualReviewRequired?: boolean }).manualReviewRequired, true);
-    assert.equal(unbound.wallets.size, 0);
+    assert.equal((memberTry as { manualReviewRequired?: boolean }).manualReviewRequired, undefined);
+    assert.equal(memberTry.deposit.status, TxStatus.VERIFIED);
+    assert.equal(unbound.wallets.get(USER_ID)?.mainUsdtBalance, 250);
 
+    // Admin verifying an already credited deposit is a no-op (deduplicated)
     const adminApprove = await unbound.depositsService.verifyDeposit(subUnbound.id as string, {
       actorId: 'admin-1',
       actorRole: Role.SUPER_ADMIN,
