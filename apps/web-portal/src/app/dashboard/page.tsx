@@ -916,7 +916,9 @@ export default function MemberDashboardHomePage() {
           </div>
         </div>
 
-        {/* Casino banner — top of the portfolio home */}
+        {/* Casino banner — top of the portfolio home. The announcement image
+            (promoBannerImageUrl setting) is popup-only and must never replace
+            this slot; popup closes after dismiss and this banner remains. */}
         {/* 2. Casino Banner (Member Space Only) — top of dashboard */}
         <Link
           href="/dashboard/game-zone"
@@ -925,7 +927,7 @@ export default function MemberDashboardHomePage() {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={overview?.promoBannerImageUrl?.trim() || '/portal/assets/casino/rixos-casino-banner.png'}
+            src="/portal/assets/casino/rixos-casino-banner.png"
             alt="RIXOS Casino — Play Casino, Win Big, Anytime. Enter Game."
             className="block h-auto w-full object-contain"
           />
@@ -2095,12 +2097,20 @@ export default function MemberDashboardHomePage() {
           )}
         </section>
 
-                {overview?.announcementBanner && (
-          <div className="rounded-2xl border border-violet-400/35 bg-violet-500/10 px-4 py-2.5 text-xs font-medium text-violet-100">
+                {(overview?.announcementBanner || overview?.promoBannerImageUrl?.trim()) && (
+          <div className="rounded-2xl border border-violet-400/35 bg-violet-500/10 px-4 py-3 text-xs font-medium text-violet-100">
             <span className="mr-2 rounded bg-violet-500/30 px-1.5 py-0.5 text-[10px] font-bold uppercase text-violet-200">
               Notice
             </span>
             {overview.announcementBanner}
+            {overview.promoBannerImageUrl?.trim() && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={overview.promoBannerImageUrl.trim()}
+                alt="Announcement banner"
+                className="mt-2 block h-auto w-full rounded-xl object-contain"
+              />
+            )}
           </div>
         )}
       </div>

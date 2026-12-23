@@ -33,7 +33,7 @@ const PLAN_AND_RATE_PRESETS: Array<{ section: string; fields: PresetField[] }> =
         key: 'PROMO_BANNER_IMAGE_URL',
         label: 'Promo Banner Image URL',
         placeholder: '/portal/assets/casino/rixos-casino-banner.png',
-        hint: 'Upload an image directly below or paste an image URL. Shown at the top of the member dashboard and in the announcement popup.',
+        hint: 'Upload an image directly below or paste an image URL. Shown only in the announcement popup on member login — the casino banner at the top stays unchanged.',
       },
     ],
   },
