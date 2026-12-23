@@ -227,6 +227,7 @@ export class MembersService {
           createdAt: true,
           gender: true,
           profilePhotoUrl: true,
+          packages: { where: { status: 'ACTIVE' }, select: { amountUsdt: true } },
         },
         orderBy: { createdAt: 'asc' },
       });
@@ -245,11 +246,33 @@ export class MembersService {
         level,
         count: capped.length,
         combinedInvestmentUsdt: formatUsdt4(levelCombined),
-        members: capped.map((m) => ({
-          ...m,
-          combinedInvestmentUsdt: m.combinedInvestmentUsdt.toString(),
-          rankName: getDifferentialRankDef(m.differentialRankId)?.name ?? null,
-        })),
+        members: capped.map((m) => {
+          const activePackageUsdt = (m.packages ?? []).reduce(
+            (acc, pkg) => acc + parseNonNegativeUsdt4(pkg.amountUsdt.toString()),
+            0n,
+          );
+          return {
+            id: m.id,
+            username: m.username,
+            referralCode: m.referralCode,
+            sponsorId: m.sponsorId,
+            placementSide: m.placementSide,
+            placementParentId: m.placementParentId,
+            isActive: m.isActive,
+            isWorking: m.isWorking,
+            activeDirectCount: m.activeDirectCount,
+            combinedInvestmentUsdt: m.combinedInvestmentUsdt.toString(),
+            differentialRankId: m.differentialRankId,
+            createdAt: m.createdAt,
+            gender: m.gender,
+            profilePhotoUrl: m.profilePhotoUrl,
+            rankName: getDifferentialRankDef(m.differentialRankId)?.name ?? null,
+            // Investment-active (has an ACTIVE package) — distinct from
+            // login-active (isActive). Team UI badges/cards use this.
+            hasActivePackage: (m.packages ?? []).length > 0,
+            activePackageUsdt: formatUsdt4(activePackageUsdt),
+          };
+        }),
       });
       if (totalMembers >= MAX_NODES) {
         truncated = true;

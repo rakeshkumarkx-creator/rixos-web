@@ -19,6 +19,8 @@ interface TeamMember {
   isWorking: boolean;
   activeDirectCount: number;
   combinedInvestmentUsdt: string;
+  hasActivePackage?: boolean;
+  activePackageUsdt?: string;
   differentialRankId: number;
   rankName: string | null;
   gender?: string | null;
@@ -27,6 +29,14 @@ interface TeamMember {
 }
 
 type EnrichedMember = TeamMember & { level: number };
+
+/** Investment-active: has an ACTIVE package. Falls back to combined
+ * investment > 0 for older API payloads without hasActivePackage.
+ * (Login-active `isActive` is a different concept — admin freeze.) */
+function isPackageActiveMember(m: TeamMember): boolean {
+  if (typeof m.hasActivePackage === 'boolean') return m.hasActivePackage;
+  return Number(m.combinedInvestmentUsdt ?? 0) > 0;
+}
 
 interface TeamTreeResponse {
   rootUserId: string;
@@ -150,7 +160,7 @@ function MemberTeamPageContent() {
     };
     const directs = all.filter((m) => m.level === 1);
     const totalBusiness = sumUsdt4(all.map((m) => m.combinedInvestmentUsdt));
-    const activeCount = all.filter((m) => m.isActive).length;
+    const activeCount = all.filter((m) => isPackageActiveMember(m)).length;
     return {
       all,
       byId,
@@ -188,9 +198,9 @@ function MemberTeamPageContent() {
         case 'indirect':
           return m.level > 1;
         case 'active':
-          return m.isActive;
+          return isPackageActiveMember(m);
         case 'inactive':
-          return !m.isActive;
+          return !isPackageActiveMember(m);
         default:
           return true;
       }
@@ -201,8 +211,8 @@ function MemberTeamPageContent() {
     if (!model) return [];
     const q = directQuery.trim().toLowerCase();
     return model.directs.filter((m) => {
-      if (directStatus === 'active' && !m.isActive) return false;
-      if (directStatus === 'inactive' && m.isActive) return false;
+      if (directStatus === 'active' && !isPackageActiveMember(m)) return false;
+      if (directStatus === 'inactive' && isPackageActiveMember(m)) return false;
       if (q && !m.username.toLowerCase().includes(q) && !m.referralCode.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -222,7 +232,7 @@ function MemberTeamPageContent() {
   const todayKeyUtc = new Date().toISOString().slice(0, 10);
   const todayMembers = model?.all.filter((m) => (m.createdAt || '').slice(0, 10) === todayKeyUtc) ?? [];
   const todayInvestmentUsdt = sumUsdt4(todayMembers.map((m) => m.combinedInvestmentUsdt));
-  const todayActiveCount = todayMembers.filter((m) => m.isActive).length;
+  const todayActiveCount = todayMembers.filter((m) => isPackageActiveMember(m)).length;
 
   const expandAll = () => {
     if (!model) return;
@@ -274,7 +284,7 @@ function MemberTeamPageContent() {
           >
             <span
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[11px] font-black text-white ${
-                member.isActive
+                isPackageActiveMember(member)
                   ? 'border-emerald-400/60 bg-[#2a1b4d]'
                   : 'border-slate-500/50 bg-slate-700/60'
               }`}
@@ -284,7 +294,7 @@ function MemberTeamPageContent() {
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5">
                 <span className="truncate text-xs font-bold text-white">{member.username}</span>
-                <span className={`h-2 w-2 shrink-0 rounded-full ${member.isActive ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-slate-500'}`} aria-label={member.isActive ? 'Active' : 'Inactive'} />
+                <span className={`h-2 w-2 shrink-0 rounded-full ${isPackageActiveMember(member) ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-slate-500'}`} aria-label={isPackageActiveMember(member) ? 'Package active' : 'No active package'} />
               </span>
               <span className="block truncate text-[10px] text-slate-400">
                 ID {member.referralCode} · L{member.level}
@@ -481,7 +491,7 @@ function MemberTeamPageContent() {
           {view === 'overview' && model && (
             <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4" aria-label="Team view shortcuts">
               {[
-                { href: '/dashboard/team?view=direct', img: '/portal/assets/icon-handshake.png', label: 'Direct Team', value: String(model.directs.length), sub: `${model.directs.filter((d) => d.isActive).length} active directs` },
+                { href: '/dashboard/team?view=direct', img: '/portal/assets/icon-handshake.png', label: 'Direct Team', value: String(model.directs.length), sub: `${model.directs.filter((d) => isPackageActiveMember(d)).length} active directs` },
                 { href: '/dashboard/team?view=downline', img: '/portal/assets/icon-group.png', label: 'Downline', value: String(model.all.length), sub: 'sponsor tree members' },
                 { href: '/dashboard/team?view=levels', img: '/portal/assets/icon-manager.png', label: 'Level Team', value: `${data?.unlockedGenerationLevels ?? 0} / 21`, sub: 'levels unlocked' },
                 { href: '/dashboard/team?view=genealogy', img: '/portal/assets/icon-money-bag.png', label: 'Genealogy', value: String(model.directs.length), sub: 'directs at Level 1' },
@@ -605,13 +615,13 @@ function MemberTeamPageContent() {
                         className="rixos-tile flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition hover:border-violet-400/50 active:scale-[0.995]"
                         aria-label={`View ${m.username} details`}
                       >
-                        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border text-xs font-black text-white ${m.isActive ? 'border-emerald-400/60 bg-[#2a1b4d]' : 'border-slate-500/50 bg-slate-700/60'}`}>
+                        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border text-xs font-black text-white ${isPackageActiveMember(m) ? 'border-emerald-400/60 bg-[#2a1b4d]' : 'border-slate-500/50 bg-slate-700/60'}`}>
                           <MemberHumanIcon gender={m.gender} photoUrl={m.profilePhotoUrl} className="h-full w-full" />
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex flex-wrap items-center gap-1.5">
                             <span className="truncate text-sm font-bold text-white">{m.username}</span>
-                            <span className={`rounded px-1.5 py-px text-[9px] font-black ${m.isActive ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-500/25 text-slate-300'}`}>{m.isActive ? 'ACTIVE' : 'INACTIVE'}</span>
+                            <span className={`rounded px-1.5 py-px text-[9px] font-black ${isPackageActiveMember(m) ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-500/25 text-slate-300'}`}>{isPackageActiveMember(m) ? 'ACTIVE' : 'INACTIVE'}</span>
                             <span className="rounded bg-purple-500/20 px-1.5 py-px text-[9px] font-bold text-purple-200">{m.rankName ?? `Rank #${m.differentialRankId}`}</span>
                           </span>
                           <span className="mt-0.5 block truncate text-[11px] text-slate-400">
@@ -807,7 +817,7 @@ function MemberTeamPageContent() {
                       >
                         <span
                           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border text-xs font-black text-white ${
-                            m.isActive
+                            isPackageActiveMember(m)
                               ? 'border-emerald-400/60 bg-[#2a1b4d]'
                               : 'border-slate-500/50 bg-slate-700/60'
                           }`}
@@ -817,8 +827,8 @@ function MemberTeamPageContent() {
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-2">
                             <span className="truncate text-sm font-bold text-white">{m.username}</span>
-                            <span className={`rounded px-1.5 py-px text-[9px] font-black ${m.isActive ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-500/25 text-slate-300'}`}>
-                              {m.isActive ? 'ACTIVE' : 'INACTIVE'}
+                            <span className={`rounded px-1.5 py-px text-[9px] font-black ${isPackageActiveMember(m) ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-500/25 text-slate-300'}`}>
+                              {isPackageActiveMember(m) ? 'ACTIVE' : 'INACTIVE'}
                             </span>
                             <span className="rounded bg-purple-500/20 px-1.5 py-px text-[9px] font-bold text-purple-200">L{m.level}</span>
                           </span>
@@ -891,7 +901,7 @@ function MemberTeamPageContent() {
                             className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-purple-500/10 active:scale-[0.995]"
                             aria-label={`View ${m.username} details`}
                           >
-                            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[10px] font-black text-white ${m.isActive ? 'border-emerald-400/60 bg-[#2a1b4d]' : 'border-slate-500/50 bg-slate-700/60'}`}>
+                            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[10px] font-black text-white ${isPackageActiveMember(m) ? 'border-emerald-400/60 bg-[#2a1b4d]' : 'border-slate-500/50 bg-slate-700/60'}`}>
                               <MemberHumanIcon gender={m.gender} photoUrl={m.profilePhotoUrl} className="h-full w-full" />
                             </span>
                             <span className="min-w-0 flex-1">
@@ -900,7 +910,7 @@ function MemberTeamPageContent() {
                             </span>
                             <span className="shrink-0 text-right">
                               <span className="block text-xs font-extrabold text-white">${formatUsdtDisplay(m.combinedInvestmentUsdt)}</span>
-                              <span className={`text-[9px] font-bold uppercase ${m.isActive ? 'text-emerald-300' : 'text-slate-500'}`}>{m.isActive ? 'Active' : 'Inactive'}</span>
+                              <span className={`text-[9px] font-bold uppercase ${isPackageActiveMember(m) ? 'text-emerald-300' : 'text-slate-500'}`}>{isPackageActiveMember(m) ? 'Active' : 'Inactive'}</span>
                             </span>
                           </button>
                         ))}
@@ -954,7 +964,7 @@ function MemberTeamPageContent() {
                       className="rixos-tile flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition hover:border-sky-400/50 active:scale-[0.995]"
                       aria-label={`View ${m.username} details`}
                     >
-                      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-[11px] font-black text-white ${m.isActive ? 'border-emerald-400/60 bg-[#2a1b4d]' : 'border-slate-500/50 bg-slate-700/60'}`}>
+                      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-[11px] font-black text-white ${isPackageActiveMember(m) ? 'border-emerald-400/60 bg-[#2a1b4d]' : 'border-slate-500/50 bg-slate-700/60'}`}>
                         <MemberHumanIcon gender={m.gender} photoUrl={m.profilePhotoUrl} className="h-full w-full" />
                       </span>
                       <span className="min-w-0 flex-1">
@@ -966,7 +976,7 @@ function MemberTeamPageContent() {
                       </span>
                       <span className="shrink-0 text-right">
                         <span className="block text-xs font-extrabold text-white">${formatUsdtDisplay(m.combinedInvestmentUsdt)}</span>
-                        <span className={`text-[9px] font-bold uppercase ${m.isActive ? 'text-emerald-300' : 'text-slate-500'}`}>{m.isActive ? 'Active' : 'Inactive'}</span>
+                        <span className={`text-[9px] font-bold uppercase ${isPackageActiveMember(m) ? 'text-emerald-300' : 'text-slate-500'}`}>{isPackageActiveMember(m) ? 'Active' : 'Inactive'}</span>
                       </span>
                     </button>
                   ))}
@@ -1029,7 +1039,7 @@ function MemberTeamPageContent() {
               </div>
               <dl className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
                 {[
-                  ['Status', selected.isActive ? 'Active' : 'Inactive'],
+                  ['Login Status', selected.isActive ? 'Active' : 'Frozen'],
                   ['Working', selected.isWorking ? 'Working' : 'Non-Working'],
                   ['Rank', selected.rankName ? `${selected.rankName} (#${selected.differentialRankId})` : `Rank #${selected.differentialRankId}`],
                   ['Sponsor', sponsorOf(selected)?.username ?? (selected.sponsorId === data?.rootUserId ? rootLabel : '—')],
