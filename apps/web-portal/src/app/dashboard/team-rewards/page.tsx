@@ -222,14 +222,14 @@ export default function MemberTeamRewardsPage() {
               </div>
             </section>
 
-            {/* 40:60 Ratio Visualization (actual BV based) */}
+            {/* 40:60 Ratio Visualization (actual business based) */}
             <section className="wo-reward-card rounded-3xl p-4 sm:p-5" aria-label="Team ratio">
-              <h2 className="text-sm font-black text-white">Team Ratio — Actual Fresh BV</h2>
+              <h2 className="text-sm font-black text-white">Team Ratio — Actual Team Business</h2>
               <p className="mt-0.5 text-[11px] text-slate-400">
-                Target split is 40% Power Leg / 60% Weaker Leg. The bar below shows your actual BV share.
+                Target split is 40% Power Leg / 60% Weaker Leg. The bar below shows your actual business share.
               </p>
               <div className="relative mt-4">
-                <div className="flex h-4 overflow-hidden rounded-full bg-black/60" role="img" aria-label={`Power leg ${derived.powerPct.toFixed(1)} percent, weaker leg ${derived.otherPct.toFixed(1)} percent of fresh BV`}>
+                <div className="flex h-4 overflow-hidden rounded-full bg-black/60" role="img" aria-label={`Power leg ${derived.powerPct.toFixed(1)} percent, weaker leg ${derived.otherPct.toFixed(1)} percent of team business`}>
                   <AnimatedBar pct={derived.powerPct} className="bg-gradient-to-r from-violet-500 to-indigo-400" />
                   <AnimatedBar pct={derived.otherPct} className="bg-gradient-to-r from-sky-500 to-cyan-400" />
                 </div>
@@ -239,17 +239,17 @@ export default function MemberTeamRewardsPage() {
               <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                 <div>
                   <div className="text-[10px] font-bold uppercase tracking-widest text-[#C084FC]">Power Leg · 40%</div>
-                  <div className="mt-0.5 truncate text-sm font-black text-white sm:text-base">{formatUsdtDisplay(data.powerLegBv)} BV</div>
+                  <div className="mt-0.5 truncate text-sm font-black text-white sm:text-base">{formatUsdtDisplay(data.powerLegBv)} USDT</div>
                   <div className="text-[10px] text-slate-400">{derived.powerPct.toFixed(1)}% actual</div>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Total Qualifying BV</div>
-                  <div className="mt-0.5 truncate text-sm font-black text-white sm:text-base">{formatUsdtDisplay(data.totalFreshBv)} BV</div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Total Team Business</div>
+                  <div className="mt-0.5 truncate text-sm font-black text-white sm:text-base">{formatUsdtDisplay(data.totalFreshBv)} USDT</div>
                   <div className="text-[10px] text-slate-400">fresh available</div>
                 </div>
                 <div>
                   <div className="text-[10px] font-bold uppercase tracking-widest text-[#C084FC]">Weaker Leg · 60%</div>
-                  <div className="mt-0.5 truncate text-sm font-black text-white sm:text-base">{formatUsdtDisplay(data.otherLegsBv)} BV</div>
+                  <div className="mt-0.5 truncate text-sm font-black text-white sm:text-base">{formatUsdtDisplay(data.otherLegsBv)} USDT</div>
                   <div className="text-[10px] text-slate-400">{derived.otherPct.toFixed(1)}% actual</div>
                 </div>
               </div>
@@ -273,17 +273,17 @@ export default function MemberTeamRewardsPage() {
                 <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                   <div className="rounded-xl bg-black/40 px-2 py-2.5">
                     <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Power Leg needed</div>
-                    <div className="mt-0.5 truncate text-xs font-black text-white">{formatUsdtDisplay(derived.nextSlab.requiredPowerBv)} BV</div>
+                    <div className="mt-0.5 truncate text-xs font-black text-white">{formatUsdtDisplay(derived.nextSlab.requiredPowerBv)} USDT</div>
                     <div className="text-[10px] text-violet-300">left: {formatUsdtDisplay(remainingBv(derived.nextSlab.requiredPowerBv, data.powerLegBv))}</div>
                   </div>
                   <div className="rounded-xl bg-black/40 px-2 py-2.5">
                     <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Weaker Leg needed</div>
-                    <div className="mt-0.5 truncate text-xs font-black text-white">{formatUsdtDisplay(derived.nextSlab.requiredOtherBv)} BV</div>
+                    <div className="mt-0.5 truncate text-xs font-black text-white">{formatUsdtDisplay(derived.nextSlab.requiredOtherBv)} USDT</div>
                     <div className="text-[10px] text-violet-300">left: {formatUsdtDisplay(remainingBv(derived.nextSlab.requiredOtherBv, data.otherLegsBv))}</div>
                   </div>
                   <div className="rounded-xl bg-black/40 px-2 py-2.5">
                     <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Total needed</div>
-                    <div className="mt-0.5 truncate text-xs font-black text-white">{formatUsdtDisplay(derived.nextSlab.slabBv, 0)} BV</div>
+                    <div className="mt-0.5 truncate text-xs font-black text-white">{formatUsdtDisplay(derived.nextSlab.slabBv, 0)} USDT</div>
                     <div className="text-[10px] text-violet-300">bonus ${formatUsdtDisplay(derived.nextSlab.rewardUsdt, 0)}</div>
                   </div>
                 </div>
@@ -335,9 +335,9 @@ export default function MemberTeamRewardsPage() {
                       </div>
 
                       <dl className="mt-3 space-y-1.5 text-[11px]">
-                        <div className="flex justify-between gap-2"><dt className="text-slate-400">Power Leg BV (40%)</dt><dd className="font-bold text-slate-100">{formatUsdtDisplay(s.powerLegBv, 0)} BV</dd></div>
-                        <div className="flex justify-between gap-2"><dt className="text-slate-400">Weaker Leg BV (60%)</dt><dd className="font-bold text-slate-100">{formatUsdtDisplay(s.otherLegsBv, 0)} BV</dd></div>
-                        <div className="flex justify-between gap-2 border-t border-white/[0.07] pt-1.5"><dt className="text-slate-400">Total BV</dt><dd className="font-black text-white">{formatUsdtDisplay(s.slabBv, 0)} BV</dd></div>
+                        <div className="flex justify-between gap-2"><dt className="text-slate-400">Power Leg Business (40%)</dt><dd className="font-bold text-slate-100">{formatUsdtDisplay(s.powerLegBv, 0)} USDT</dd></div>
+                        <div className="flex justify-between gap-2"><dt className="text-slate-400">Other Legs Business (60%)</dt><dd className="font-bold text-slate-100">{formatUsdtDisplay(s.otherLegsBv, 0)} USDT</dd></div>
+                        <div className="flex justify-between gap-2 border-t border-white/[0.07] pt-1.5"><dt className="text-slate-400">Total Business</dt><dd className="font-black text-white">{formatUsdtDisplay(s.slabBv, 0)} USDT</dd></div>
                       </dl>
 
                       <div className="mt-3">

@@ -378,6 +378,31 @@ describe('Stage 2C-3 Rev 9 Income Modules (Unit Tests)', () => {
     assert.equal(allocations.length, 3);
   });
 
+  it('6b. TeamBusinessRewardService slab eligibility uses gross business per leg (no BV consumption)', async () => {
+    const prismaMock = {
+      teamBvLedger: {
+        findMany: async () => [
+          { legRootDirectId: 'leg-A', bvAmount: '1300.00', remainingFreshBv: '700.00', createdAt: new Date('2026-12-01T00:00:00Z') },
+          { legRootDirectId: 'leg-B', bvAmount: '1100.00', remainingFreshBv: '200.00', createdAt: new Date('2026-12-02T00:00:00Z') },
+          { legRootDirectId: 'leg-C', bvAmount: '400.00', remainingFreshBv: '400.00', createdAt: new Date('2026-12-03T00:00:00Z') },
+        ],
+      },
+      teamRewardClaim: {
+        findMany: async () => [
+          { slabIndex: 1, claimNumber: 1, claimedAt: new Date('2026-12-23T00:00:00Z'), requalifyDeadlineAt: new Date('2027-01-22T00:00:00Z') },
+          { slabIndex: 2, claimNumber: 1, claimedAt: new Date('2026-12-23T00:00:00Z'), requalifyDeadlineAt: new Date('2027-01-22T00:00:00Z') },
+        ],
+      },
+    };
+    const svc = new TeamBusinessRewardService(prismaMock as never, {} as never);
+    const status = await svc.getRewardStatus('u1');
+    // Power leg = largest direct business (1300), others = 1100 + 400 = 1500.
+    assert.equal(status.powerLegBv, '1300.00');
+    assert.equal(status.otherLegsBv, '1500.00');
+    const slab3 = status.slabs.find((s) => s.slabIndex === 3);
+    assert.equal(slab3?.eligibleNow, true);
+  });
+
   it('P1 invariants: generation rates descend over 21 levels, differential is never negative, team slabs are 40:60', () => {
     assert.equal(REV9_GENERATION_LEVEL_RATES_PCT.length, 21);
     assert.equal(REV9_GENERATION_LEVEL_RATES_PCT[0], 15);

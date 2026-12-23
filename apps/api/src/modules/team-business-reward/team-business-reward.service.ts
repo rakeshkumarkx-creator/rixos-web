@@ -102,16 +102,31 @@ export class TeamBusinessRewardService {
       const requiredPowerScaled = (BigInt(slab.powerLegBv) * 100n * pctNum) / 100n;
       const requiredOtherScaled = (BigInt(slab.otherLegsBv) * 100n * pctNum) / 100n;
 
-      const freshEntries = await tx.teamBvLedger.findMany({
-        where: { userId: params.userId, remainingFreshBv: { gt: 0 } },
+      const allEntries = await tx.teamBvLedger.findMany({
+        where: { userId: params.userId },
         orderBy: { createdAt: 'asc' },
       });
+      // Business-model eligibility (BV was only the legacy name for the
+      // package amount, 1 USDT = 1 BV): first claims are judged on GROSS
+      // team business per direct leg; repeat claims must be earned by NEW
+      // business recorded after the last claim of this slab. Nothing is
+      // consumed, so earlier slab claims never shrink later slab progress.
+      const entryBusiness = (entry: { bvAmount?: unknown; remainingFreshBv?: unknown }) =>
+        parseBv2((entry.bvAmount ?? entry.remainingFreshBv ?? 0) as never);
+      const entryCreatedAt = (entry: { createdAt?: unknown }) =>
+        entry.createdAt instanceof Date ? entry.createdAt.getTime() : 0;
+      const freshEntries =
+        claimNumber === 1
+          ? allEntries
+          : allEntries.filter(
+              (entry) => latestClaim && entryCreatedAt(entry) > latestClaim.claimedAt.getTime(),
+            );
 
-      // Group fresh BV by legRootDirectId to determine Power Leg (largest) vs Other Legs
+      // Group business by legRootDirectId to determine Power Leg (largest) vs Other Legs
       const legTotals = new Map<string, bigint>();
       for (const entry of freshEntries) {
         const cur = legTotals.get(entry.legRootDirectId) ?? 0n;
-        legTotals.set(entry.legRootDirectId, cur + parseBv2(entry.remainingFreshBv));
+        legTotals.set(entry.legRootDirectId, cur + entryBusiness(entry));
       }
 
       let powerLegId: string | null = null;
@@ -136,7 +151,7 @@ export class TeamBusinessRewardService {
         otherLegsTotalScaled < requiredOtherScaled
       ) {
         throw new BadRequestException(
-          `Insufficient 40:60 fresh BV for slab ${slab.slabIndex} (need Power ${formatBv2(requiredPowerScaled)}, Other ${formatBv2(requiredOtherScaled)}).`,
+          `Insufficient 40:60 team business for slab ${slab.slabIndex} (need Power ${formatBv2(requiredPowerScaled)}, Other ${formatBv2(requiredOtherScaled)}).`,
         );
       }
 
@@ -156,20 +171,19 @@ export class TeamBusinessRewardService {
         },
       });
 
-      // Consume 40% from Power Leg & 60% from Other Legs FIFO
+      // Record the qualifying business allocation for audit. Nothing is
+      // consumed: slab eligibility for later slabs stays based on gross
+      // business (repeat claims are gated by the new-business delta above
+      // plus the 30-day cooldown, not by spending the same business twice).
       let powerRemaining = requiredPowerScaled;
       let otherRemaining = requiredOtherScaled;
       for (const entry of freshEntries) {
-        const avail = parseBv2(entry.remainingFreshBv);
+        const avail = entryBusiness(entry);
         if (avail <= 0n) continue;
 
         if (entry.legRootDirectId === powerLegId && powerRemaining > 0n) {
           const take = avail < powerRemaining ? avail : powerRemaining;
           powerRemaining -= take;
-          await tx.teamBvLedger.update({
-            where: { id: entry.id },
-            data: { remainingFreshBv: formatBv2(avail - take) },
-          });
           await tx.teamRewardBvAllocation.create({
             data: {
               claimId: claim.id,
@@ -181,10 +195,6 @@ export class TeamBusinessRewardService {
         } else if (entry.legRootDirectId !== powerLegId && otherRemaining > 0n) {
           const take = avail < otherRemaining ? avail : otherRemaining;
           otherRemaining -= take;
-          await tx.teamBvLedger.update({
-            where: { id: entry.id },
-            data: { remainingFreshBv: formatBv2(avail - take) },
-          });
           await tx.teamRewardBvAllocation.create({
             data: {
               claimId: claim.id,
@@ -217,10 +227,10 @@ export class TeamBusinessRewardService {
   }
 
   async getRewardStatus(userId: string) {
-    const [freshEntries, claims] = await Promise.all([
+    const [allEntries, claims] = await Promise.all([
       this.prisma.teamBvLedger.findMany({
-        where: { userId, remainingFreshBv: { gt: 0 } },
-        select: { legRootDirectId: true, remainingFreshBv: true },
+        where: { userId },
+        select: { legRootDirectId: true, bvAmount: true, remainingFreshBv: true, createdAt: true },
       }),
       this.prisma.teamRewardClaim.findMany({
         where: { userId },
@@ -228,10 +238,14 @@ export class TeamBusinessRewardService {
       }),
     ]);
 
+    // Gross team business per direct leg (BV column kept for storage
+    // compatibility; values are package amounts, 1 USDT = 1 BV).
+    const entryBusiness = (entry: { bvAmount?: unknown; remainingFreshBv?: unknown }) =>
+      parseBv2((entry.bvAmount ?? entry.remainingFreshBv ?? 0) as never);
     const legTotals = new Map<string, bigint>();
     let totalFreshBvScaled = 0n;
-    for (const entry of freshEntries) {
-      const val = parseBv2(entry.remainingFreshBv);
+    for (const entry of allEntries) {
+      const val = entryBusiness(entry);
       totalFreshBvScaled += val;
       legTotals.set(entry.legRootDirectId, (legTotals.get(entry.legRootDirectId) ?? 0n) + val);
     }
@@ -261,6 +275,26 @@ export class TeamBusinessRewardService {
       const reqPowerScaled = (BigInt(slab.powerLegBv) * 100n * pctNum) / 100n;
       const reqOtherScaled = (BigInt(slab.otherLegsBv) * 100n * pctNum) / 100n;
       const inCooldown = latest ? nowMs < latest.requalifyDeadlineAt.getTime() : false;
+      // First claim: judged on gross business. Repeat claim: judged on NEW
+      // business recorded after the last claim of this slab.
+      let eligiblePowerScaled = powerLegBvScaled;
+      let eligibleOtherScaled = otherLegsBvScaled;
+      if (latest) {
+        const deltaTotals = new Map<string, bigint>();
+        for (const entry of allEntries) {
+          if (entry.createdAt.getTime() <= latest.claimedAt.getTime()) continue;
+          const val = entryBusiness(entry);
+          deltaTotals.set(entry.legRootDirectId, (deltaTotals.get(entry.legRootDirectId) ?? 0n) + val);
+        }
+        let deltaPower = 0n;
+        for (const val of deltaTotals.values()) {
+          if (val > deltaPower) deltaPower = val;
+        }
+        let deltaTotal = 0n;
+        for (const val of deltaTotals.values()) deltaTotal += val;
+        eligiblePowerScaled = deltaPower;
+        eligibleOtherScaled = deltaTotal - deltaPower;
+      }
 
       return {
         ...slab,
@@ -272,8 +306,8 @@ export class TeamBusinessRewardService {
         requiredOtherBv: formatBv2(reqOtherScaled),
         eligibleNow:
           !inCooldown &&
-          powerLegBvScaled >= reqPowerScaled &&
-          otherLegsBvScaled >= reqOtherScaled,
+          eligiblePowerScaled >= reqPowerScaled &&
+          eligibleOtherScaled >= reqOtherScaled,
       };
     });
 

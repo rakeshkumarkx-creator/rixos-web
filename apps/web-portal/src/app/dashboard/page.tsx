@@ -1782,7 +1782,7 @@ export default function MemberDashboardHomePage() {
               <div className="text-[9px] text-slate-500">rewards claimed</div>
             </div>
           </div>
-          <div className="mt-2 flex h-2.5 overflow-hidden rounded-full bg-purple-950/80" role="img" aria-label="Power leg and weaker leg BV share">
+          <div className="mt-2 flex h-2.5 overflow-hidden rounded-full bg-purple-950/80" role="img" aria-label="Power leg and other legs business share">
             <div className="bg-gradient-to-r from-violet-500 to-purple-500 transition-all duration-700" style={{ width: `${rewardPowerPct}%` }} />
             <div className="bg-gradient-to-r from-sky-500 to-cyan-400 transition-all duration-700" style={{ width: `${100 - rewardPowerPct}%` }} />
           </div>
@@ -1801,15 +1801,15 @@ export default function MemberDashboardHomePage() {
               </div>
               <div className="mt-2.5 space-y-1.5 text-[10px] font-semibold text-slate-400">
                 <div className="flex items-center justify-between gap-2">
-                  <span>Power Leg BV</span>
+                  <span>Power Leg Business</span>
                   <span className="text-violet-200">${formatUsdtDisplay(String(rewardPowerNum))} / ${formatUsdtDisplay(nextRewardSlab.requiredPowerBv ?? '0', 0)} · {Math.round(nextRewardPowerPct)}%</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span>Weaker Leg BV</span>
+                  <span>Other Legs Business</span>
                   <span className="text-sky-200">${formatUsdtDisplay(String(nextRewardOtherActual))} / ${formatUsdtDisplay(nextRewardSlab.requiredOtherBv ?? '0', 0)} · {Math.round(nextRewardOtherPct)}%</span>
                 </div>
               </div>
-              <p className="mt-2 text-[10px] leading-relaxed text-slate-500">Both legs must reach their required BV to unlock this reward. Progress updates live as your team business grows.</p>
+              <p className="mt-2 text-[10px] leading-relaxed text-slate-500">Both legs must reach their required business to unlock this reward. Progress updates live as your team business grows.</p>
             </div>
           ) : rewardSlabs.length > 0 ? (
             <p className="mt-3 text-[11px] font-semibold text-emerald-300">All 15 rewards claimed — outstanding milestone.</p>
@@ -1821,9 +1821,9 @@ export default function MemberDashboardHomePage() {
             <div className="mt-4 overflow-hidden rounded-2xl border border-red-400/20">
               <div className="grid grid-cols-[1.05fr_1fr_1.1fr_1fr_0.8fr] gap-1 bg-white/[0.06] px-2.5 py-2 text-center text-[8.5px] font-black uppercase tracking-wide text-slate-300">
                 <span>Reward</span>
-                <span>Power Leg BV (40%)</span>
-                <span>Weaker Leg BV (60%)</span>
-                <span>Total BV</span>
+                <span>Power Leg Business (40%)</span>
+                <span>Other Legs Business (60%)</span>
+                <span>Total Business</span>
                 <span className="text-violet-300">Bonus</span>
               </div>
               <div className="divide-y divide-white/5 bg-black/40">

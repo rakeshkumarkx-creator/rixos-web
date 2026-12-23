@@ -390,7 +390,7 @@ export default function MemberPackagesPage() {
           <h2 className="text-base font-bold text-white">Incremental Package Upgrade</h2>
           <p className="mt-1 text-xs text-slate-400">
             Example: $100 &rarr; $500 charges only $400 incremental USDT. Old ROI history is
-            preserved, a new ROI cycle begins, Direct Referral Income is NOT re-paid, and Team BV
+            preserved, a new ROI cycle begins, Direct Referral Income is NOT re-paid, and team business
             uses only the incremental amount.
           </p>
 
