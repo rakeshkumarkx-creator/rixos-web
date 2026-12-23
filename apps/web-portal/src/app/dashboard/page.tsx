@@ -1269,10 +1269,7 @@ export default function MemberDashboardHomePage() {
                   <span className="absolute left-[16%] right-[16%] top-0 h-px bg-gradient-to-r from-transparent via-violet-400/60 to-transparent" aria-hidden="true" />
                 )}
                 {[...(overview?.directs ?? [])]
-                  .sort((a, b) => {
-                    const rank = (s?: string | null) => (s === 'LEFT' ? 0 : s === 'RIGHT' ? 1 : 2);
-                    return rank(a.placementSide) - rank(b.placementSide) || String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? ''));
-                  })
+                  .sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')))
                   .slice(0, 6)
                   .map((d) => (
                   <Link key={d.id} href="/dashboard/team" className="group relative flex w-[104px] shrink-0 flex-col items-center pt-3 text-center" aria-label={`View ${d.username} in team tree`}>

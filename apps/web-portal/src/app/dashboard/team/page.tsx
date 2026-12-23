@@ -52,7 +52,7 @@ interface OverviewResponse {
   };
 }
 
-type FilterKey = 'all' | 'direct' | 'indirect' | 'active' | 'inactive' | 'left' | 'right';
+type FilterKey = 'all' | 'direct' | 'indirect' | 'active' | 'inactive';
 
 const FILTERS: Array<{ key: FilterKey; label: string }> = [
   { key: 'all', label: 'All Members' },
@@ -60,8 +60,6 @@ const FILTERS: Array<{ key: FilterKey; label: string }> = [
   { key: 'indirect', label: 'Indirect Members' },
   { key: 'active', label: 'Active Members' },
   { key: 'inactive', label: 'Inactive Members' },
-  { key: 'left', label: 'Left Leg' },
-  { key: 'right', label: 'Right Leg' },
 ];
 
 const iconProps = {
@@ -150,86 +148,19 @@ function MemberTeamPageContent() {
       const ids = subtreeIds(rootId);
       return sumUsdt4(all.filter((m) => ids.has(m.id)).map((m) => m.combinedInvestmentUsdt));
     };
-    // Placement tree (spillover): explicit placementParentId wins; legacy
-    // placed members sit under their sponsor. Unplaced members (both null)
-    // have no placement parent until backfill.
-    const placementParentOf = (m: EnrichedMember): string | null =>
-      m.placementParentId ?? (m.placementSide && m.sponsorId ? m.sponsorId : null);
-    const placementChildren = new Map<string, EnrichedMember[]>();
-    for (const m of all) {
-      const parent = placementParentOf(m);
-      if (!parent || parent === m.id) continue;
-      const list = placementChildren.get(parent) ?? [];
-      list.push(m);
-      placementChildren.set(parent, list);
-    }
-    const placementSubtreeIds = (rootId: string): Set<string> => {
-      const seen = new Set<string>();
-      const stack = [rootId];
-      while (stack.length > 0) {
-        const id = stack.pop() as string;
-        if (seen.has(id)) continue;
-        seen.add(id);
-        for (const c of placementChildren.get(id) ?? []) stack.push(c.id);
-      }
-      return seen;
-    };
-    const placementLegBusiness = (rootId: string): string => {
-      const ids = placementSubtreeIds(rootId);
-      return sumUsdt4(all.filter((m) => ids.has(m.id)).map((m) => m.combinedInvestmentUsdt));
-    };
-
     const directs = all.filter((m) => m.level === 1);
-    // Binary placement is persisted at registration (placementSide). Only members
-    // with an explicitly stored LEFT/RIGHT side are shown as binary legs. Everyone
-    // else (including all legacy members, whose placementSide is NULL) is grouped
-    // under Placement Pending — an unknown placement is never shown as LEFT/RIGHT.
-    const leftRoot =
-      directs.find((d) => placementParentOf(d) === data.rootUserId && d.placementSide === 'LEFT') ?? null;
-    const rightRoot =
-      directs.find((d) => placementParentOf(d) === data.rootUserId && d.placementSide === 'RIGHT') ?? null;
-    const additionalDirects = directs.filter((d) => placementParentOf(d) === null);
-    const leftIds = leftRoot ? placementSubtreeIds(leftRoot.id) : new Set<string>();
-    const rightIds = rightRoot ? placementSubtreeIds(rightRoot.id) : new Set<string>();
-    const additionalIds = new Set(additionalDirects.flatMap((d) => Array.from(placementSubtreeIds(d.id))));
-    const leftBusiness = leftRoot ? placementLegBusiness(leftRoot.id) : '0';
-    const rightBusiness = rightRoot ? placementLegBusiness(rightRoot.id) : '0';
-    const additionalBusiness = sumUsdt4(additionalDirects.map((d) => placementLegBusiness(d.id)));
     const totalBusiness = sumUsdt4(all.map((m) => m.combinedInvestmentUsdt));
-    const matchingBusiness = sumUsdt4([
-      Number(leftBusiness) <= Number(rightBusiness) ? leftBusiness : rightBusiness,
-    ]);
-
     const activeCount = all.filter((m) => m.isActive).length;
-    const legTotal = Number(leftBusiness) + Number(rightBusiness);
     return {
       all,
       byId,
       children,
       directs,
-      additionalDirects,
-      leftRoot,
-      rightRoot,
-      leftIds,
-      rightIds,
-      additionalIds,
-      leftBusiness,
-      rightBusiness,
-      additionalBusiness,
       totalBusiness,
-      matchingBusiness,
       activeCount,
       inactiveCount: all.length - activeCount,
-      leftCount: leftIds.size,
-      rightCount: rightIds.size,
-      leftSharePct: legTotal > 0 ? (Number(leftBusiness) / legTotal) * 100 : 0,
-      rightSharePct: legTotal > 0 ? (Number(rightBusiness) / legTotal) * 100 : 0,
       descendantCount: (rootId: string) => subtreeIds(rootId).size - 1,
-      placementChildren,
-      placementParentOf,
-      placementDescendantCount: (rootId: string) => placementSubtreeIds(rootId).size - 1,
       subtreeBusiness: (rootId: string) => legBusiness(rootId),
-      legOf: (id: string) => (leftIds.has(id) ? 'Left' : rightIds.has(id) ? 'Right' : additionalIds.has(id) ? 'Placement Pending' : null),
     };
   }, [data]);
 
@@ -239,8 +170,6 @@ function MemberTeamPageContent() {
     setExpanded((prev) => {
       if (prev.size > 0) return prev;
       const next = new Set<string>([data?.rootUserId ?? '']);
-      if (model.leftRoot) next.add(model.leftRoot.id);
-      if (model.rightRoot) next.add(model.rightRoot.id);
       for (const d of model.directs) next.add(d.id);
       return next;
     });
@@ -262,10 +191,6 @@ function MemberTeamPageContent() {
           return m.isActive;
         case 'inactive':
           return !m.isActive;
-        case 'left':
-          return model.leftIds.has(m.id);
-        case 'right':
-          return model.rightIds.has(m.id);
         default:
           return true;
       }
@@ -291,8 +216,6 @@ function MemberTeamPageContent() {
       indirect: model.all.filter((m) => m.level > 1).length,
       active: model.activeCount,
       inactive: model.inactiveCount,
-      left: model.leftCount,
-      right: model.rightCount,
     } as Record<FilterKey, number>;
   }, [model]);
 
@@ -307,7 +230,7 @@ function MemberTeamPageContent() {
   };
   const collapseAll = () => {
     if (!model) return;
-    setExpanded(new Set([data?.rootUserId ?? '', ...(model.leftRoot ? [model.leftRoot.id] : []), ...(model.rightRoot ? [model.rightRoot.id] : [])]));
+    setExpanded(new Set([data?.rootUserId ?? '']));
   };
 
   useEffect(() => {
@@ -331,12 +254,11 @@ function MemberTeamPageContent() {
   const sponsorOf = (m: EnrichedMember): EnrichedMember | null =>
     m.sponsorId ? (model?.byId.get(m.sponsorId) ?? null) : null;
 
-  const renderNode = (member: EnrichedMember, depth: number, mode: 'sponsor' | 'placement' = 'sponsor'): React.ReactNode => {
+  const renderNode = (member: EnrichedMember, depth: number): React.ReactNode => {
     if (!model) return null;
-    const kids = (mode === 'placement' ? model.placementChildren.get(member.id) : model.children.get(member.id)) ?? [];
+    const kids = model.children.get(member.id) ?? [];
     const isOpen = expanded.has(member.id);
-    const hiddenCount = isOpen ? 0 : mode === 'placement' ? model.placementDescendantCount(member.id) : model.descendantCount(member.id);
-    const legLabel = model.leftIds.has(member.id) ? 'L' : model.rightIds.has(member.id) ? 'R' : model.additionalIds.has(member.id) ? 'PEND' : null;
+    const hiddenCount = isOpen ? 0 : model.descendantCount(member.id);
 
     return (
       <div key={member.id} className="relative">
@@ -363,14 +285,9 @@ function MemberTeamPageContent() {
               <span className="flex items-center gap-1.5">
                 <span className="truncate text-xs font-bold text-white">{member.username}</span>
                 <span className={`h-2 w-2 shrink-0 rounded-full ${member.isActive ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-slate-500'}`} aria-label={member.isActive ? 'Active' : 'Inactive'} />
-                {legLabel && (
-                  <span className={`rounded px-1 py-px text-[9px] font-black ${legLabel === 'L' ? 'bg-sky-500/25 text-sky-200' : 'bg-violet-500/25 text-violet-200'}`}>
-                    {legLabel}
-                  </span>
-                )}
               </span>
               <span className="block truncate text-[10px] text-slate-400">
-                ID {member.referralCode} · {mode === 'placement' ? `Level ${depth + 1}` : `L${member.level}`}
+                ID {member.referralCode} · L{member.level}
                 {member.rankName ? ` · ${member.rankName}` : ''}
               </span>
             </span>
@@ -391,7 +308,7 @@ function MemberTeamPageContent() {
           kids.map((kid) => (
             <div key={kid.id} className="relative mt-2">
               <span className="absolute -top-2 left-4 h-2 w-px bg-gradient-to-b from-violet-400/70 to-transparent" aria-hidden="true" />
-              {renderNode(kid, depth + 1, mode)}
+              {renderNode(kid, depth + 1)}
             </div>
           ))}
       </div>
@@ -410,7 +327,7 @@ function MemberTeamPageContent() {
               <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-violet-300">Team Network</div>
               <h1 className="mt-1 text-xl font-black tracking-tight text-white sm:text-2xl">My Team &amp; Genealogy</h1>
               <p className="mt-0.5 text-xs text-slate-400">
-                Binary sponsor tree with leg business — tap any member to view details.
+                Level-wise sponsor tree — tap any member to view details.
               </p>
             </div>
             {data && (
@@ -473,35 +390,11 @@ function MemberTeamPageContent() {
           ) : null}
           {model && (view === 'business' || view === 'total') && (
             <div className="mt-4">
-              <div className="grid grid-cols-3 gap-2.5 text-center">
-                <div className="rixos-tile rounded-2xl px-3 py-2.5">
-                  <div className="text-[10px] uppercase tracking-wide text-sky-300">Left Business</div>
-                  <div className="mt-0.5 text-sm font-extrabold text-white"><AnimatedMoney value={model.leftBusiness} /></div>
-                  <div className="text-[10px] text-slate-400">{model.leftCount} member(s)</div>
-                </div>
-                <div className="rixos-tile rounded-2xl px-3 py-2.5">
-                  <div className="text-[10px] uppercase tracking-wide text-violet-300">Right Business</div>
-                  <div className="mt-0.5 text-sm font-extrabold text-white"><AnimatedMoney value={model.rightBusiness} /></div>
-                  <div className="text-[10px] text-slate-400">{model.rightCount} member(s)</div>
-                </div>
-                <div className="rixos-tile rounded-2xl px-3 py-2.5">
-                  <div className="text-[10px] uppercase tracking-wide text-violet-300">Total Team Business</div>
-                  <div className="mt-0.5 text-sm font-extrabold text-white"><AnimatedMoney value={model.totalBusiness} /></div>
-                  <div className="text-[10px] text-slate-400">all levels</div>
-                </div>
+              <div className="mx-auto max-w-sm rounded-2xl border border-violet-400/35 bg-violet-500/10 px-3 py-3 text-center">
+                <div className="text-[10px] font-bold uppercase tracking-wide text-violet-300">Total Team Business</div>
+                <div className="mt-0.5 text-base font-black text-white"><AnimatedMoney value={model.totalBusiness} /></div>
+                <div className="text-[10px] text-slate-400">all levels · {model.directs.length} direct(s) under you</div>
               </div>
-              {(Number(model.leftBusiness) + Number(model.rightBusiness)) > 0 && (
-                <div className="mt-3">
-                  <div className="flex h-2.5 overflow-hidden rounded-full bg-purple-950/70" role="img" aria-label={`Left ${model.leftSharePct.toFixed(1)} percent, Right ${model.rightSharePct.toFixed(1)} percent of leg business`}>
-                    <AnimatedBar pct={model.leftSharePct} className="bg-gradient-to-r from-sky-500 to-blue-500" />
-                    <AnimatedBar pct={model.rightSharePct} className="bg-gradient-to-r from-violet-500 to-indigo-400" />
-                  </div>
-                  <div className="mt-1 flex justify-between text-[10px] text-slate-400">
-                    <span>Left {model.leftSharePct.toFixed(1)}%</span>
-                    <span>Right {model.rightSharePct.toFixed(1)}%</span>
-                  </div>
-                </div>
-              )}
               {model.all.length > 0 && (
                 <div className="mt-2">
                   <div className="flex h-2 overflow-hidden rounded-full bg-purple-950/70" role="img" aria-label={`${model.activeCount} of ${model.all.length} members active`}>
@@ -513,7 +406,7 @@ function MemberTeamPageContent() {
                 </div>
               )}
               <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                Left and Right are auto-placed at joining (sponsor's free leg first, then spillover). Members not yet placed are shown under Placement Pending.
+                Every direct sits directly under their sponsor at Level 1; deeper members follow the same sponsor chain level by level.
               </p>
             </div>
           )}
@@ -553,7 +446,7 @@ function MemberTeamPageContent() {
             <h2 className="mt-3 text-base font-bold text-white">No team members yet</h2>
             <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-slate-400">
               Share your referral code{overview?.user.referralCode ? ` (${overview.user.referralCode})` : ''} to grow your
-              network — your directs will appear here as Left &amp; Right legs.
+              network — your directs will appear here, directly under you.
             </p>
           </section>
         ) : (
@@ -591,7 +484,7 @@ function MemberTeamPageContent() {
                 { href: '/dashboard/team?view=direct', img: '/portal/assets/icon-handshake.png', label: 'Direct Team', value: String(model.directs.length), sub: `${model.directs.filter((d) => d.isActive).length} active directs` },
                 { href: '/dashboard/team?view=downline', img: '/portal/assets/icon-group.png', label: 'Downline', value: String(model.all.length), sub: 'sponsor tree members' },
                 { href: '/dashboard/team?view=levels', img: '/portal/assets/icon-manager.png', label: 'Level Team', value: `${data?.unlockedGenerationLevels ?? 0} / 21`, sub: 'levels unlocked' },
-                { href: '/dashboard/team?view=genealogy', img: '/portal/assets/icon-money-bag.png', label: 'Genealogy', value: `$${formatUsdtDisplay(model.leftBusiness, 0)} / $${formatUsdtDisplay(model.rightBusiness, 0)}`, sub: 'Left / Right business' },
+                { href: '/dashboard/team?view=genealogy', img: '/portal/assets/icon-money-bag.png', label: 'Genealogy', value: String(model.directs.length), sub: 'directs at Level 1' },
                 { href: '/dashboard/team?view=business', img: '/portal/assets/icon-coins.png', label: 'Team Business', value: `$${formatUsdtDisplay(model.totalBusiness, 0)}`, sub: 'all-level team volume' },
                 { href: '/dashboard/team?view=today', img: '/portal/assets/icon-plus.png', label: "Today's Business", value: String(todayMembers.length), sub: `$${formatUsdtDisplay(todayInvestmentUsdt, 0)} joined today` },
                 { href: '/dashboard/team?view=total', img: '/portal/assets/icon-wallet.png', label: 'Total Business', value: String(model.all.length), sub: `$${formatUsdtDisplay(model.totalBusiness, 0)} lifetime` },
@@ -651,14 +544,8 @@ function MemberTeamPageContent() {
                   {model.directs.map((d) => (
                     <div key={d.id} className="min-w-0">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest ${
-                          model.legOf(d.id) === 'Left'
-                            ? 'text-sky-300 border-sky-400/40 bg-sky-500/10'
-                            : model.legOf(d.id) === 'Right'
-                              ? 'text-violet-300 border-violet-400/40 bg-violet-500/10'
-                              : 'text-violet-300 border-violet-400/40 bg-violet-500/10'
-                        }`}>
-                          {model.legOf(d.id) === 'Left' ? 'Left Leg' : model.legOf(d.id) === 'Right' ? 'Right Leg' : 'Placement Pending'}
+                        <span className="rounded-full border border-violet-400/40 bg-violet-500/10 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-violet-300">
+                          Direct · Level 1
                         </span>
                         <span className="text-[11px] text-slate-400">
                           {model.descendantCount(d.id) + 1} member(s) · ${formatUsdtDisplay(model.subtreeBusiness(d.id))}
@@ -725,7 +612,6 @@ function MemberTeamPageContent() {
                           <span className="flex flex-wrap items-center gap-1.5">
                             <span className="truncate text-sm font-bold text-white">{m.username}</span>
                             <span className={`rounded px-1.5 py-px text-[9px] font-black ${m.isActive ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-500/25 text-slate-300'}`}>{m.isActive ? 'ACTIVE' : 'INACTIVE'}</span>
-                            {model.legOf(m.id) && <span className="rounded bg-violet-500/20 px-1.5 py-px text-[9px] font-bold text-violet-200">{model.legOf(m.id) === 'Placement Pending' ? 'Placement Pending' : `${model.legOf(m.id)} Leg`}</span>}
                             <span className="rounded bg-purple-500/20 px-1.5 py-px text-[9px] font-bold text-purple-200">{m.rankName ?? `Rank #${m.differentialRankId}`}</span>
                           </span>
                           <span className="mt-0.5 block truncate text-[11px] text-slate-400">
@@ -745,13 +631,13 @@ function MemberTeamPageContent() {
 
             </>)}
             {(view === 'genealogy') && (<>
-            {/* Binary genealogy */}
-            <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '90ms' }} aria-label="Binary genealogy">
+            {/* Level genealogy (sponsor tree) */}
+            <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '90ms' }} aria-label="Level genealogy">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold uppercase tracking-widest text-violet-300">Binary Genealogy</h2>
+                <h2 className="text-sm font-bold uppercase tracking-widest text-violet-300">Level Genealogy</h2>
                 <span className="text-[11px] text-slate-400">Tap a member card for details · +N expands branch</span>
               </div>
-              <div className="mt-2 flex gap-2">
+              <div className="flex gap-2">
                 <button type="button" onClick={expandAll} className="rounded-lg border border-purple-400/35 bg-purple-950/50 px-3 py-1.5 text-[11px] font-bold text-violet-200 transition hover:bg-purple-800/50 active:scale-[0.98]">Expand all</button>
                 <button type="button" onClick={collapseAll} className="rounded-lg border border-purple-400/35 bg-purple-950/50 px-3 py-1.5 text-[11px] font-bold text-slate-300 transition hover:bg-purple-800/50 active:scale-[0.98]">Collapse all</button>
               </div>
@@ -766,106 +652,69 @@ function MemberTeamPageContent() {
                   <div className="text-[10px] font-bold uppercase tracking-widest text-violet-200">You · Root</div>
                 </div>
                 <div className="mx-auto h-5 w-px bg-gradient-to-b from-violet-400/70 to-violet-400/70" aria-hidden="true" />
-                <div className="relative mx-6 h-px bg-gradient-to-r from-sky-400/70 via-violet-400/70 to-violet-400/70" aria-hidden="true">
-                  <span className="absolute left-0 top-0 h-4 w-px bg-sky-400/70" />
-                  <span className="absolute right-0 top-0 h-4 w-px bg-violet-400/70" />
-                </div>
               </div>
 
-              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-                {[
-                  { label: 'Left Leg', root: model.leftRoot, tone: 'text-sky-300 border-sky-400/40 bg-sky-500/10' },
-                  { label: 'Right Leg', root: model.rightRoot, tone: 'text-violet-300 border-violet-400/40 bg-violet-500/10' },
-                ].map((leg) => (
-                  <div key={leg.label} className="min-w-0">
-                    <div className="mb-2 flex items-center justify-between">
-                      <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest ${leg.tone}`}>
-                        {leg.label}
-                      </span>
-                      <span className="text-[11px] text-slate-400">
-                        {leg.root
-                          ? `${model.descendantCount(leg.root.id) + 1} member(s) · $${formatUsdtDisplay(leg.root.id === model.leftRoot?.id ? model.leftBusiness : model.rightBusiness)}`
-                          : 'No direct here yet'}
-                      </span>
-                    </div>
-                    {leg.root ? (
+              {model.directs.length === 0 ? (
+                <div className="rixos-tile mt-4 rounded-2xl border-dashed px-4 py-5 text-center text-xs text-slate-500">
+                  No direct members yet — share your referral code{overview?.user.referralCode ? ` (${overview.user.referralCode})` : ''} and your directs will appear here, directly under you.
+                </div>
+              ) : (
+                <div className="mt-2 grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {model.directs.map((d) => (
+                    <div key={d.id} className="min-w-0">
+                      <div className="mb-2 flex items-center justify-between">
+                        <span className="rounded-full border border-violet-400/40 bg-violet-500/10 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-violet-300">
+                          Direct · Level 1
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {model.descendantCount(d.id) + 1} member(s) · ${formatUsdtDisplay(model.subtreeBusiness(d.id))}
+                        </span>
+                      </div>
                       <div className="overflow-x-auto pb-1">
-                        <div className="min-w-[260px]">{renderNode(leg.root, 0, 'placement')}</div>
+                        <div className="min-w-[260px]">{renderNode(d, 0)}</div>
                       </div>
-                    ) : (
-                      <div className="rixos-tile rounded-2xl border-dashed px-4 py-5 text-center text-xs text-slate-500">
-                        None placed yet — a direct who chooses this side at registration will appear here.
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-              {model.additionalDirects.length > 0 && (
-                <div className="mt-4">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <span className="rounded-full border border-violet-400/40 bg-violet-500/10 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-violet-300">Placement Pending</span>
-                    <span className="text-[11px] text-slate-400">
-                      {model.additionalDirects.length} direct(s) without a confirmed Left/Right placement · ${formatUsdtDisplay(model.additionalBusiness)} business — shown separately, never auto-assigned to a leg.
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                    {model.additionalDirects.map((d) => (
-                      <div key={d.id} className="min-w-0">
-                        {renderNode(d, 0, 'placement')}
-                      </div>
-                    ))}
-                  </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </section>
 
             </>)}
             {(view === 'business') && (<>
-            {/* Left / Right business analytics */}
-            <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '180ms' }} aria-label="Leg business analytics">
-              <h2 className="text-sm font-bold uppercase tracking-widest text-violet-300">Left vs Right Business</h2>
+            {/* Team business by direct */}
+            <section className="rixos-glass rixos-enter rounded-3xl p-4 sm:p-5" style={{ animationDelay: '180ms' }} aria-label="Team business by direct">
+              <h2 className="text-sm font-bold uppercase tracking-widest text-violet-300">Team Business by Direct</h2>
               <p className="mt-0.5 text-[11px] text-slate-400">
-                Binary team business from sponsor tree — separate from Differential First/Second leg qualification.
+                Total business under each of your directs (their whole subtree), largest first.
               </p>
-              <div className="mt-4 space-y-4">
-                {[
-                  { label: 'Left Leg Business', value: model.leftBusiness, bar: 'bg-gradient-to-r from-sky-500 to-blue-500', text: 'text-sky-300' },
-                  { label: 'Right Leg Business', value: model.rightBusiness, bar: 'bg-gradient-to-r from-violet-500 to-indigo-400', text: 'text-violet-300' },
-                ].map((row, i) => (
-                  <div key={row.label}>
-                    <div className="mb-1.5 flex items-baseline justify-between gap-2">
-                      <span className="text-xs font-bold uppercase tracking-widest text-slate-300">{row.label} <span className="text-slate-500">· {(i === 0 ? model.leftSharePct : model.rightSharePct).toFixed(1)}% of leg business</span></span>
-                      <AnimatedMoney value={row.value} />
-                    </div>
-                    <div className="h-3.5 overflow-hidden rounded-full bg-purple-950/70">
-                      <AnimatedBar
-                        pct={i === 0 ? model.leftSharePct : model.rightSharePct}
-                        className={row.bar}
-                        delayMs={i * 140}
-                      />
-                    </div>
-                  </div>
-                ))}
+              <div className="mt-4 space-y-2.5">
+                {model.directs.length === 0 ? (
+                  <p className="text-xs text-slate-400">No directs yet — team business will appear here once your directs join and invest.</p>
+                ) : (
+                  [...model.directs]
+                    .sort((a, b) => Number(model.subtreeBusiness(b.id)) - Number(model.subtreeBusiness(a.id)))
+                    .map((d) => (
+                      <div key={d.id} className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/30 px-3.5 py-3">
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-bold text-white">{d.username}</div>
+                          <div className="mt-0.5 text-[10px] text-slate-400">
+                            ID {d.referralCode} · {model.descendantCount(d.id) + 1} member(s) in this direct's team
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <span className="text-sm font-black text-emerald-300"><AnimatedMoney value={model.subtreeBusiness(d.id)} /></span>
+                          <div className="text-[10px] text-slate-500">team business</div>
+                        </div>
+                      </div>
+                    ))
+                )}
               </div>
-              <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
-                <div className="rixos-tile rounded-2xl px-3 py-2.5">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-400">Total Team Business</div>
-                  <div className="mt-0.5 text-sm font-extrabold text-white">
-                    <AnimatedMoney value={model.totalBusiness} />
-                  </div>
+              <div className="mt-4 rounded-2xl border border-violet-400/35 bg-violet-500/10 px-3 py-3 text-center">
+                <div className="text-[10px] font-bold uppercase tracking-wide text-violet-300">Total Team Business</div>
+                <div className="mt-0.5 text-base font-black text-white">
+                  <AnimatedMoney value={model.totalBusiness} />
                 </div>
-                <div className="rixos-tile rounded-2xl px-3 py-2.5">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-400">Matching Business</div>
-                  <div className="mt-0.5 text-sm font-extrabold text-violet-300">
-                    <AnimatedMoney value={model.matchingBusiness} />
-                  </div>
-                </div>
-                <div className="rixos-tile rounded-2xl px-3 py-2.5">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-400">Balance Gap</div>
-                  <div className="mt-0.5 text-sm font-extrabold text-sky-300">
-                    <AnimatedMoney value={String(Math.abs(Number(model.leftBusiness) - Number(model.rightBusiness)))} />
-                  </div>
-                </div>
+                <div className="text-[10px] text-slate-400">all levels combined</div>
               </div>
             </section>
 
@@ -1188,9 +1037,7 @@ function MemberTeamPageContent() {
                   ['Active Directs', String(selected.activeDirectCount)],
                   ['Investment', `$${formatUsdtDisplay(selected.combinedInvestmentUsdt)} USDT`],
                   ['Team Business (subtree)', `$${formatUsdtDisplay((model?.subtreeBusiness(selected.id) ?? '0'))} USDT`],
-                  ['Binary Leg', model?.legOf(selected.id) ?? 'Placement Pending / —'],
-                  ['Placement Parent', (() => { const pid = model?.placementParentOf(selected); return pid ? (model?.byId.get(pid)?.username ?? (pid === data?.rootUserId ? rootLabel : pid.slice(0, 8))) : 'Not placed yet'; })()],
-                  ['Placement Side', selected.placementSide ?? 'Not set — Placement Pending'],
+                  ['Level', `L${selected.level}`],
                   ['Subtree Members', String((model?.descendantCount(selected.id) ?? 0) + 1)],
                 ].map(([k, v]) => (
                   <div key={k} className="rixos-tile rounded-xl px-3 py-2.5">
