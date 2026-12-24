@@ -632,7 +632,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
   return (
     <div className="min-h-screen pb-24 md:flex md:pb-0">
       {/* Desktop Sidebar (Glowing Pill Navigation) */}
-      <aside className="hidden md:flex md:sticky md:top-0 md:z-20 md:h-screen md:w-72 md:shrink-0 md:flex-col md:border-r md:border-purple-500/20 md:bg-[#050505] md:p-3">
+      <aside className="hidden md:flex md:sticky md:top-0 md:z-20 md:h-screen md:w-60 md:shrink-0 md:flex-col md:border-r md:border-purple-500/20 md:bg-[#050505] md:p-3 lg:w-72">
         <Link href={homeHref} className="mb-2.5 flex shrink-0 items-center gap-3 px-1">
           <img
             src="/portal/assets/rixos-logo-official.png"
@@ -696,8 +696,9 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
         </div>
       </aside>
 
-      {/* Main Column */}
-      <div className="flex-1">
+      {/* Main Column — min-w-0 lets desktop content shrink instead of
+          overflowing/cutting off beside the sidebar on narrower viewports */}
+      <div className="min-w-0 flex-1">
         {/* Top App Bar */}
         <header className={`portal-topbar sticky top-0 z-30 transition-transform duration-300 ease-out ${headerHidden ? '-translate-y-full' : 'translate-y-0'}`}>
           <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
@@ -781,7 +782,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
                 onClick={toggleTheme}
                 aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to night mode'}
                 title={theme === 'dark' ? 'Light mode' : 'Night mode'}
-                className="hidden h-9 w-9 items-center justify-center rounded-full border border-purple-500/30 bg-purple-950/50 text-violet-200 transition hover:bg-purple-800/50 sm:flex"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-purple-500/30 bg-purple-950/50 text-violet-200 transition hover:bg-purple-800/50"
               >
                 {theme === 'dark' ? (
                   <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -870,9 +871,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               )}
             </div>
           </div>
-        </header>
-
-        {/* Read-Only View-As Banner */}
+          {/* View-As banner inside sticky header so Exit stays reachable on every page/scroll position */}
         {user.impersonatedByAdminId && (
           <div className="border-b border-violet-400/40 bg-violet-500/15 px-4 py-2 text-xs text-violet-200">
             <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
@@ -890,6 +889,9 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
             </div>
           </div>
         )}
+
+
+        </header>
 
         {/* Page Content */}
         <main className="wo-grid-backdrop mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">{children}</main>
