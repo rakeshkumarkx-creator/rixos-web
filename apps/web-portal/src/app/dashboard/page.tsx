@@ -49,6 +49,7 @@ interface MemberPackagesResponse {
     amountUsdt?: string;
     status: string;
     activatedAt?: string;
+    nextSpinAt?: string;
     plan?: { name?: string; amountUsdt?: string };
   }>;
 }
@@ -613,7 +614,17 @@ export default function MemberDashboardHomePage() {
   }, [incomeRows]);
 
   const latestSpin = spinHistory[0] ?? null;
-  const countdown = formatCountdown(latestSpin?.nextSpinAt, nowMs);
+  const nextPackageSpinAt = useMemo(() => {
+    const times = (packagesData?.packages ?? [])
+      .filter((pkg) => pkg.status === 'ACTIVE')
+      .map((pkg) => (pkg.nextSpinAt ? new Date(pkg.nextSpinAt).getTime() : NaN))
+      .filter((time) => Number.isFinite(time));
+    return times.length > 0 ? new Date(Math.min(...times)).toISOString() : null;
+  }, [packagesData]);
+  const countdown = formatCountdown(nextPackageSpinAt ?? latestSpin?.nextSpinAt, nowMs);
+  const isDemoSpinAccount =
+    overview?.user.username === 'demo-member' ||
+    (overview?.user.username ?? '').toLowerCase().startsWith('demo-');
   const todayKeyUtc = new Date(nowMs).toISOString().slice(0, 10);
   const spinsToday = spinHistory.filter(
     (s) =>
@@ -1176,10 +1187,10 @@ export default function MemberDashboardHomePage() {
                 </p>
               ) : (
                 <p className="mt-1 text-[11px] text-slate-400">
-                  {spinning ? 'Spinning…' : latestSpin ? `Last spin ${latestSpin.roiDate}` : 'Ready to spin'}
+                  {spinning ? 'Spinning…' : latestSpin ? `Last spin ${latestSpin.roiDate}` : countdown.ready ? 'Ready to spin' : 'Next spin coming up'}
                 </p>
               )}
-              {!countdown.ready && !spinning && (
+              {!isDemoSpinAccount && !countdown.ready && !spinning && (
                 <p className="mt-1 flex items-center gap-1.5 text-[11px] font-semibold text-purple-200/90">
                   <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" />
