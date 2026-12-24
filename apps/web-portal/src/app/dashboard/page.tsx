@@ -549,28 +549,24 @@ export default function MemberDashboardHomePage() {
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
-    try {
-      const [ov, pkg, wal, spins, inc, bv, cas] = await Promise.all([
-        apiFetch<MemberOverviewResponse>('/members/overview'),
-        apiFetch<MemberPackagesResponse>('/packages/me'),
-        apiFetch<WalletSummaryResponse>('/wallets/me'),
-        apiFetch<SpinCycleItem[]>('/daily-spin/history'),
-        apiFetch<IncomeSummaryRow[]>('/income-reports/summary?period=monthly'),
-        apiFetch<TeamRewardStatusResponse>('/team-business-reward/status'),
-        apiFetch<CasinoStatusResponse>('/casino/status'),
-      ]);
-      setOverview(ov);
-      setPackagesData(pkg);
-      setWallets(wal);
-      setSpinHistory(Array.isArray(spins) ? spins : []);
-      setIncomeRows(Array.isArray(inc) ? inc : []);
-      setTeamBv(bv);
-      setCasinoStatus(cas);
-    } catch (err) {
+    // Load each section independently so one slow endpoint does not block
+    // the whole dashboard; loading ends once the spin card's critical trio
+    // (overview, packages, spin history) has settled.
+    const overviewP = apiFetch<MemberOverviewResponse>('/members/overview');
+    const packagesP = apiFetch<MemberPackagesResponse>('/packages/me');
+    const spinsP = apiFetch<SpinCycleItem[]>('/daily-spin/history');
+    overviewP.then(setOverview).catch((err) => {
       setLoadError(err instanceof Error ? err.message : 'Unable to load dashboard data.');
-    } finally {
-      setLoading(false);
-    }
+    });
+    packagesP.then(setPackagesData).catch(() => undefined);
+    spinsP.then((v) => setSpinHistory(Array.isArray(v) ? v : [])).catch(() => undefined);
+    apiFetch<WalletSummaryResponse>('/wallets/me').then(setWallets).catch(() => undefined);
+    apiFetch<IncomeSummaryRow[]>('/income-reports/summary?period=monthly')
+      .then((v) => setIncomeRows(Array.isArray(v) ? v : [])).catch(() => undefined);
+    apiFetch<TeamRewardStatusResponse>('/team-business-reward/status').then(setTeamBv).catch(() => undefined);
+    apiFetch<CasinoStatusResponse>('/casino/status').then(setCasinoStatus).catch(() => undefined);
+    await Promise.allSettled([overviewP, packagesP, spinsP]);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -1220,7 +1216,7 @@ export default function MemberDashboardHomePage() {
                 </p>
               ) : (
                 <p className="mt-1 text-[11px] text-slate-400">
-                  {spinning ? 'Spinning…' : loading ? 'Loading…' : latestSpin ? `Last spin ${latestSpin.roiDate}` : countdown.ready ? 'Ready to spin' : 'Next spin coming up'}
+                  {spinning ? 'Spinning…' : loading ? 'Loading…' : latestSpin ? `Last spin ${latestSpin.roiDate}` : countdown.ready ? 'Ready to spin' : ''}
                 </p>
               )}
               {!isDemoSpinAccount && !countdown.ready && !spinning && !loading && (
@@ -1231,27 +1227,23 @@ export default function MemberDashboardHomePage() {
                     </svg>
                     Next spin in
                   </p>
-                  <p className="spin-count-text mt-0.5 bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 bg-clip-text font-mono text-4xl font-black leading-none tracking-wider text-transparent">
+                  <p className="spin-count-text mt-0.5 whitespace-nowrap bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 bg-clip-text font-mono text-[26px] font-black leading-none tracking-wide text-transparent sm:text-4xl">
                     {countdown.hh}:{countdown.mm}:{countdown.ss}
                   </p>
                 </div>
               )}
-              <button
-                type="button"
-                disabled={spinning || loading || isSpinWaiting}
-                onClick={handleSpinNow}
-                aria-haspopup="dialog"
-                className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-amber-300 via-yellow-500 to-amber-600 px-6 py-3 text-xs font-black uppercase tracking-widest text-amber-950 shadow-[0_10px_28px_rgba(245,158,11,0.45)] ring-1 ring-amber-200/70 transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:saturate-0 sm:w-auto"
-              >
-                {isSpinWaiting && !spinning ? (
-                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" />
-                  </svg>
-                ) : (
+              {!isSpinWaiting && !loading && (
+                <button
+                  type="button"
+                  disabled={spinning}
+                  onClick={handleSpinNow}
+                  aria-haspopup="dialog"
+                  className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-amber-300 via-yellow-500 to-amber-600 px-6 py-3 text-xs font-black uppercase tracking-widest text-amber-950 shadow-[0_10px_28px_rgba(245,158,11,0.45)] ring-1 ring-amber-200/70 transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50 sm:w-auto"
+                >
                   <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current" aria-hidden="true"><path d="M6 4.5v15l13-7.5-13-7.5z" /></svg>
-                )}
-                {spinning ? 'Spinning…' : isSpinWaiting ? `Next spin in ${countdown.hh}:${countdown.mm}:${countdown.ss}` : 'Spin Now'}
-              </button>
+                  {spinning ? 'Spinning…' : 'Spin Now'}
+                </button>
+              )}
             </div>
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2">
