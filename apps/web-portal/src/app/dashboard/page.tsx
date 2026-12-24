@@ -658,6 +658,7 @@ export default function MemberDashboardHomePage() {
       ? countdown
       : formatCountdown(spinResult.spinCycle.nextSpinAt, nowMs)
     : countdown;
+  const isSpinWaiting = !isDemoSpinAccount && !countdown.ready;
   const spinsToday = spinHistory.filter(
     (s) =>
       (s.roiDate || '').slice(0, 10) === todayKeyUtc ||
@@ -715,7 +716,7 @@ export default function MemberDashboardHomePage() {
   };
 
   const handleSpinNow = async () => {
-    if (spinning) return;
+    if (spinning || isSpinWaiting || loading) return;
     setSpinning(true);
     setSpinError(null);
     setSpinResult(null);
@@ -1179,7 +1180,7 @@ export default function MemberDashboardHomePage() {
           className="wo-roi-panel rixos-glass rixos-enter rounded-3xl p-4 sm:p-5"
           style={{ animationDelay: '60ms', marginTop: '1.5rem' }}
         >
-          <div className="flex items-center gap-4">
+          <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-center sm:gap-4">
             <div
               className="wo-roi-wheel-wrap relative h-36 w-36 shrink-0 sm:h-40 sm:w-40"
               aria-hidden="true"
@@ -1201,15 +1202,15 @@ export default function MemberDashboardHomePage() {
                 <circle cx="15" cy="8" r="2.6" fill="#fff7ed" stroke="#92400e" strokeWidth="1" />
               </svg>
             </div>
-            <div className="min-w-0 flex-1">
-              <h2 className="text-lg font-black tracking-tight text-white sm:text-xl">
+            <div className="w-full min-w-0 flex-1 text-center sm:w-auto sm:text-left">
+              <h2 className="text-xl font-black tracking-tight text-white">
                 Daily ROI <span className="bg-gradient-to-r from-violet-300 to-violet-400 bg-clip-text text-transparent">Spin</span>
               </h2>
-              <div className="mt-1 flex items-center gap-1.5 text-sm font-black text-violet-300 sm:text-base">
+              <div className="mt-1 flex items-center justify-center gap-1.5 text-sm font-black text-violet-300 sm:justify-start sm:text-base">
                 <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-violet-300" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <path d="M4 20h16" /><path d="M7.5 16.5v-4M12 16.5v-8M16.5 16.5v-6" />
                 </svg>
-                0.40% – 0.70% ROI
+                <span className="whitespace-nowrap">0.40% – 0.70% ROI</span>
               </div>
               {spinResult ? (
                 <p className="mt-1 text-[11px] font-semibold text-emerald-300">
@@ -1219,31 +1220,37 @@ export default function MemberDashboardHomePage() {
                 </p>
               ) : (
                 <p className="mt-1 text-[11px] text-slate-400">
-                  {spinning ? 'Spinning…' : latestSpin ? `Last spin ${latestSpin.roiDate}` : countdown.ready ? 'Ready to spin' : 'Next spin coming up'}
+                  {spinning ? 'Spinning…' : loading ? 'Loading…' : latestSpin ? `Last spin ${latestSpin.roiDate}` : countdown.ready ? 'Ready to spin' : 'Next spin coming up'}
                 </p>
               )}
-              {!isDemoSpinAccount && !countdown.ready && !spinning && (
+              {!isDemoSpinAccount && !countdown.ready && !spinning && !loading && (
                 <div className="mt-2">
-                  <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-purple-200/80">
+                  <p className="flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-purple-200/80 sm:justify-start">
                     <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                       <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" />
                     </svg>
                     Next spin in
                   </p>
-                  <p className="spin-count-text mt-0.5 bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 bg-clip-text font-mono text-[28px] font-black leading-none tracking-wider text-transparent sm:text-4xl">
+                  <p className="spin-count-text mt-0.5 bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 bg-clip-text font-mono text-4xl font-black leading-none tracking-wider text-transparent">
                     {countdown.hh}:{countdown.mm}:{countdown.ss}
                   </p>
                 </div>
               )}
               <button
                 type="button"
-                disabled={spinning}
+                disabled={spinning || loading || isSpinWaiting}
                 onClick={handleSpinNow}
                 aria-haspopup="dialog"
-                className="mt-3 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-amber-300 via-yellow-500 to-amber-600 px-6 py-3 text-xs font-black uppercase tracking-widest text-amber-950 shadow-[0_10px_28px_rgba(245,158,11,0.45)] ring-1 ring-amber-200/70 transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+                className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-amber-300 via-yellow-500 to-amber-600 px-6 py-3 text-xs font-black uppercase tracking-widest text-amber-950 shadow-[0_10px_28px_rgba(245,158,11,0.45)] ring-1 ring-amber-200/70 transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:saturate-0 sm:w-auto"
               >
-                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current" aria-hidden="true"><path d="M6 4.5v15l13-7.5-13-7.5z" /></svg>
-                {spinning ? 'Spinning…' : 'Spin Now'}
+                {isSpinWaiting && !spinning ? (
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current" aria-hidden="true"><path d="M6 4.5v15l13-7.5-13-7.5z" /></svg>
+                )}
+                {spinning ? 'Spinning…' : isSpinWaiting ? `Next spin in ${countdown.hh}:${countdown.mm}:${countdown.ss}` : 'Spin Now'}
               </button>
             </div>
           </div>
