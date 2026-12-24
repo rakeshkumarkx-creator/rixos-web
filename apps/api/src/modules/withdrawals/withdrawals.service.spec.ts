@@ -12,6 +12,7 @@ function makeService(
   walletState: Record<string, string>,
   existing: Array<Record<string, unknown>> = [],
   txnHash: string | null = hashSecretValue('123456'),
+  signerMock?: unknown,
 ) {
   const wallet: Record<string, string> = {
     mainUsdtBalance: '0.0000',
@@ -82,6 +83,32 @@ function makeService(
 
   const prismaMock = {
     $transaction: async (fn: (tx: typeof txMock) => Promise<unknown>) => fn(txMock),
+    withdrawalRequest: {
+      findUnique: async ({ where }: { where: { id?: string; idempotencyKey?: string } }) =>
+        withdrawals.get(where.id ?? where.idempotencyKey ?? '') ?? null,
+      findFirst: async () => null,
+      count: async ({ where }: { where: { userId: string; status: string } }) =>
+        [...withdrawals.values()].filter((w) => w.userId === where.userId && w.status === where.status).length,
+      aggregate: async ({ where }: { where: { userId: string; status: string } }) => {
+        const sum = [...withdrawals.values()]
+          .filter((w) => w.userId === where.userId && w.status === where.status)
+          .reduce((acc, w) => acc + Number(w.netUserAmount ?? 0), 0);
+        return { _sum: { netUserAmount: sum > 0 ? String(sum) : null } };
+      },
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+        const row = withdrawals.get(where.id);
+        if (row) Object.assign(row, data);
+        return row;
+      },
+    },
+    user: {
+      findUnique: async ({ where }: { where: { id: string } }) => ({
+        id: where.id,
+        isActive: true,
+        isWithdrawalFrozen: false,
+        transactionPasswordHash: txnHash,
+      }),
+    },
   };
   const doubleEntryMock = {
     recordBatch: async (input: { batchType?: string; idempotencyKey?: string; entries: Array<Record<string, string>> }) => {
@@ -97,6 +124,9 @@ function makeService(
     prismaMock as never,
     doubleEntryMock as never,
     { recordWithdrawalContribution: async () => ({ deduplicated: false }) } as never,
+    undefined,
+    undefined,
+    signerMock as never,
   );
   return { service, wallet, batches, withdrawals };
 }
@@ -347,4 +377,133 @@ describe('WithdrawalsService waterfall debit (main + earning wallets)', () => {
     assert.equal(wallet.mainUsdtBalance, '100.0000');
     assert.equal(batches.length, 0);
   });
+  describe('auto payout (Phase 2/3)', () => {
+    const AUTO_HASH = `0x${'a'.repeat(64)}`;
+    const pendingRow = () => ({
+      id: 'wd-pending',
+      userId: USER_ID,
+      grossAmount: '100.0000',
+      netUserAmount: '90.0000',
+      companyFee: '5.0000',
+      poolFee: '5.0000',
+      toAddress: '0x1111111111111111111111111111111111111111',
+      idempotencyKey: 'wd-pending-key',
+      status: 'PENDING',
+      txHash: null,
+      processedAt: null,
+      user: { id: USER_ID, isActive: true, isWithdrawalFrozen: false },
+    });
+    const completedRow = () => ({
+      id: 'wd-done',
+      userId: USER_ID,
+      grossAmount: '10.0000',
+      netUserAmount: '9.0000',
+      companyFee: '0.5000',
+      poolFee: '0.5000',
+      toAddress: '0x1111111111111111111111111111111111111111',
+      idempotencyKey: 'wd-done-key',
+      status: 'COMPLETED',
+      txHash: `0x${'b'.repeat(64)}`,
+      processedAt: new Date(),
+      user: { id: USER_ID, isActive: true, isWithdrawalFrozen: false },
+    });
+    const makeSigner = () => {
+      const sent: Array<{ toAddress: string; amountUsdt: string }> = [];
+      return {
+        sent,
+        signer: {
+          sendUsdtPayout: async (args: { toAddress: string; amountUsdt: string }) => {
+            sent.push(args);
+            return { txHash: AUTO_HASH, fromAddress: '0x2222222222222222222222222222222222222222' };
+          },
+          getBalances: async () => ({ address: '0x2222222222222222222222222222222222222222', usdt: '10000', bnb: '1' }),
+        },
+      };
+    };
+    const withAutoEnv = async (extra: Record<string, string>, fn: () => Promise<void>) => {
+      const keys = ['PAYOUT_AUTO_ENABLED', 'PAYOUT_HOT_WALLET_PRIVATE_KEY', 'PAYOUT_AUTO_MAX_PER_TX_USDT', 'PAYOUT_AUTO_DAILY_LIMIT_USDT', ...Object.keys(extra)];
+      const prev = new Map(keys.map((k) => [k, process.env[k]]));
+      process.env.PAYOUT_AUTO_ENABLED = 'true';
+      process.env.PAYOUT_HOT_WALLET_PRIVATE_KEY = `0x${'1'.repeat(64)}`;
+      delete process.env.PAYOUT_AUTO_MAX_PER_TX_USDT;
+      delete process.env.PAYOUT_AUTO_DAILY_LIMIT_USDT;
+      for (const [k, v] of Object.entries(extra)) process.env[k] = v;
+      try {
+        await fn();
+      } finally {
+        for (const k of keys) {
+          const v = prev.get(k);
+          if (v === undefined) delete process.env[k];
+          else process.env[k] = v;
+        }
+      }
+    };
+
+    it('stays manual when auto payout flag is off (signer never called)', async () => {
+      const { signer, sent } = makeSigner();
+      const { service } = makeService({ mainUsdtBalance: '0.0000' }, [completedRow(), pendingRow()], hashSecretValue('123456'), signer);
+      const prev = process.env.PAYOUT_AUTO_ENABLED;
+      delete process.env.PAYOUT_AUTO_ENABLED;
+      try {
+        const res = await service.processAutoPayout('wd-pending', USER_ID);
+        assert.equal(res.skipped, true);
+        assert.equal(res.reason, 'auto-disabled');
+        assert.equal(sent.length, 0);
+      } finally {
+        if (prev === undefined) delete process.env.PAYOUT_AUTO_ENABLED;
+        else process.env.PAYOUT_AUTO_ENABLED = prev;
+      }
+    });
+
+    it('eligible non-first withdrawal: broadcasts once, stores hash, settles COMPLETED', async () => {
+      await withAutoEnv({}, async () => {
+        const { signer, sent } = makeSigner();
+        const { service, withdrawals } = makeService(
+          { mainUsdtBalance: '0.0000' },
+          [completedRow(), pendingRow()],
+          hashSecretValue('123456'),
+          signer,
+        );
+        const res = await service.processAutoPayout('wd-pending', USER_ID);
+        assert.equal(res.skipped, false);
+        assert.equal(sent.length, 1);
+        assert.equal(sent[0].amountUsdt, '90.0000');
+        const row = withdrawals.get('wd-pending');
+        assert.equal(row?.status, 'COMPLETED');
+        assert.equal(row?.txHash, AUTO_HASH);
+        // Second call: already completed, no second broadcast/payment.
+        const again = await service.processAutoPayout('wd-pending', USER_ID);
+        assert.equal(again.skipped, true);
+        assert.equal(sent.length, 1);
+      });
+    });
+
+    it('first-ever withdrawal stays manual (no auto broadcast)', async () => {
+      await withAutoEnv({}, async () => {
+        const { signer, sent } = makeSigner();
+        const { service } = makeService({ mainUsdtBalance: '0.0000' }, [pendingRow()], hashSecretValue('123456'), signer);
+        const res = await service.processAutoPayout('wd-pending', USER_ID);
+        assert.equal(res.skipped, true);
+        assert.equal(res.reason, 'first-withdrawal-manual-review');
+        assert.equal(sent.length, 0);
+      });
+    });
+
+    it('amount above per-tx cap stays manual', async () => {
+      await withAutoEnv({ PAYOUT_AUTO_MAX_PER_TX_USDT: '50' }, async () => {
+        const { signer, sent } = makeSigner();
+        const { service } = makeService(
+          { mainUsdtBalance: '0.0000' },
+          [completedRow(), pendingRow()],
+          hashSecretValue('123456'),
+          signer,
+        );
+        const res = await service.processAutoPayout('wd-pending', USER_ID);
+        assert.equal(res.skipped, true);
+        assert.equal(res.reason, 'above-per-tx-limit');
+        assert.equal(sent.length, 0);
+      });
+    });
+  });
+
 });

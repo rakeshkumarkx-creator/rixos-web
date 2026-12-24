@@ -9,11 +9,12 @@ import {
   WithdrawalsController,
 } from './withdrawals.controller';
 import { WithdrawalsService } from './withdrawals.service';
+import { PayoutHotWalletSigner } from './payout-signer.service';
 
 @Module({
   imports: [AuthModule, DoubleEntryModule, ChampionPoolModule, DepositsModule, SystemSettingsModule],
   controllers: [WithdrawalsController, AdminWithdrawalsController],
-  providers: [WithdrawalsService],
-  exports: [WithdrawalsService],
+  providers: [WithdrawalsService, PayoutHotWalletSigner],
+  exports: [WithdrawalsService, PayoutHotWalletSigner],
 })
 export class WithdrawalsModule {}

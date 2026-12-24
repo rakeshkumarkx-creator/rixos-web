@@ -21,11 +21,20 @@ import {
 import { parseNonNegativeUsdt4 } from '../packages/capping.service';
 import { SystemSettingsService } from '../system-settings/system-settings.service';
 import { BscRpcVerifierService } from '../deposits/bsc-rpc-verifier.service';
+import { PayoutHotWalletSigner } from './payout-signer.service';
 import { RIXOS_SAFETY_DEFAULTS } from '@rixos/shared-config';
 import { runSerializableWithRetry } from '../packages/serializable-retry.helper';
 import { verifySecretValue } from '../auth/password-hash';
 
 const MIN_WITHDRAWAL_SCALED = 10n * 10_000n; // 10.0000 USDT
+
+export interface AutoPayoutResult {
+  skipped: boolean;
+  reason?: string;
+  pendingConfirmation?: boolean;
+  txHash?: string;
+  settlement?: unknown;
+}
 
 @Injectable()
 export class WithdrawalsService {
@@ -40,7 +49,10 @@ export class WithdrawalsService {
     // verified on-chain before settlement.
     @Optional() private readonly settingsService?: SystemSettingsService,
     @Optional() private readonly bscVerifier?: BscRpcVerifierService,
+    @Optional() private readonly payoutSigner?: PayoutHotWalletSigner,
   ) {}
+
+  private readonly autoPayoutInFlight = new Set<string>();
 
   async requestWithdrawal(params: {
     userId: string;
@@ -62,7 +74,7 @@ export class WithdrawalsService {
 
     const split = computeWithdrawalSplit4(formatUsdt4(grossScaled));
 
-    return runSerializableWithRetry(this.prisma, async (tx) => {
+    const result = await runSerializableWithRetry(this.prisma, async (tx) => {
       const existing = await tx.withdrawalRequest.findUnique({
         where: { idempotencyKey: params.idempotencyKey },
       });
@@ -195,6 +207,166 @@ export class WithdrawalsService {
 
       return { deduplicated: false, withdrawal, split };
     });
+
+    // Full-auto path (flag-gated, limits below): eligible requests are paid
+    // by the hot wallet without any admin touch, 24x7. Anything ineligible
+    // simply stays PENDING for the normal admin manual payout flow.
+    if (!result.deduplicated) {
+      void this.processAutoPayout(result.withdrawal.id, params.userId).catch(() => undefined);
+    }
+    return result;
+  }
+
+  private autoPayoutConfig() {
+    const parseCap = (value: string | undefined, fallback: string): bigint => {
+      try {
+        return parsePositiveUsdt4(value?.trim() || fallback);
+      } catch {
+        return parsePositiveUsdt4(fallback);
+      }
+    };
+    return {
+      signerConfigured: Boolean(
+        this.payoutSigner && process.env.PAYOUT_HOT_WALLET_PRIVATE_KEY?.trim(),
+      ),
+      enabled:
+        process.env.PAYOUT_AUTO_ENABLED?.trim() === 'true' &&
+        Boolean(this.payoutSigner) &&
+        Boolean(process.env.PAYOUT_HOT_WALLET_PRIVATE_KEY?.trim()),
+      maxPerTxScaled: parseCap(process.env.PAYOUT_AUTO_MAX_PER_TX_USDT, '1000'),
+      dailyLimitScaled: parseCap(process.env.PAYOUT_AUTO_DAILY_LIMIT_USDT, '5000'),
+    };
+  }
+
+  /**
+   * Fully automatic payout for eligible withdrawals (Phase 2/3):
+   * member request (auto mode) or explicit admin action (adminInitiated)
+   * -> hot wallet broadcasts the net USDT payout -> on-chain receipt is
+   * verified -> the existing settlement path completes the withdrawal.
+   * Never throws for business reasons: ineligible/failed attempts return
+   * { skipped: true, reason } and leave the request PENDING for the manual
+   * admin flow. A broadcast hash is persisted BEFORE verification so a
+   * retry resumes from receipt-checking instead of sending a second payment.
+   */
+  async processAutoPayout(
+    withdrawalId: string,
+    actorId: string,
+    opts?: { adminInitiated?: boolean },
+  ): Promise<AutoPayoutResult> {
+    const cfg = this.autoPayoutConfig();
+    const adminInitiated = opts?.adminInitiated === true;
+    if (!adminInitiated && !cfg.enabled) return { skipped: true, reason: 'auto-disabled' };
+    if (!cfg.signerConfigured) return { skipped: true, reason: 'hot-wallet-not-configured' };
+    if (this.autoPayoutInFlight.has(withdrawalId)) {
+      return { skipped: true, reason: 'already-in-flight' };
+    }
+    this.autoPayoutInFlight.add(withdrawalId);
+    try {
+      const wd = await this.prisma.withdrawalRequest.findUnique({
+        where: { id: withdrawalId },
+        include: {
+          user: { select: { id: true, isActive: true, isWithdrawalFrozen: true } },
+        },
+      });
+      if (!wd) return { skipped: true, reason: 'not-found' };
+      if (wd.status === 'COMPLETED') {
+        return { skipped: true, reason: 'already-completed', txHash: wd.txHash ?? undefined };
+      }
+      if (wd.status !== 'PENDING') return { skipped: true, reason: `status-${wd.status}` };
+
+      const member = (wd as { user?: { isActive?: boolean; isWithdrawalFrozen?: boolean } }).user;
+      if (!adminInitiated && member && (!member.isActive || member.isWithdrawalFrozen)) {
+        return { skipped: true, reason: 'member-inactive-or-frozen' };
+      }
+
+      const netStr = formatUsdt4(parsePositiveUsdt4(wd.netUserAmount.toString()));
+      const netScaled = parsePositiveUsdt4(netStr);
+
+      if (!adminInitiated) {
+        const completedCount = await this.prisma.withdrawalRequest.count({
+          where: { userId: wd.userId, status: 'COMPLETED' },
+        });
+        if (completedCount === 0) return { skipped: true, reason: 'first-withdrawal-manual-review' };
+        if (netScaled > cfg.maxPerTxScaled) return { skipped: true, reason: 'above-per-tx-limit' };
+        const dayStart = new Date();
+        dayStart.setUTCHours(0, 0, 0, 0);
+        const todayAgg = await this.prisma.withdrawalRequest.aggregate({
+          where: { userId: wd.userId, status: 'COMPLETED', processedAt: { gte: dayStart } },
+          _sum: { netUserAmount: true },
+        });
+        const todayScaled = todayAgg?._sum?.netUserAmount
+          ? parseNonNegativeUsdt4(todayAgg._sum.netUserAmount.toString())
+          : 0n;
+        if (todayScaled + netScaled > cfg.dailyLimitScaled) {
+          return { skipped: true, reason: 'above-daily-limit' };
+        }
+      }
+
+      const balances = await this.payoutSigner!.getBalances();
+      if (Number(balances.usdt) < Number(netStr)) {
+        return { skipped: true, reason: 'hot-wallet-insufficient-usdt' };
+      }
+      if (Number(balances.bnb) <= 0) {
+        return { skipped: true, reason: 'hot-wallet-insufficient-bnb' };
+      }
+
+      let txHash = wd.txHash?.trim().toLowerCase() || '';
+      if (!txHash) {
+        const sent = await this.payoutSigner!.sendUsdtPayout({
+          toAddress: wd.toAddress,
+          amountUsdt: netStr,
+        });
+        txHash = sent.txHash.toLowerCase();
+        await this.prisma.withdrawalRequest.update({
+          where: { id: wd.id },
+          data: { txHash },
+        });
+      }
+
+      if (this.bscVerifier && this.settingsService) {
+        const rpcUrl = (await this.settingsService.getSetting('BSC_RPC_URL'))?.trim();
+        if (rpcUrl) {
+          try {
+            const chainId = await this.settingsService.getNumberSetting(
+              'BSC_CHAIN_ID',
+              RIXOS_SAFETY_DEFAULTS.BSC_CHAIN_ID,
+            );
+            const contract =
+              (await this.settingsService.getSetting('USDT_CONTRACT_ADDRESS')) ??
+              RIXOS_SAFETY_DEFAULTS.USDT_CONTRACT_ADDRESS;
+            await this.bscVerifier.verifyPayoutTransfer({
+              rpcUrl,
+              expectedChainId: chainId,
+              usdtContractAddress: contract,
+              txHash,
+              expectedToAddress: wd.toAddress,
+              expectedAmountUsdt: netStr,
+            });
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            if (/receipt not found/i.test(msg)) {
+              return { skipped: false, pendingConfirmation: true, txHash };
+            }
+            this.logger.warn(`Auto payout verification failed for ${withdrawalId}: ${msg}`);
+            return { skipped: true, reason: 'verification-failed', txHash };
+          }
+        }
+      }
+
+      const settlement = await this.approveWithdrawal({
+        withdrawalId: wd.id,
+        adminId: actorId,
+        txHash,
+      });
+      return { skipped: false, txHash, settlement };
+    } catch (err) {
+      this.logger.warn(
+        `Auto payout failed for ${withdrawalId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return { skipped: true, reason: 'auto-payout-error' };
+    } finally {
+      this.autoPayoutInFlight.delete(withdrawalId);
+    }
   }
 
   /**
@@ -207,11 +379,29 @@ export class WithdrawalsService {
     withdrawalId: string;
     adminId: string;
     txHash?: string;
+    autoPayout?: boolean;
     now?: Date;
   }) {
     assertRealMoneyEnabled();
     const now = params.now ?? new Date();
     const normalizedTxHash = params.txHash?.trim().toLowerCase() ?? '';
+
+    // Admin-triggered auto-send: server signs/broadcasts from the payout hot
+    // wallet, verifies the receipt, then settles through the manual path.
+    if (!normalizedTxHash && params.autoPayout) {
+      const auto = await this.processAutoPayout(params.withdrawalId, params.adminId, {
+        adminInitiated: true,
+      });
+      if (auto.settlement) return auto.settlement as never;
+      if (auto.pendingConfirmation) {
+        throw new BadRequestException(
+          `Payout sent (${auto.txHash}), waiting for on-chain confirmation.`,
+        );
+      }
+      throw new BadRequestException(
+        `Auto payout is not available for this withdrawal (${auto.reason ?? 'unavailable'}). Send the payout manually and approve with its transaction hash.`,
+      );
+    }
 
     // Optional on-chain proof check (only when verifier + RPC are configured):
     // a recorded hash must be a real USDT payout to this member for the net amount.
