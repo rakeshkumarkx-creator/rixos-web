@@ -89,16 +89,17 @@ export class TeamBusinessRewardService {
 
       const now = new Date();
       const latestClaim = priorClaims[0];
-      if (latestClaim && now.getTime() < latestClaim.requalifyDeadlineAt.getTime()) {
+      // One-time rewards: each slab can be claimed exactly once. A prior
+      // claim blocks any repeat, regardless of cooldown dates.
+      if (latestClaim) {
         throw new BadRequestException(
-          `Repeat claim for slab ${slab.slabIndex} is locked until ${latestClaim.requalifyDeadlineAt.toISOString()}.`,
+          `Reward ${slab.slabIndex} has already been claimed. Each reward can be claimed only once.`,
         );
       }
 
-      const claimNumber = latestClaim ? latestClaim.claimNumber + 1 : 1;
-      // Initial claim requires 100% slabBv (40% Power / 60% Other);
-      // Repeat claim (claimNumber >= 2) requires 20% of slabBv (0.08 Power / 0.12 Other).
-      const pctNum = claimNumber === 1 ? 100n : 20n;
+      const claimNumber = 1;
+      // First (and only) claim requires 100% of the slab (40% Power / 60% Other).
+      const pctNum = 100n;
       const requiredPowerScaled = (BigInt(slab.powerLegBv) * 100n * pctNum) / 100n;
       const requiredOtherScaled = (BigInt(slab.otherLegsBv) * 100n * pctNum) / 100n;
 
@@ -107,20 +108,12 @@ export class TeamBusinessRewardService {
         orderBy: { createdAt: 'asc' },
       });
       // Business-model eligibility (BV was only the legacy name for the
-      // package amount, 1 USDT = 1 BV): first claims are judged on GROSS
-      // team business per direct leg; repeat claims must be earned by NEW
-      // business recorded after the last claim of this slab. Nothing is
-      // consumed, so earlier slab claims never shrink later slab progress.
+      // package amount, 1 USDT = 1 BV): slabs are judged on GROSS team
+      // business per direct leg and nothing is consumed, so earlier slab
+      // claims never shrink later slab progress. Each slab is one-time.
       const entryBusiness = (entry: { bvAmount?: unknown; remainingFreshBv?: unknown }) =>
         parseBv2((entry.bvAmount ?? entry.remainingFreshBv ?? 0) as never);
-      const entryCreatedAt = (entry: { createdAt?: unknown }) =>
-        entry.createdAt instanceof Date ? entry.createdAt.getTime() : 0;
-      const freshEntries =
-        claimNumber === 1
-          ? allEntries
-          : allEntries.filter(
-              (entry) => latestClaim && entryCreatedAt(entry) > latestClaim.claimedAt.getTime(),
-            );
+      const freshEntries = allEntries;
 
       // Group business by legRootDirectId to determine Power Leg (largest) vs Other Legs
       const legTotals = new Map<string, bigint>();
@@ -270,31 +263,12 @@ export class TeamBusinessRewardService {
     const nowMs = Date.now();
     const slabs = REV9_TEAM_REWARD_SLABS.map((slab) => {
       const latest = latestBySlab.get(slab.slabIndex);
-      const nextClaimNumber = latest ? latest.claimNumber + 1 : 1;
-      const pctNum = nextClaimNumber === 1 ? 100n : 20n;
+      // One-time rewards: full slab amounts, judged on gross business.
+      // Once claimed, a slab stays claimed (no repeat/cooldown cycle).
+      const pctNum = 100n;
       const reqPowerScaled = (BigInt(slab.powerLegBv) * 100n * pctNum) / 100n;
       const reqOtherScaled = (BigInt(slab.otherLegsBv) * 100n * pctNum) / 100n;
-      const inCooldown = latest ? nowMs < latest.requalifyDeadlineAt.getTime() : false;
-      // First claim: judged on gross business. Repeat claim: judged on NEW
-      // business recorded after the last claim of this slab.
-      let eligiblePowerScaled = powerLegBvScaled;
-      let eligibleOtherScaled = otherLegsBvScaled;
-      if (latest) {
-        const deltaTotals = new Map<string, bigint>();
-        for (const entry of allEntries) {
-          if (entry.createdAt.getTime() <= latest.claimedAt.getTime()) continue;
-          const val = entryBusiness(entry);
-          deltaTotals.set(entry.legRootDirectId, (deltaTotals.get(entry.legRootDirectId) ?? 0n) + val);
-        }
-        let deltaPower = 0n;
-        for (const val of deltaTotals.values()) {
-          if (val > deltaPower) deltaPower = val;
-        }
-        let deltaTotal = 0n;
-        for (const val of deltaTotals.values()) deltaTotal += val;
-        eligiblePowerScaled = deltaPower;
-        eligibleOtherScaled = deltaTotal - deltaPower;
-      }
+      const inCooldown = false;
 
       return {
         ...slab,
@@ -305,9 +279,9 @@ export class TeamBusinessRewardService {
         requiredPowerBv: formatBv2(reqPowerScaled),
         requiredOtherBv: formatBv2(reqOtherScaled),
         eligibleNow:
-          !inCooldown &&
-          eligiblePowerScaled >= reqPowerScaled &&
-          eligibleOtherScaled >= reqOtherScaled,
+          !latest &&
+          powerLegBvScaled >= reqPowerScaled &&
+          otherLegsBvScaled >= reqOtherScaled,
       };
     });
 

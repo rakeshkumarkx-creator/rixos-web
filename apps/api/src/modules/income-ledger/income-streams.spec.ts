@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { BadRequestException } from '@nestjs/common';
 import {
   DirectIncomeService,
   computeDirectReferralAmount4,
@@ -401,6 +402,42 @@ describe('Stage 2C-3 Rev 9 Income Modules (Unit Tests)', () => {
     assert.equal(status.otherLegsBv, '1500.00');
     const slab3 = status.slabs.find((s) => s.slabIndex === 3);
     assert.equal(slab3?.eligibleNow, true);
+  });
+
+  it('6c. TeamBusinessRewardService blocks repeat claim of the same slab (one-time reward)', async () => {
+    const prismaMock = {
+      $transaction: async (
+        fn: (tx: Record<string, unknown>) => Promise<unknown>,
+      ) =>
+        fn({
+          user: {
+            findUnique: async () => ({ id: 'u1', isActive: true }),
+          },
+          teamRewardClaim: {
+            findMany: async () => [
+              {
+                claimNumber: 1,
+                claimedAt: new Date('2026-01-01T00:00:00Z'),
+                requalifyDeadlineAt: new Date('2026-01-31T00:00:00Z'),
+              },
+            ],
+            create: async () => ({ id: 'claim-2' }),
+          },
+          teamBvLedger: {
+            findMany: async () => [],
+            update: async () => ({}),
+          },
+          teamRewardBvAllocation: {
+            create: async () => ({}),
+          },
+        }),
+    };
+    const svc = new TeamBusinessRewardService(prismaMock as never, {} as never);
+    await assert.rejects(
+      () => svc.claimSlabReward({ userId: 'u1', slabIndex: 1, actorId: 'u1' }),
+      (err: unknown) =>
+        err instanceof BadRequestException && /already been claimed/.test(err.message),
+    );
   });
 
   it('P1 invariants: generation rates descend over 21 levels, differential is never negative, team slabs are 40:60', () => {

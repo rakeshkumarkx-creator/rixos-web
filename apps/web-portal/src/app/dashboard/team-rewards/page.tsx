@@ -296,11 +296,9 @@ export default function MemberTeamRewardsPage() {
               <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {data.slabs.map((s) => {
                   const progress = rewardProgressPct(s, data.powerLegBv, data.otherLegsBv);
-                  const status = s.inCooldown
-                    ? { label: 'Cooldown', cls: 'border-violet-400/50 bg-violet-500/15 text-violet-200' }
-                    : s.claimCount > 0
-                      ? { label: s.eligibleNow ? 'Achieved · Eligible' : 'Achieved', cls: 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200' }
-                      : s.eligibleNow
+                  const status = s.claimCount > 0
+                    ? { label: 'Claimed', cls: 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200' }
+                    : s.eligibleNow
                         ? { label: 'Eligible', cls: 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200' }
                         : progress > 0
                           ? { label: 'In Progress', cls: 'border-purple-400/50 bg-purple-500/15 text-[#e9d5ff]' }
@@ -350,14 +348,9 @@ export default function MemberTeamRewardsPage() {
                         </div>
                       </div>
 
-                      {s.inCooldown && s.requalifyDeadlineAt && (
-                        <p className="mt-2 text-[10px] text-violet-300">
-                          Next claim unlocks {new Date(s.requalifyDeadlineAt).toLocaleDateString()}
-                        </p>
-                      )}
-                      {s.lastClaimedAt && (
+                      {s.claimCount > 0 && s.lastClaimedAt && (
                         <p className="mt-2 text-[10px] text-slate-500">
-                          Last claimed: {new Date(s.lastClaimedAt).toLocaleString()}
+                          Claimed {new Date(s.lastClaimedAt).toLocaleString()} · One-time reward
                         </p>
                       )}
 
@@ -403,8 +396,8 @@ export default function MemberTeamRewardsPage() {
                       </div>
                       <div className="shrink-0 text-right">
                         <div className="text-sm font-black text-emerald-400">+${formatUsdtDisplay(s.rewardUsdt, 0)}</div>
-                        <div className={`text-[10px] font-semibold ${s.inCooldown ? 'text-violet-300' : 'text-slate-400'}`}>
-                          {s.inCooldown ? 'Claimed · Cooldown' : 'Claimed'}
+                        <div className="text-[10px] font-semibold text-slate-400">
+                          Claimed
                         </div>
                       </div>
                     </div>
