@@ -478,14 +478,14 @@ describe('WithdrawalsService waterfall debit (main + earning wallets)', () => {
       });
     });
 
-    it('first-ever withdrawal stays manual (no auto broadcast)', async () => {
+    it('first-ever withdrawal also auto-pays within limits (no manual gate)', async () => {
       await withAutoEnv({}, async () => {
         const { signer, sent } = makeSigner();
-        const { service } = makeService({ mainUsdtBalance: '0.0000' }, [pendingRow()], hashSecretValue('123456'), signer);
+        const { service, withdrawals } = makeService({ mainUsdtBalance: '0.0000' }, [pendingRow()], hashSecretValue('123456'), signer);
         const res = await service.processAutoPayout('wd-pending', USER_ID);
-        assert.equal(res.skipped, true);
-        assert.equal(res.reason, 'first-withdrawal-manual-review');
-        assert.equal(sent.length, 0);
+        assert.equal(res.skipped, false);
+        assert.equal(sent.length, 1);
+        assert.equal(withdrawals.get('wd-pending')?.status, 'COMPLETED');
       });
     });
 

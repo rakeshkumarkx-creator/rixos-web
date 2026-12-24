@@ -283,10 +283,10 @@ export class WithdrawalsService {
       const netScaled = parsePositiveUsdt4(netStr);
 
       if (!adminInitiated) {
-        const completedCount = await this.prisma.withdrawalRequest.count({
-          where: { userId: wd.userId, status: 'COMPLETED' },
-        });
-        if (completedCount === 0) return { skipped: true, reason: 'first-withdrawal-manual-review' };
+        // Owner decision (Dec 2026): there is no first-withdrawal manual
+        // gate — every withdrawal within the auto limits pays automatically,
+        // including a member's very first one. Per-tx and daily caps plus
+        // the bound address + Txn PIN at request time remain the controls.
         if (netScaled > cfg.maxPerTxScaled) return { skipped: true, reason: 'above-per-tx-limit' };
         const dayStart = new Date();
         dayStart.setUTCHours(0, 0, 0, 0);
