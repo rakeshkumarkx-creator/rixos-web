@@ -614,18 +614,50 @@ export default function MemberDashboardHomePage() {
   }, [incomeRows]);
 
   const latestSpin = spinHistory[0] ?? null;
-  const nextPackageSpinAt = useMemo(() => {
-    const times = (packagesData?.packages ?? [])
-      .filter((pkg) => pkg.status === 'ACTIVE')
-      .map((pkg) => (pkg.nextSpinAt ? new Date(pkg.nextSpinAt).getTime() : NaN))
-      .filter((time) => Number.isFinite(time));
-    return times.length > 0 ? new Date(Math.min(...times)).toISOString() : null;
-  }, [packagesData]);
-  const countdown = formatCountdown(nextPackageSpinAt ?? latestSpin?.nextSpinAt, nowMs);
+  const todayKeyUtc = new Date(nowMs).toISOString().slice(0, 10);
   const isDemoSpinAccount =
     overview?.user.username === 'demo-member' ||
     (overview?.user.username ?? '').toLowerCase().startsWith('demo-');
-  const todayKeyUtc = new Date(nowMs).toISOString().slice(0, 10);
+  const hasSpunToday =
+    spinHistory.some(
+      (s) =>
+        (s.roiDate || '').slice(0, 10) === todayKeyUtc ||
+        (s.spunAt || '').slice(0, 10) === todayKeyUtc,
+    ) ||
+    (!!spinResult && (spinResult.spinCycle.roiDate || '').slice(0, 10) === todayKeyUtc);
+  // Package nextSpinAt is set at activation and never advanced on spin, so the
+  // earliest ACTIVE package time stays in the past after first eligibility.
+  // After today's spin the next spin opens at the next UTC midnight (one
+  // credit per UTC date); before any spin today, an already-due package means
+  // "ready", otherwise count down to the earliest future package time.
+  const nextSpinTargetIso = ((): string | null => {
+    if (hasSpunToday) {
+      const now = new Date(nowMs);
+      return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
+    }
+    const activeTimes = (packagesData?.packages ?? [])
+      .filter((pkg) => pkg.status === 'ACTIVE')
+      .map((pkg) => (pkg.nextSpinAt ? new Date(pkg.nextSpinAt).getTime() : NaN))
+      .filter((time) => Number.isFinite(time));
+    const hasDuePackage =
+      (packagesData?.packages ?? []).some(
+        (pkg) => pkg.status === 'ACTIVE' && (!pkg.nextSpinAt || new Date(pkg.nextSpinAt).getTime() <= nowMs),
+      ) || activeTimes.some((time) => time <= nowMs);
+    if (hasDuePackage) return null;
+    const futureTimes = activeTimes.filter((time) => time > nowMs);
+    if (futureTimes.length > 0) return new Date(Math.min(...futureTimes)).toISOString();
+    // No package times loaded yet: fall back to today's latest spin, if any.
+    if (latestSpin?.nextSpinAt && new Date(latestSpin.nextSpinAt).getTime() > nowMs) {
+      return latestSpin.nextSpinAt;
+    }
+    return null;
+  })();
+  const countdown = formatCountdown(nextSpinTargetIso, nowMs);
+  const spinResultCountdown = spinResult
+    ? !countdown.ready
+      ? countdown
+      : formatCountdown(spinResult.spinCycle.nextSpinAt, nowMs)
+    : countdown;
   const spinsToday = spinHistory.filter(
     (s) =>
       (s.roiDate || '').slice(0, 10) === todayKeyUtc ||
@@ -1191,12 +1223,17 @@ export default function MemberDashboardHomePage() {
                 </p>
               )}
               {!isDemoSpinAccount && !countdown.ready && !spinning && (
-                <p className="mt-1 flex items-center gap-1.5 text-[11px] font-semibold text-purple-200/90">
-                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" />
-                  </svg>
-                  Next spin in <span className="spin-count-text font-mono font-black text-white">{countdown.hh}:{countdown.mm}:{countdown.ss}</span>
-                </p>
+                <div className="mt-2">
+                  <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-purple-200/80">
+                    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" />
+                    </svg>
+                    Next spin in
+                  </p>
+                  <p className="spin-count-text mt-0.5 bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 bg-clip-text font-mono text-[28px] font-black leading-none tracking-wider text-transparent sm:text-4xl">
+                    {countdown.hh}:{countdown.mm}:{countdown.ss}
+                  </p>
+                </div>
               )}
               <button
                 type="button"
@@ -2267,6 +2304,19 @@ export default function MemberDashboardHomePage() {
                     Cap Overflow: ${formatUsdtTrimmed(spinResult.capResult.overflowUsdt)} USDT
                     {spinResult.capResult.cappedOut ? ' (Cap Reached)' : ''}
                   </p>
+                )}
+                {!isDemoSpinAccount && !spinResultCountdown.ready && (
+                  <div className="mt-3">
+                    <p className="flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.25em] text-purple-200/80">
+                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" />
+                      </svg>
+                      Next spin in
+                    </p>
+                    <p className="spin-count-text mt-1 bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 bg-clip-text font-mono text-4xl font-black leading-none tracking-wider text-transparent sm:text-5xl">
+                      {spinResultCountdown.hh}:{spinResultCountdown.mm}:{spinResultCountdown.ss}
+                    </p>
+                  </div>
                 )}
                 <button
                   type="button"
