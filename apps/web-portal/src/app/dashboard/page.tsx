@@ -1176,7 +1176,7 @@ export default function MemberDashboardHomePage() {
           className="wo-roi-panel rixos-glass rixos-enter rounded-3xl p-4 sm:p-5"
           style={{ animationDelay: '60ms', marginTop: '1.5rem' }}
         >
-          <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-center sm:gap-4">
+          <div className="flex items-center gap-3 sm:gap-4">
             <div
               className="wo-roi-wheel-wrap relative h-36 w-36 shrink-0 sm:h-40 sm:w-40"
               aria-hidden="true"
@@ -1198,11 +1198,11 @@ export default function MemberDashboardHomePage() {
                 <circle cx="15" cy="8" r="2.6" fill="#fff7ed" stroke="#92400e" strokeWidth="1" />
               </svg>
             </div>
-            <div className="w-full min-w-0 flex-1 text-center sm:w-auto sm:text-left">
-              <h2 className="text-xl font-black tracking-tight text-white">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base font-black tracking-tight text-white sm:text-xl">
                 Daily ROI <span className="bg-gradient-to-r from-violet-300 to-violet-400 bg-clip-text text-transparent">Spin</span>
               </h2>
-              <div className="mt-1 flex items-center justify-center gap-1.5 text-sm font-black text-violet-300 sm:justify-start sm:text-base">
+              <div className="mt-1 flex items-center gap-1.5 text-xs font-black text-violet-300 sm:text-base">
                 <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-violet-300" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <path d="M4 20h16" /><path d="M7.5 16.5v-4M12 16.5v-8M16.5 16.5v-6" />
                 </svg>
@@ -1221,13 +1221,13 @@ export default function MemberDashboardHomePage() {
               )}
               {!isDemoSpinAccount && !countdown.ready && !spinning && !loading && (
                 <div className="mt-2">
-                  <p className="flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-purple-200/80 sm:justify-start">
+                  <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-purple-200/80">
                     <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                       <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" />
                     </svg>
                     Next spin in
                   </p>
-                  <p className="spin-count-text mt-0.5 whitespace-nowrap bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 bg-clip-text font-mono text-[26px] font-black leading-none tracking-wide text-transparent sm:text-4xl">
+                  <p className="spin-count-text mt-0.5 whitespace-nowrap bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 bg-clip-text font-mono text-2xl font-black leading-none tracking-wide text-transparent sm:text-4xl">
                     {countdown.hh}:{countdown.mm}:{countdown.ss}
                   </p>
                 </div>
