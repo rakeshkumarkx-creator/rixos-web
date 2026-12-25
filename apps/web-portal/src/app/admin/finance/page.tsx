@@ -5,9 +5,23 @@ import { isRealMoneyOperationsEnabled } from '@rixos/shared-config';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch, formatUsdtDisplay } from '@/lib/api';
 
+interface RowUser {
+  username?: string;
+  referralCode?: string;
+  email?: string;
+}
+
+function userLabel(userId: string, user?: RowUser): string {
+  if (user?.username) {
+    return user.referralCode ? `${user.username} (${user.referralCode})` : user.username;
+  }
+  return `User ${userId.slice(0, 8)}…`;
+}
+
 interface DepositRow {
   id: string;
   userId: string;
+  user?: RowUser;
   amountUsdt: string;
   txHash: string;
   logIndex: number | null;
@@ -26,6 +40,7 @@ interface DepositConfig {
 interface WithdrawalRow {
   id: string;
   userId: string;
+  user?: RowUser;
   grossAmount: string;
   netUserAmount: string;
   companyFee: string;
@@ -178,7 +193,7 @@ export default function AdminFinancePage() {
                 >
                   <div className="text-[11px] text-slate-300">
                     <span className="font-bold text-white">${formatUsdtDisplay(d.amountUsdt)} USDT</span>{' '}
-                    · {d.status} · User {d.userId.slice(0, 8)}…
+                    · {d.status} · <span className="font-semibold text-violet-200">{userLabel(d.userId, d.user)}</span>
                     <div className="break-all text-slate-500">
                       Tx: {d.txHash}
                       {d.logIndex !== null ? ` · Log #${d.logIndex}` : ''} ·{' '}
@@ -251,7 +266,7 @@ export default function AdminFinancePage() {
                 >
                   <div className="text-[11px] text-slate-300">
                     <span className="font-bold text-white">${formatUsdtDisplay(w.grossAmount)} USDT</span>{' '}
-                    · {w.status} · User {w.userId.slice(0, 8)}…
+                    · {w.status} · <span className="font-semibold text-violet-200">{userLabel(w.userId, w.user)}</span>
                     <div className="break-all text-slate-500">
                       Net ${formatUsdtDisplay(w.netUserAmount)} · Fee ${formatUsdtDisplay(w.companyFee)} ·
                       Pool ${formatUsdtDisplay(w.poolFee)} · To {w.toAddress} ·{' '}

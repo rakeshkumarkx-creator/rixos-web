@@ -544,6 +544,9 @@ export class DepositsService implements OnModuleInit, OnModuleDestroy {
       where: status ? { status } : undefined,
       orderBy: { createdAt: 'desc' },
       take: 100,
+      include: {
+        user: { select: { username: true, referralCode: true, email: true } },
+      },
     });
   }
 

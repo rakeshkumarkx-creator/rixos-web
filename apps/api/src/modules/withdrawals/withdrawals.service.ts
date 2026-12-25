@@ -4,6 +4,8 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
   Optional,
 } from '@nestjs/common';
 import { TxStatus } from '@prisma/client';
@@ -37,7 +39,7 @@ export interface AutoPayoutResult {
 }
 
 @Injectable()
-export class WithdrawalsService {
+export class WithdrawalsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(WithdrawalsService.name);
 
   constructor(
@@ -53,6 +55,64 @@ export class WithdrawalsService {
   ) {}
 
   private readonly autoPayoutInFlight = new Set<string>();
+  private payoutRetryTimer: NodeJS.Timeout | null = null;
+  private payoutRetryRunning = false;
+
+  /**
+   * Retry tick for auto payouts that were broadcast but not yet settled
+   * (e.g. the receipt was not visible on the first verify attempt right
+   * after broadcast). Only rows that already carry a txHash are retried,
+   * and processAutoPayout() resumes at receipt-checking for those, so a
+   * retry can never send a second payment.
+   */
+  onModuleInit() {
+    if (!this.autoPayoutConfig().enabled) return;
+    const intervalMs = Number(process.env.PAYOUT_RETRY_INTERVAL_MS ?? 60_000);
+    this.payoutRetryTimer = setInterval(() => {
+      void this.runAutoPayoutRetryTick().catch((err) => {
+        this.logger.error(
+          `Auto payout retry tick failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
+    }, Number.isFinite(intervalMs) && intervalMs >= 10_000 ? intervalMs : 60_000);
+  }
+
+  onModuleDestroy() {
+    if (this.payoutRetryTimer) {
+      clearInterval(this.payoutRetryTimer);
+      this.payoutRetryTimer = null;
+    }
+  }
+
+  private async runAutoPayoutRetryTick() {
+    if (this.payoutRetryRunning) return;
+    this.payoutRetryRunning = true;
+    try {
+      const systemActorId = process.env.SYSTEM_ACTOR_ID?.trim();
+      if (!systemActorId) return;
+      const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const stuck = await this.prisma.withdrawalRequest.findMany({
+        where: {
+          status: TxStatus.PENDING,
+          txHash: { not: null },
+          createdAt: { gte: cutoff },
+        },
+        orderBy: { createdAt: 'asc' },
+        take: 10,
+        select: { id: true },
+      });
+      for (const wd of stuck) {
+        const res = await this.processAutoPayout(wd.id, systemActorId, {
+          adminInitiated: true,
+        }).catch(() => null);
+        if (res && !res.skipped && !res.pendingConfirmation) {
+          this.logger.log(`Auto payout settled on retry for ${wd.id} (${res.txHash ?? 'no-hash'})`);
+        }
+      }
+    } finally {
+      this.payoutRetryRunning = false;
+    }
+  }
 
   async requestWithdrawal(params: {
     userId: string;
@@ -302,16 +362,19 @@ export class WithdrawalsService {
         }
       }
 
-      const balances = await this.payoutSigner!.getBalances();
-      if (Number(balances.usdt) < Number(netStr)) {
-        return { skipped: true, reason: 'hot-wallet-insufficient-usdt' };
-      }
-      if (Number(balances.bnb) <= 0) {
-        return { skipped: true, reason: 'hot-wallet-insufficient-bnb' };
-      }
-
       let txHash = wd.txHash?.trim().toLowerCase() || '';
       if (!txHash) {
+        // Balance checks only gate a NEW broadcast. When resuming settlement
+        // for an already-broadcast payout (retry tick), the funds have left
+        // the wallet already and must not block receipt verification.
+        const balances = await this.payoutSigner!.getBalances();
+        if (Number(balances.usdt) < Number(netStr)) {
+          return { skipped: true, reason: 'hot-wallet-insufficient-usdt' };
+        }
+        if (Number(balances.bnb) <= 0) {
+          return { skipped: true, reason: 'hot-wallet-insufficient-bnb' };
+        }
+
         const sent = await this.payoutSigner!.sendUsdtPayout({
           toAddress: wd.toAddress,
           amountUsdt: netStr,
@@ -703,6 +766,9 @@ export class WithdrawalsService {
       where: status ? { status } : {},
       orderBy: { createdAt: 'desc' },
       take: 200,
+      include: {
+        user: { select: { username: true, referralCode: true, email: true } },
+      },
     });
   }
 }
