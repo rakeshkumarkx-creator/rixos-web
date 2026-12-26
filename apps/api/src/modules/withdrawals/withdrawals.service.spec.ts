@@ -100,6 +100,10 @@ function makeService(
         if (row) Object.assign(row, data);
         return row;
       },
+      findMany: async () =>
+        [...new Map([...withdrawals.values()].map((w) => [w.id, w])).values()].filter(
+          (w) => w.status === 'PENDING',
+        ),
     },
     user: {
       findUnique: async ({ where }: { where: { id: string } }) => ({
@@ -502,6 +506,54 @@ describe('WithdrawalsService waterfall debit (main + earning wallets)', () => {
         assert.equal(res.skipped, true);
         assert.equal(res.reason, 'above-per-tx-limit');
         assert.equal(sent.length, 0);
+      });
+    });
+
+    it('retry tick auto-pays an eligible pending withdrawal that never broadcast', async () => {
+      await withAutoEnv({}, async () => {
+        const prevActor = process.env.SYSTEM_ACTOR_ID;
+        process.env.SYSTEM_ACTOR_ID = 'system-actor';
+        try {
+          const { signer, sent } = makeSigner();
+          const { service, withdrawals } = makeService(
+            { mainUsdtBalance: '0.0000' },
+            [completedRow(), pendingRow()],
+            hashSecretValue('123456'),
+            signer,
+          );
+          await (
+            service as unknown as { runAutoPayoutRetryTick: () => Promise<void> }
+          ).runAutoPayoutRetryTick();
+          assert.equal(sent.length, 1);
+          assert.equal(withdrawals.get('wd-pending')?.status, 'COMPLETED');
+        } finally {
+          if (prevActor === undefined) delete process.env.SYSTEM_ACTOR_ID;
+          else process.env.SYSTEM_ACTOR_ID = prevActor;
+        }
+      });
+    });
+
+    it('retry tick leaves above-limit pending withdrawal manual (no broadcast)', async () => {
+      await withAutoEnv({ PAYOUT_AUTO_MAX_PER_TX_USDT: '50' }, async () => {
+        const prevActor = process.env.SYSTEM_ACTOR_ID;
+        process.env.SYSTEM_ACTOR_ID = 'system-actor';
+        try {
+          const { signer, sent } = makeSigner();
+          const { service, withdrawals } = makeService(
+            { mainUsdtBalance: '0.0000' },
+            [completedRow(), pendingRow()],
+            hashSecretValue('123456'),
+            signer,
+          );
+          await (
+            service as unknown as { runAutoPayoutRetryTick: () => Promise<void> }
+          ).runAutoPayoutRetryTick();
+          assert.equal(sent.length, 0);
+          assert.equal(withdrawals.get('wd-pending')?.status, 'PENDING');
+        } finally {
+          if (prevActor === undefined) delete process.env.SYSTEM_ACTOR_ID;
+          else process.env.SYSTEM_ACTOR_ID = prevActor;
+        }
       });
     });
   });

@@ -239,6 +239,33 @@ export default function AdminSettingsPage() {
           </div>
         )}
 
+        {/* Member-to-Member (P2P) Transfer Toggle */}
+        <section className="rixos-glass rounded-2xl p-4" aria-label="P2P transfer setting">
+          <h2 className="text-sm font-bold text-white">Member-to-Member (P2P) Transfer</h2>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Members send USDT from their Main Wallet to another member by Referral ID or username (instant, no fee).
+            Turn this off to stop all P2P transfers immediately.
+          </p>
+          {(() => {
+            const p2pEnabled = rows.find((r) => r.key === 'P2P_TRANSFER_ENABLED')?.value !== 'false';
+            return (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <span className={`rounded-full px-3 py-1 text-[11px] font-black ${p2pEnabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}`}>
+                  {p2pEnabled ? 'Currently ON' : 'Currently OFF'}
+                </span>
+                <button
+                  type="button"
+                  disabled={saving || loading}
+                  onClick={() => void upsertSetting('P2P_TRANSFER_ENABLED', p2pEnabled ? 'false' : 'true', false, p2pEnabled ? 'Disabled P2P transfer via Admin Settings' : 'Enabled P2P transfer via Admin Settings')}
+                  className={`rounded-xl px-4 py-2 text-xs font-black text-white transition hover:brightness-110 disabled:opacity-50 ${p2pEnabled ? 'bg-gradient-to-r from-rose-600 to-rose-500' : 'bg-gradient-to-r from-emerald-600 to-emerald-500'}`}
+                >
+                  {p2pEnabled ? 'Disable P2P Transfer' : 'Enable P2P Transfer'}
+                </button>
+              </div>
+            );
+          })()}
+        </section>
+
         {/* Structured Plan, Income Rates & Banner Controls */}
         {PLAN_AND_RATE_PRESETS.map((group) => (
           <section key={group.section} className="rixos-glass rounded-2xl p-4">

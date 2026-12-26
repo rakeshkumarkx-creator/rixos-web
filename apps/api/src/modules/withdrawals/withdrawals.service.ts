@@ -59,11 +59,11 @@ export class WithdrawalsService implements OnModuleInit, OnModuleDestroy {
   private payoutRetryRunning = false;
 
   /**
-   * Retry tick for auto payouts that were broadcast but not yet settled
-   * (e.g. the receipt was not visible on the first verify attempt right
-   * after broadcast). Only rows that already carry a txHash are retried,
-   * and processAutoPayout() resumes at receipt-checking for those, so a
-   * retry can never send a second payment.
+   * Retry tick for auto payouts that never settled: rows already broadcast
+   * (txHash present) resume at receipt-checking so a retry can never send
+   * a second payment; rows that never broadcast (transient skip at request
+   * time, e.g. an RPC balance misread) are retried through the normal
+   * member path with all limits/frozen checks applied.
    */
   onModuleInit() {
     if (!this.autoPayoutConfig().enabled) return;
@@ -91,20 +91,24 @@ export class WithdrawalsService implements OnModuleInit, OnModuleDestroy {
       const systemActorId = process.env.SYSTEM_ACTOR_ID?.trim();
       if (!systemActorId) return;
       const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const twoMinutesAgo = new Date(Date.now() - 120_000);
       const stuck = await this.prisma.withdrawalRequest.findMany({
         where: {
           status: TxStatus.PENDING,
-          txHash: { not: null },
           createdAt: { gte: cutoff },
+          OR: [{ txHash: { not: null } }, { createdAt: { lt: twoMinutesAgo } }],
         },
         orderBy: { createdAt: 'asc' },
         take: 10,
-        select: { id: true },
+        select: { id: true, userId: true, txHash: true },
       });
       for (const wd of stuck) {
-        const res = await this.processAutoPayout(wd.id, systemActorId, {
-          adminInitiated: true,
-        }).catch(() => null);
+        const alreadySent = Boolean(wd.txHash?.trim());
+        const res = await this.processAutoPayout(
+          wd.id,
+          alreadySent ? systemActorId : wd.userId,
+          alreadySent ? { adminInitiated: true } : undefined,
+        ).catch(() => null);
         if (res && !res.skipped && !res.pendingConfirmation) {
           this.logger.log(`Auto payout settled on retry for ${wd.id} (${res.txHash ?? 'no-hash'})`);
         }
@@ -315,10 +319,14 @@ export class WithdrawalsService implements OnModuleInit, OnModuleDestroy {
   ): Promise<AutoPayoutResult> {
     const cfg = this.autoPayoutConfig();
     const adminInitiated = opts?.adminInitiated === true;
-    if (!adminInitiated && !cfg.enabled) return { skipped: true, reason: 'auto-disabled' };
-    if (!cfg.signerConfigured) return { skipped: true, reason: 'hot-wallet-not-configured' };
+    const skip = (reason: string): AutoPayoutResult => {
+      this.logger.warn(`Auto payout skipped for ${withdrawalId}: ${reason}`);
+      return { skipped: true, reason };
+    };
+    if (!adminInitiated && !cfg.enabled) return skip('auto-disabled');
+    if (!cfg.signerConfigured) return skip('hot-wallet-not-configured');
     if (this.autoPayoutInFlight.has(withdrawalId)) {
-      return { skipped: true, reason: 'already-in-flight' };
+      return skip('already-in-flight');
     }
     this.autoPayoutInFlight.add(withdrawalId);
     try {
@@ -328,15 +336,15 @@ export class WithdrawalsService implements OnModuleInit, OnModuleDestroy {
           user: { select: { id: true, isActive: true, isWithdrawalFrozen: true } },
         },
       });
-      if (!wd) return { skipped: true, reason: 'not-found' };
+      if (!wd) return skip('not-found');
       if (wd.status === 'COMPLETED') {
         return { skipped: true, reason: 'already-completed', txHash: wd.txHash ?? undefined };
       }
-      if (wd.status !== 'PENDING') return { skipped: true, reason: `status-${wd.status}` };
+      if (wd.status !== 'PENDING') return skip(`status-${wd.status}`);
 
       const member = (wd as { user?: { isActive?: boolean; isWithdrawalFrozen?: boolean } }).user;
       if (!adminInitiated && member && (!member.isActive || member.isWithdrawalFrozen)) {
-        return { skipped: true, reason: 'member-inactive-or-frozen' };
+        return skip('member-inactive-or-frozen');
       }
 
       const netStr = formatUsdt4(parsePositiveUsdt4(wd.netUserAmount.toString()));
@@ -347,7 +355,7 @@ export class WithdrawalsService implements OnModuleInit, OnModuleDestroy {
         // gate — every withdrawal within the auto limits pays automatically,
         // including a member's very first one. Per-tx and daily caps plus
         // the bound address + Txn PIN at request time remain the controls.
-        if (netScaled > cfg.maxPerTxScaled) return { skipped: true, reason: 'above-per-tx-limit' };
+        if (netScaled > cfg.maxPerTxScaled) return skip('above-per-tx-limit');
         const dayStart = new Date();
         dayStart.setUTCHours(0, 0, 0, 0);
         const todayAgg = await this.prisma.withdrawalRequest.aggregate({
@@ -358,7 +366,7 @@ export class WithdrawalsService implements OnModuleInit, OnModuleDestroy {
           ? parseNonNegativeUsdt4(todayAgg._sum.netUserAmount.toString())
           : 0n;
         if (todayScaled + netScaled > cfg.dailyLimitScaled) {
-          return { skipped: true, reason: 'above-daily-limit' };
+          return skip('above-daily-limit');
         }
       }
 
@@ -369,10 +377,10 @@ export class WithdrawalsService implements OnModuleInit, OnModuleDestroy {
         // the wallet already and must not block receipt verification.
         const balances = await this.payoutSigner!.getBalances();
         if (Number(balances.usdt) < Number(netStr)) {
-          return { skipped: true, reason: 'hot-wallet-insufficient-usdt' };
+          return skip('hot-wallet-insufficient-usdt');
         }
         if (Number(balances.bnb) <= 0) {
-          return { skipped: true, reason: 'hot-wallet-insufficient-bnb' };
+          return skip('hot-wallet-insufficient-bnb');
         }
 
         const sent = await this.payoutSigner!.sendUsdtPayout({

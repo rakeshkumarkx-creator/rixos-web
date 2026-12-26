@@ -1,4 +1,4 @@
-import { Controller, Get, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { AuthenticatedUser } from '../auth/auth.types';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -15,5 +15,33 @@ export class WalletsController {
   @Roles(Role.MEMBER, Role.SUPER_ADMIN)
   getMyWalletSummary(@Req() req: { user: AuthenticatedUser }) {
     return this.walletsService.getWalletSummary(req.user.userId);
+  }
+
+  @Get('p2p-transfer/lookup')
+  @Roles(Role.MEMBER, Role.SUPER_ADMIN)
+  lookupP2PReceiver(
+    @Req() req: { user: AuthenticatedUser },
+    @Query('receiver') receiver?: string,
+  ) {
+    return this.walletsService.lookupP2PReceiver(req.user.userId, receiver ?? '');
+  }
+
+  @Get('p2p-transfers')
+  @Roles(Role.MEMBER, Role.SUPER_ADMIN)
+  listMyP2PTransfers(@Req() req: { user: AuthenticatedUser }) {
+    return this.walletsService.listMyP2PTransfers(req.user.userId);
+  }
+
+  @Post('p2p-transfer')
+  @Roles(Role.MEMBER, Role.SUPER_ADMIN)
+  transferP2P(
+    @Req() req: { user: AuthenticatedUser },
+    @Body() body: { receiver?: string; amountUsdt?: string; idempotencyKey?: string },
+  ) {
+    return this.walletsService.transferP2P(req.user.userId, {
+      receiver: body?.receiver ?? '',
+      amountUsdt: body?.amountUsdt ?? '',
+      idempotencyKey: body?.idempotencyKey ?? '',
+    });
   }
 }

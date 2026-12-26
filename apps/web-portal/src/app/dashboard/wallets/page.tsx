@@ -20,6 +20,21 @@ interface WalletSummaryResponse {
   totalWithdrawn: string;
   earningWithdrawn?: string;
   transactionPasswordSet?: boolean;
+  p2pTransferEnabled?: boolean;
+}
+
+interface P2PTransferRecord {
+  id: string;
+  direction: 'SENT' | 'RECEIVED';
+  amountUsdt: string;
+  counterparty: { username: string; referralCode: string } | null;
+  createdAt: string;
+}
+
+interface P2PLookupResponse {
+  enabled: boolean;
+  receiver: { username: string; referralCode: string } | null;
+  isSelf: boolean;
 }
 
 interface MemberOverviewResponse {
@@ -170,7 +185,7 @@ export default function MemberWalletsPage() {
   const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(null);
 
   const [hideBalance, setHideBalance] = useState(false);
-  const [activeWalletTab, setActiveWalletTab] = useState<'deposit' | 'withdraw' | 'history' | 'deposit-history'>('deposit');
+  const [activeWalletTab, setActiveWalletTab] = useState<'deposit' | 'withdraw' | 'send' | 'history' | 'deposit-history'>('deposit');
 
   useEffect(() => {
     const scrollPanelIntoView = (anchor: string) => {
@@ -182,6 +197,7 @@ export default function MemberWalletsPage() {
       const h = window.location.hash.replace('#', '');
       if (h === 'wallet-deposit') { setActiveWalletTab('deposit'); scrollPanelIntoView(h); }
       else if (h === 'wallet-withdraw') { setActiveWalletTab('withdraw'); scrollPanelIntoView(h); }
+      else if (h === 'wallet-send') { setActiveWalletTab('send'); scrollPanelIntoView(h); }
       else if (h === 'wallet-history') { setActiveWalletTab('history'); scrollPanelIntoView(h); }
       else if (h === 'wallet-deposit-history') { setActiveWalletTab('deposit-history'); scrollPanelIntoView(h); }
     };
@@ -190,7 +206,7 @@ export default function MemberWalletsPage() {
     return () => window.removeEventListener('hashchange', syncFromHash);
   }, []);
 
-  const selectWalletTab = (tab: 'deposit' | 'withdraw' | 'history' | 'deposit-history', anchor: string) => {
+  const selectWalletTab = (tab: 'deposit' | 'withdraw' | 'send' | 'history' | 'deposit-history', anchor: string) => {
     setActiveWalletTab(tab);
     try {
       window.history.replaceState(null, '', `#${anchor}`);
@@ -219,12 +235,21 @@ export default function MemberWalletsPage() {
   const [wdTxnPin, setWdTxnPin] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [p2pTransfers, setP2pTransfers] = useState<P2PTransferRecord[]>([]);
+  const [p2pReceiverInput, setP2pReceiverInput] = useState('');
+  const [p2pReceiver, setP2pReceiver] = useState<{ username: string; referralCode: string } | null>(null);
+  const [p2pLookupBusy, setP2pLookupBusy] = useState(false);
+  const [p2pAmount, setP2pAmount] = useState('10');
+  const [p2pStep, setP2pStep] = useState<'details' | 'confirm'>('details');
+  const [p2pBusy, setP2pBusy] = useState(false);
+  const [p2pError, setP2pError] = useState<string | null>(null);
+  const [p2pIdemKey, setP2pIdemKey] = useState<string | null>(null);
 
   const loadWalletsData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [wal, depCfg, depList, wdList, incList, incSummary, overview] = await Promise.all([
+      const [wal, depCfg, depList, wdList, incList, incSummary, overview, p2pList] = await Promise.all([
         apiFetch<WalletSummaryResponse>('/wallets/me'),
         apiFetch<DepositConfigResponse>('/deposits/config').catch(() => null),
         apiFetch<DepositRecord[]>('/deposits').catch(() => [] as DepositRecord[]),
@@ -232,6 +257,7 @@ export default function MemberWalletsPage() {
         apiFetch<IncomeTransactionRow[]>('/income-reports/transactions').catch(() => [] as IncomeTransactionRow[]),
         apiFetch<IncomeSummaryRow[]>('/income-reports/summary?period=monthly').catch(() => null),
         apiFetch<MemberOverviewResponse>('/members/overview').catch(() => null),
+        apiFetch<P2PTransferRecord[]>('/wallets/p2p-transfers').catch(() => [] as P2PTransferRecord[]),
       ]);
       setWallets(wal);
       setDepositConfig(depCfg);
@@ -244,6 +270,7 @@ export default function MemberWalletsPage() {
       setDeposits(Array.isArray(depList) ? depList : []);
       setWithdrawals(Array.isArray(wdList) ? wdList : []);
       setIncomeTxs(Array.isArray(incList) ? incList : []);
+      setP2pTransfers(Array.isArray(p2pList) ? p2pList : []);
       setTotalEarnings(incSummary ? sumUsdt4(incSummary.map((r) => r.totalIncomeUsdt)) : null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load wallet data.');
@@ -255,6 +282,90 @@ export default function MemberWalletsPage() {
   useEffect(() => {
     void loadWalletsData();
   }, [loadWalletsData]);
+
+  const p2pEnabled = wallets?.p2pTransferEnabled !== false;
+  const p2pAmountValid =
+    /^\d+(\.\d{1,4})?$/.test(p2pAmount.trim()) &&
+    Number(p2pAmount) >= 10 &&
+    Number(p2pAmount) <= Number(wallets?.mainUsdtBalance ?? '0');
+
+  const resetP2PForm = useCallback(() => {
+    setP2pReceiverInput('');
+    setP2pReceiver(null);
+    setP2pAmount('10');
+    setP2pStep('details');
+    setP2pError(null);
+    setP2pIdemKey(null);
+  }, []);
+
+  const handleP2PLookup = async () => {
+    const receiver = p2pReceiverInput.trim();
+    if (!receiver || p2pLookupBusy) return;
+    setP2pLookupBusy(true);
+    setP2pError(null);
+    setP2pReceiver(null);
+    setP2pStep('details');
+    setP2pIdemKey(null);
+    try {
+      const res = await apiFetch<P2PLookupResponse>(
+        `/wallets/p2p-transfer/lookup?receiver=${encodeURIComponent(receiver)}`,
+      );
+      if (!res.enabled) {
+        setP2pError('P2P transfer is currently disabled.');
+        return;
+      }
+      if (res.isSelf) {
+        setP2pError('You cannot transfer to yourself.');
+        return;
+      }
+      if (!res.receiver) {
+        setP2pError('No member found with this Referral ID or username.');
+        return;
+      }
+      setP2pReceiver(res.receiver);
+    } catch (err) {
+      setP2pError(err instanceof Error ? err.message : 'Receiver check failed.');
+    } finally {
+      setP2pLookupBusy(false);
+    }
+  };
+
+  const handleP2PSend = async () => {
+    if (!p2pReceiver || p2pBusy) return;
+    if (!p2pAmountValid) {
+      setP2pError('Enter an amount of at least 10 USDT within your Main wallet balance.');
+      return;
+    }
+    // One key per transfer intent: created on first confirm tap, reused if
+    // the member retries after a network error, cleared on success/edit.
+    const key =
+      p2pIdemKey ??
+      (typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
+    if (!p2pIdemKey) setP2pIdemKey(key);
+    setP2pBusy(true);
+    setP2pError(null);
+    try {
+      await apiFetch('/wallets/p2p-transfer', {
+        method: 'POST',
+        body: JSON.stringify({
+          receiver: p2pReceiverInput.trim(),
+          amountUsdt: p2pAmount.trim(),
+          idempotencyKey: key,
+        }),
+      });
+      setNotice({
+        text: `Sent $${formatUsdtDisplay(p2pAmount.trim())} USDT to ${p2pReceiver.username}.`,
+      });
+      resetP2PForm();
+      await loadWalletsData();
+    } catch (err) {
+      setP2pError(err instanceof Error ? err.message : 'Transfer failed.');
+    } finally {
+      setP2pBusy(false);
+    }
+  };
 
   const wdPreview = useMemo(() => computeWithdrawalPreview(wdAmount), [wdAmount]);
 
@@ -423,10 +534,24 @@ export default function MemberWalletsPage() {
         date: t.transactionDate,
       };
     });
-    return [...depRows, ...wdRows, ...incRows].sort(
+    const p2pRows = p2pTransfers.map((t) => ({
+      depositId: undefined as string | undefined,
+      rawStatus: undefined as string | undefined,
+      id: `p2p-${t.id}`,
+      tone: (t.direction === 'SENT' ? 'out' : 'in') as 'out' | 'in',
+      title:
+        t.direction === 'SENT'
+          ? `Sent to ${t.counterparty?.username ?? 'member'}`
+          : `Received from ${t.counterparty?.username ?? 'member'}`,
+      sub: 'P2P Transfer',
+      amount: t.amountUsdt,
+      statusLabel: 'Completed',
+      date: t.createdAt,
+    }));
+    return [...depRows, ...wdRows, ...incRows, ...p2pRows].sort(
       (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
     );
-  }, [deposits, withdrawals, incomeTxs]);
+  }, [deposits, withdrawals, incomeTxs, p2pTransfers]);
 
   const visibleHistory = showAllTx ? combinedHistory : combinedHistory.slice(0, 8);
 
@@ -771,9 +896,10 @@ export default function MemberWalletsPage() {
           {([
             { tab: 'deposit' as const, anchor: 'wallet-deposit', label: 'Deposit', icon: (<>{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/portal/assets/token-usdt.png" alt="" className="h-5 w-5 rounded-full" /></>) },
             { tab: 'withdraw' as const, anchor: 'wallet-withdraw', label: 'Withdraw', icon: (<svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M8 7h9v9" /></svg>) },
+            { tab: 'send' as const, anchor: 'wallet-send', label: 'Send', icon: (<svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></svg>) },
             { tab: 'history' as const, anchor: 'wallet-history', label: 'Transactions', icon: (<svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>) },
             { tab: 'deposit-history' as const, anchor: 'wallet-deposit-history', label: 'Deposit History', icon: (<svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>) },
-          ]).map((item) => (
+          ]).filter((item) => item.tab !== 'send' || p2pEnabled).map((item) => (
             <button
               key={item.tab}
               type="button"
@@ -1489,6 +1615,126 @@ export default function MemberWalletsPage() {
                 </Link>
               </div>
             </form>
+          </section>
+
+          <section className={`wo-wallet-card rixos-enter scroll-mt-32 rounded-3xl p-4 sm:p-5 ${activeWalletTab === 'send' ? 'wo-tab-panel-in' : 'hidden'}`} id="wallet-send" aria-label="Send USDT to member">
+            <h2 className="text-xl font-black text-white">Send to Member</h2>
+            <p className="mt-1 text-xs text-slate-400">
+              P2P transfer from your Main Wallet — instant, no fee. Minimum 10 USDT.
+            </p>
+
+            {p2pStep === 'details' ? (
+              <div className="mt-4 space-y-3">
+                <label className="block text-xs font-bold text-slate-300">
+                  Receiver Referral ID or Username
+                  <div className="mt-1.5 flex gap-2">
+                    <input
+                      value={p2pReceiverInput}
+                      onChange={(e) => {
+                        setP2pReceiverInput(e.target.value);
+                        setP2pReceiver(null);
+                        setP2pIdemKey(null);
+                        setP2pError(null);
+                      }}
+                      placeholder="e.g. RX4B7CD919 or username"
+                      className="min-w-0 flex-1 rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2.5 text-sm text-white placeholder-slate-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleP2PLookup()}
+                      disabled={p2pLookupBusy || !p2pReceiverInput.trim()}
+                      className="shrink-0 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 px-4 py-2.5 text-xs font-black text-white transition hover:brightness-110 disabled:opacity-50"
+                    >
+                      {p2pLookupBusy ? 'Checking…' : 'Find'}
+                    </button>
+                  </div>
+                </label>
+
+                {p2pReceiver && (
+                  <div className="flex items-center gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5">
+                    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-emerald-300" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                    <div className="min-w-0 text-xs">
+                      <span className="font-black text-white">{p2pReceiver.username}</span>{' '}
+                      <span className="text-slate-300">({p2pReceiver.referralCode})</span>
+                      <span className="block text-emerald-300">Receiver verified — double-check before sending.</span>
+                    </div>
+                  </div>
+                )}
+
+                <label className="block text-xs font-bold text-slate-300">
+                  Amount (USDT)
+                  <input
+                    value={p2pAmount}
+                    onChange={(e) => {
+                      setP2pAmount(e.target.value);
+                      setP2pIdemKey(null);
+                    }}
+                    inputMode="decimal"
+                    placeholder="10"
+                    className="mt-1.5 w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2.5 text-sm text-white placeholder-slate-500"
+                  />
+                </label>
+                <p className="text-[11px] text-slate-400">
+                  Main Wallet balance: {hideBalance ? '••••••' : `$${formatUsdtDisplay(wallets?.mainUsdtBalance ?? '0')} USDT`} · Minimum 10 USDT
+                </p>
+
+                {p2pError && (
+                  <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                    {p2pError}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={!p2pReceiver || !p2pAmountValid}
+                  onClick={() => {
+                    setP2pError(null);
+                    setP2pStep('confirm');
+                  }}
+                  className="w-full rounded-full bg-gradient-to-r from-violet-600 to-purple-600 px-5 py-3 text-sm font-black text-white shadow-[0_10px_28px_rgba(147,51,234,0.35)] transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Continue
+                </button>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-3">
+                <div className="space-y-2 rounded-xl border border-purple-500/25 bg-[#110c23]/90 p-3 text-xs text-slate-300">
+                  <p className="flex justify-between"><span className="text-slate-400">To</span><span className="font-bold text-white">{p2pReceiver?.username} ({p2pReceiver?.referralCode})</span></p>
+                  <p className="flex justify-between"><span className="text-slate-400">Amount</span><span className="font-bold text-white">${formatUsdtDisplay(p2pAmount.trim())} USDT</span></p>
+                  <p className="flex justify-between"><span className="text-slate-400">Fee</span><span className="font-bold text-white">$0.00</span></p>
+                  <p className="flex justify-between"><span className="text-slate-400">From</span><span className="font-bold text-white">Main Wallet</span></p>
+                </div>
+                <p className="text-[11px] text-amber-200">
+                  Transfer is instant and cannot be reversed. Please make sure the receiver is correct.
+                </p>
+                {p2pError && (
+                  <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                    {p2pError}
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={p2pBusy}
+                    onClick={() => {
+                      setP2pStep('details');
+                      setP2pError(null);
+                    }}
+                    className="flex-1 rounded-full border border-white/30 px-4 py-3 text-sm font-black text-white transition hover:bg-white/10 disabled:opacity-50"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    disabled={p2pBusy}
+                    onClick={() => void handleP2PSend()}
+                    className="flex-[2] rounded-full bg-gradient-to-r from-emerald-500 to-green-600 px-4 py-3 text-sm font-black text-white shadow-[0_10px_28px_rgba(16,185,129,0.35)] transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
+                  >
+                    {p2pBusy ? 'Sending…' : 'Confirm Send'}
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
         </div>
                 {/* Wallet Summary */}
