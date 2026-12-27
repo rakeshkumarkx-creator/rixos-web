@@ -86,7 +86,10 @@ export class DifferentialIncomeService {
     const downlineRank = getDifferentialRankDef(downline.differentialRankId);
     // Track highest intermediate rank along the upline chain;
     // A -> B -> C blocking: if B has rank >= A (or >= downline), higher uplines are blocked.
-    let highestIntermediateRankId = 0;
+    // Starts at -1 (no intermediate seen yet) so a Rank-0 direct upline can
+    // be eligible for a ranked downline; starting at 0 would permanently
+    // exclude every Rank-0 upline via the strictly-greater check below.
+    let highestIntermediateRankId = -1;
     let currentSponsorId = downline.sponsorId;
     const visited = new Set<string>([downline.id]);
     const results: Array<{

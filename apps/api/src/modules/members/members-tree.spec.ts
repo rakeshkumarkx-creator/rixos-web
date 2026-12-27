@@ -46,3 +46,71 @@ describe('MembersService.getTeamTree (Step B unit tests)', () => {
     await assert.rejects(() => svc.getTeamTree('missing'));
   });
 });
+
+describe('MembersService.updateMyProfile wallet binding (one wallet = one account)', () => {
+  const HELD = '0x' + 'ab'.repeat(20);
+  const FREE = '0x' + 'cd'.repeat(20);
+
+  function makeSvc() {
+    const users = [
+      { id: 'u1', username: 'owner1', bep20WalletAddress: HELD },
+      { id: 'u2', username: 'other1', bep20WalletAddress: null as string | null },
+    ];
+    const prismaMock = {
+      user: {
+        findFirst: async ({ where }: { where: Record<string, unknown> }) => {
+          const notId = (where.NOT as { id?: string } | undefined)?.id;
+          const walletCond = where.bep20WalletAddress as
+            | { equals?: string; mode?: string }
+            | undefined;
+          return (
+            users.find((u) => {
+              if (notId && u.id === notId) return false;
+              if (walletCond?.equals) {
+                return u.bep20WalletAddress?.toLowerCase() === walletCond.equals.toLowerCase();
+              }
+              return false;
+            }) ?? null
+          );
+        },
+        update: async ({
+          where,
+          data,
+        }: {
+          where: { id: string };
+          data: { bep20WalletAddress?: string | null };
+        }) => {
+          const user = users.find((u) => u.id === where.id);
+          if (!user) throw new Error('missing user');
+          if (data.bep20WalletAddress !== undefined) user.bep20WalletAddress = data.bep20WalletAddress;
+          return { id: user.id, username: user.username, bep20WalletAddress: user.bep20WalletAddress };
+        },
+      },
+    };
+    const svc = new MembersService(prismaMock as never, {} as never);
+    return { svc, users };
+  }
+
+  it('rejects binding a wallet already linked to another account (case-insensitive)', async () => {
+    const { svc } = makeSvc();
+    await assert.rejects(
+      () => svc.updateMyProfile('u2', { bep20WalletAddress: '0x' + 'AB'.repeat(20) }),
+      /already linked to another account/,
+    );
+  });
+
+  it('allows binding a free wallet and re-binding your own wallet', async () => {
+    const { svc } = makeSvc();
+    const bound = await svc.updateMyProfile('u2', { bep20WalletAddress: FREE });
+    assert.equal(bound.bep20WalletAddress, FREE);
+    const rebound = await svc.updateMyProfile('u1', { bep20WalletAddress: HELD.toUpperCase().replace('0X', '0x') });
+    assert.equal(rebound.bep20WalletAddress?.toLowerCase(), HELD);
+  });
+
+  it('allows unbinding (null) without clash check', async () => {
+    const { svc, users } = makeSvc();
+    const updated = await svc.updateMyProfile('u1', { bep20WalletAddress: null });
+    assert.equal(updated.bep20WalletAddress, null);
+    assert.equal(users[0].bep20WalletAddress, null);
+  });
+});

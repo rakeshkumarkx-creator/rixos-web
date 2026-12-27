@@ -224,6 +224,16 @@ export class AuthService {
     if (bep20 && !/^0x[0-9a-fA-F]{40}$/.test(bep20)) {
       throw new BadRequestException('Invalid bep20WalletAddress.');
     }
+    if (bep20) {
+      // One wallet can be bound to only one account (deposit-scan routing).
+      const clash = await this.prisma.user.findFirst({
+        where: { bep20WalletAddress: { equals: bep20, mode: 'insensitive' } },
+        select: { id: true },
+      });
+      if (clash) {
+        throw new BadRequestException('This wallet is already linked to another account.');
+      }
+    }
 
     let sponsorId: string | null = null;
     const sponsorCode = input.sponsorReferralCode?.trim();

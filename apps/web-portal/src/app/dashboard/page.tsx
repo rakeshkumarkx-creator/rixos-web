@@ -751,14 +751,9 @@ export default function MemberDashboardHomePage() {
     ? Math.min(100, Math.max(0, (Number(capConsumedUsdt) / Number(capTotalUsdt)) * 100))
     : 0;
   const totalInvestmentUsdt = overview?.capSummary.combinedInvestmentUsdt ?? activePackageUsdt;
-  const availableBalanceUsdt = sumUsdt4([
-    wallets?.mainUsdtBalance ?? '0',
-    wallets?.personalRoiWallet ?? '0',
-    wallets?.directLevelWallet ?? '0',
-    wallets?.differentialWallet ?? '0',
-    wallets?.sameRankExtraWallet ?? '0',
-    wallets?.rewardPoolWallet ?? '0',
-  ]);
+  // Main Wallet face shows ONLY the main balance; earning wallets live on
+  // the flipped Earning face (shown there as the withdrawable amount).
+  const mainWalletUsdt = wallets?.mainUsdtBalance ?? '0';
   const totalWithdrawnDisplay = completedWithdrawn ?? wallets?.totalWithdrawn ?? '0';
   const totalEarningWithdrawnDisplay = wallets?.earningWithdrawn ?? completedWithdrawn ?? wallets?.totalWithdrawn ?? '0';
   const totalEarningUsdt = sumUsdt4([
@@ -768,7 +763,7 @@ export default function MemberDashboardHomePage() {
     wallets?.sameRankExtraWallet ?? '0',
     wallets?.rewardPoolWallet ?? '0',
   ]);
-  const totalPortfolioUsdt = sumUsdt4([availableBalanceUsdt, activePackageUsdt]);
+  const totalPortfolioUsdt = sumUsdt4([mainWalletUsdt, activePackageUsdt]);
   const earningCapUsedX = Number(totalInvestmentUsdt) > 0
     ? Number(capConsumedUsdt) / Number(totalInvestmentUsdt)
     : 0;
@@ -1057,14 +1052,6 @@ export default function MemberDashboardHomePage() {
 
                                 <div className="pf-glass mt-2.5 flex items-stretch p-3 sm:p-3.5">
                   <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <span className="pf-icon pf-icon--violet"><PfSvg>{PfIcons.layers}</PfSvg></span>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-semibold leading-tight text-slate-300">Total Investment</div>
-                      <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(totalInvestmentUsdt)}</div>
-                    </div>
-                  </div>
-                  <div className="mx-2.5 w-px shrink-0 bg-white/10" aria-hidden="true" />
-                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
                     <span className="pf-icon pf-icon--violet"><PfSvg>{PfIcons.package}</PfSvg></span>
                     <div className="min-w-0">
                       <div className="text-[11px] font-semibold leading-tight text-slate-300">Active Package</div>
@@ -1077,8 +1064,8 @@ export default function MemberDashboardHomePage() {
                   <div className="pf-glass flex items-center gap-2.5 p-3 sm:p-3.5">
                     <span className="pf-icon pf-icon--cyan !bg-transparent !shadow-none">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/portal/assets/token-usdt.png" alt="USDT" className="h-9 w-9 rounded-full object-contain" /></span>
                     <div className="min-w-0">
-                      <div className="text-[11px] font-semibold leading-tight text-slate-300">Available Balance</div>
-                      <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(availableBalanceUsdt)}</div>
+                      <div className="text-[11px] font-semibold leading-tight text-slate-300">Main Wallet Balance</div>
+                      <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(mainWalletUsdt)}</div>
                     </div>
                   </div>
                   <div className="pf-glass flex items-center gap-2.5 p-3 sm:p-3.5">

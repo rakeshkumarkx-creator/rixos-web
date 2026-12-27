@@ -52,6 +52,20 @@ export class MembersService {
       if (wallet && !/^0x[0-9a-fA-F]{40}$/.test(wallet)) {
         throw new BadRequestException('Invalid BEP-20 wallet address.');
       }
+      if (wallet) {
+        // One wallet can be bound to only one account, otherwise incoming
+        // deposit scans cannot tell which member a payment belongs to.
+        const clash = await this.prisma.user.findFirst({
+          where: {
+            bep20WalletAddress: { equals: wallet, mode: 'insensitive' },
+            NOT: { id: userId },
+          },
+          select: { id: true },
+        });
+        if (clash) {
+          throw new BadRequestException('This wallet is already linked to another account.');
+        }
+      }
       data.bep20WalletAddress = wallet;
     }
 
