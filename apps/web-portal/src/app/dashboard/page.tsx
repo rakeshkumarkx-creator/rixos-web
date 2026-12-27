@@ -763,7 +763,9 @@ export default function MemberDashboardHomePage() {
     wallets?.sameRankExtraWallet ?? '0',
     wallets?.rewardPoolWallet ?? '0',
   ]);
-  const totalPortfolioUsdt = sumUsdt4([mainWalletUsdt, activePackageUsdt]);
+  // Total Portfolio = true net worth: Main balance + Active Package +
+  // all earning wallet balances (the Main/Earning tiles show these split).
+  const totalPortfolioUsdt = sumUsdt4([mainWalletUsdt, activePackageUsdt, totalEarningUsdt]);
   const earningCapUsedX = Number(totalInvestmentUsdt) > 0
     ? Number(capConsumedUsdt) / Number(totalInvestmentUsdt)
     : 0;
@@ -1058,6 +1060,19 @@ export default function MemberDashboardHomePage() {
                       <div className="whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(activePackageUsdt)}</div>
                     </div>
                   </div>
+                  <div className="mx-2.5 w-px shrink-0 bg-white/10" aria-hidden="true" />
+                  <button
+                    type="button"
+                    onClick={() => setWalletSide('earning')}
+                    aria-label="View earning wallet"
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left transition active:scale-[0.98]"
+                  >
+                    <span className="pf-icon pf-icon--violet"><PfSvg>{PfIcons.roi}</PfSvg></span>
+                    <span className="min-w-0">
+                      <span className="block text-[11px] font-semibold leading-tight text-slate-300">Earning Wallet</span>
+                      <span className="block whitespace-nowrap text-[15px] font-black text-white sm:text-lg">${formatUsdtDisplay(totalEarningUsdt)}</span>
+                    </span>
+                  </button>
                 </div>
 
                 <div className="mb-3.5 mt-2.5 grid grid-cols-2 gap-2.5 sm:gap-3">
@@ -1078,7 +1093,7 @@ export default function MemberDashboardHomePage() {
                 </div>
 
                 <div className="pf-action-dock mt-auto" role="navigation" aria-label="Quick actions">
-                  <Link href="/dashboard/wallets#wallet-deposit" className="pf-dock-btn pf-dock-btn--primary" aria-label="Deposit">
+                  <Link href="/dashboard/wallets/deposit" className="pf-dock-btn pf-dock-btn--primary" aria-label="Deposit">
                     <span className="pf-dock-circle ring-2 ring-white/30 shadow-[0_0_20px_rgba(168,85,247,0.65)]">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/portal/assets/icon-download.png" alt="Deposit" className="h-8 w-8 object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.5)]" /></span>
                     Deposit
                   </Link>
@@ -1086,7 +1101,7 @@ export default function MemberDashboardHomePage() {
                     <span className="pf-dock-circle ring-2 ring-white/20 shadow-[0_0_16px_rgba(52,211,153,0.4)]">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/portal/assets/icon-plus.png" alt="Buy Package" className="h-8 w-8 object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.5)]" /></span>
                     Buy Package
                   </Link>
-                  <Link href="/dashboard/wallets#wallet-withdraw" className="pf-dock-btn" aria-label="Withdraw">
+                  <Link href="/dashboard/wallets/withdraw" className="pf-dock-btn" aria-label="Withdraw">
                     <span className="pf-dock-circle"><PfSvg size={20}>{PfIcons.withdrawOut}</PfSvg></span>
                     Withdraw
                   </Link>
@@ -1147,7 +1162,7 @@ export default function MemberDashboardHomePage() {
                   <div className="whitespace-nowrap text-base font-black text-emerald-300 sm:text-lg">${formatUsdtDisplay(totalEarningUsdt)}</div>
                 </div>
 
-                <Link href="/dashboard/wallets#wallet-withdraw" className="pf-action mt-auto w-full" style={{ minHeight: 56 }}>
+                <Link href="/dashboard/wallets/withdraw" className="pf-action mt-auto w-full" style={{ minHeight: 56 }}>
                   <PfSvg size={22}>{PfIcons.withdrawOut}</PfSvg>
                   Withdraw Now
                 </Link>

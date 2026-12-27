@@ -88,8 +88,8 @@ const MEMBER_GROUPS: NavGroup[] = [
     label: 'Wallet',
     icon: 'wallet',
     items: [
-      { href: '/dashboard/wallets#wallet-deposit', label: 'Deposit', icon: 'up' },
-      { href: '/dashboard/wallets#wallet-withdraw', label: 'Withdrawal', icon: 'down' },
+      { href: '/dashboard/wallets/deposit', label: 'Deposit', icon: 'up' },
+      { href: '/dashboard/wallets/withdraw', label: 'Withdrawal', icon: 'down' },
       { href: '/dashboard/wallets', label: 'Wallet Balance', icon: 'wallet' },
       { href: '/dashboard/wallets#wallet-history', label: 'Transaction History', icon: 'clock' },
       { href: '/dashboard/wallets#wallet-deposit-history', label: 'Deposit History', icon: 'up' },

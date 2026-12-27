@@ -163,12 +163,15 @@ const StepDot = ({ n, label, active }: { n: string; label: string; active: boole
     </span>
   );
 
-export default function MemberWalletsPage() {
+export function WalletsPageContent({
+  forcedTab,
+}: { forcedTab?: 'deposit' | 'withdraw' | 'send' } = {}) {
   const realMoneyEnabled = isRealMoneyOperationsEnabled();
 
   const [wallets, setWallets] = useState<WalletSummaryResponse | null>(null);
   const [depositConfig, setDepositConfig] = useState<DepositConfigResponse | null>(null);
   const [boundWalletAddress, setBoundWalletAddress] = useState<string | null>(null);
+  const [boundWalletKnown, setBoundWalletKnown] = useState(false);
   const [linkWalletInput, setLinkWalletInput] = useState('');
   const [linkingWallet, setLinkingWallet] = useState(false);
   const [linkWalletMsg, setLinkWalletMsg] = useState<string | null>(null);
@@ -185,7 +188,7 @@ export default function MemberWalletsPage() {
   const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(null);
 
   const [hideBalance, setHideBalance] = useState(false);
-  const [activeWalletTab, setActiveWalletTab] = useState<'deposit' | 'withdraw' | 'send' | 'history' | 'deposit-history'>('deposit');
+  const [activeWalletTab, setActiveWalletTab] = useState<'deposit' | 'withdraw' | 'send' | 'history' | 'deposit-history'>(forcedTab ?? 'history');
 
   useEffect(() => {
     const scrollPanelIntoView = (anchor: string) => {
@@ -194,10 +197,13 @@ export default function MemberWalletsPage() {
       }, 80);
     };
     const syncFromHash = () => {
+      if (forcedTab) return;
       const h = window.location.hash.replace('#', '');
-      if (h === 'wallet-deposit') { setActiveWalletTab('deposit'); scrollPanelIntoView(h); }
-      else if (h === 'wallet-withdraw') { setActiveWalletTab('withdraw'); scrollPanelIntoView(h); }
-      else if (h === 'wallet-send') { setActiveWalletTab('send'); scrollPanelIntoView(h); }
+      // Deposit/Withdraw/Send now live on their own pages; old hash links
+      // (bookmarks, cached pages) redirect to the matching page.
+      if (h === 'wallet-deposit') { window.location.replace('/dashboard/wallets/deposit'); return; }
+      else if (h === 'wallet-withdraw') { window.location.replace('/dashboard/wallets/withdraw'); return; }
+      else if (h === 'wallet-send') { window.location.replace('/dashboard/wallets/send'); return; }
       else if (h === 'wallet-history') { setActiveWalletTab('history'); scrollPanelIntoView(h); }
       else if (h === 'wallet-deposit-history') { setActiveWalletTab('deposit-history'); scrollPanelIntoView(h); }
     };
@@ -266,6 +272,7 @@ export default function MemberWalletsPage() {
       setDepositConfig(depCfg);
       if (overview) {
         setBoundWalletAddress(overview.user?.bep20WalletAddress ?? null);
+        setBoundWalletKnown(true);
         if (overview.user?.bep20WalletAddress) {
           setLinkWalletInput((prev) => prev || (overview.user?.bep20WalletAddress as string));
         }
@@ -384,9 +391,6 @@ export default function MemberWalletsPage() {
       chainId,
       amt,
       atomic,
-      metamask: to && contract && atomic
-        ? `https://link.metamask.io/send/${contract}@${chainId}/transfer?address=${to}&uint256=${atomic}`
-        : '',
     };
   }, [depositConfig, depositAmount]);
 
@@ -432,6 +436,7 @@ export default function MemberWalletsPage() {
         body: JSON.stringify({ bep20WalletAddress: addr }),
       });
       setBoundWalletAddress(addr);
+      setBoundWalletKnown(true);
       setLinkWalletMsg('Wallet linked for withdrawals. Deposits from any wallet will auto-verify after hash submission.');
       setShowLinkWalletModal(false);
       setNotice({ text: 'Wallet linked for withdrawals. Deposits from any wallet will auto-verify after hash submission.' });
@@ -831,6 +836,7 @@ export default function MemberWalletsPage() {
         const ov = await apiFetch<MemberOverviewResponse>('/members/overview');
         bound = ov.user?.bep20WalletAddress?.trim().toLowerCase() ?? '';
         setBoundWalletAddress(ov.user?.bep20WalletAddress ?? null);
+        setBoundWalletKnown(true);
       } catch {
         /* fall back to the cached bound wallet from page load */
       }
@@ -840,6 +846,7 @@ export default function MemberWalletsPage() {
           body: JSON.stringify({ bep20WalletAddress: account }),
         });
         setBoundWalletAddress(account);
+        setBoundWalletKnown(true);
       }
       await ensureBscNetwork(provider);
       const data =
@@ -948,15 +955,38 @@ export default function MemberWalletsPage() {
           </div>
         )}
 
-        {/* Wallet tabs — each section opens separately below this bar */}
+        {/* Wallet navigation — Deposit/Withdraw/Send are standalone pages;
+            this bar stays only on the Wallet overview page. */}
+        {forcedTab ? (
+          <nav id="wallet-tabs" aria-label="Wallet sections" className="wo-wallet-card sticky top-[60px] z-30 flex gap-1 overflow-x-auto rounded-full p-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.45)]">
+            <Link href="/dashboard/wallets" className="flex shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 py-2.5 text-[11px] font-black text-slate-300 transition hover:bg-white/5 hover:text-white active:scale-[0.97] sm:text-xs">
+              <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
+              <span>Wallet</span>
+            </Link>
+            <span aria-current="page" className="flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-3.5 py-2.5 text-[11px] font-black text-[#17102c] shadow-[0_8px_20px_rgba(0,0,0,0.4)] sm:text-xs">
+              {forcedTab === 'deposit' ? 'Deposit' : forcedTab === 'withdraw' ? 'Withdraw' : 'Send'}
+            </span>
+          </nav>
+        ) : (
         <nav id="wallet-tabs" aria-label="Wallet sections" className="wo-wallet-card sticky top-[60px] z-30 flex gap-1 overflow-x-auto rounded-full p-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.45)]">
+          <Link href="/dashboard/wallets/deposit" className="flex shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 py-2.5 text-[11px] font-black text-slate-300 transition hover:bg-white/5 hover:text-white active:scale-[0.97] sm:text-xs">
+            <span className="shrink-0">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/portal/assets/token-usdt.png" alt="" className="h-5 w-5 rounded-full" /></span>
+            <span>Deposit</span>
+          </Link>
+          <Link href="/dashboard/wallets/withdraw" className="flex shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 py-2.5 text-[11px] font-black text-slate-300 transition hover:bg-white/5 hover:text-white active:scale-[0.97] sm:text-xs">
+            <span className="shrink-0"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M8 7h9v9" /></svg></span>
+            <span>Withdraw</span>
+          </Link>
+          {p2pEnabled && (
+            <Link href="/dashboard/wallets/send" className="flex shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 py-2.5 text-[11px] font-black text-slate-300 transition hover:bg-white/5 hover:text-white active:scale-[0.97] sm:text-xs">
+              <span className="shrink-0"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></svg></span>
+              <span>Send</span>
+            </Link>
+          )}
           {([
-            { tab: 'deposit' as const, anchor: 'wallet-deposit', label: 'Deposit', icon: (<>{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/portal/assets/token-usdt.png" alt="" className="h-5 w-5 rounded-full" /></>) },
-            { tab: 'withdraw' as const, anchor: 'wallet-withdraw', label: 'Withdraw', icon: (<svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M8 7h9v9" /></svg>) },
-            { tab: 'send' as const, anchor: 'wallet-send', label: 'Send', icon: (<svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></svg>) },
             { tab: 'history' as const, anchor: 'wallet-history', label: 'Transactions', icon: (<svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>) },
             { tab: 'deposit-history' as const, anchor: 'wallet-deposit-history', label: 'Deposit History', icon: (<svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>) },
-          ]).filter((item) => item.tab !== 'send' || p2pEnabled).map((item) => (
+          ]).map((item) => (
             <button
               key={item.tab}
               type="button"
@@ -969,6 +999,7 @@ export default function MemberWalletsPage() {
             </button>
           ))}
         </nav>
+        )}
 
         {/* Wallet Overview — premium glass credit card */}
         <section className="wallet-premium-card rixos-enter rounded-3xl p-4 sm:p-5" aria-label="Wallet overview">
@@ -1000,14 +1031,14 @@ export default function MemberWalletsPage() {
             <div className="min-w-0">
               <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-purple-200/90">Withdrawal Amount</div>
               <div className="mt-0.5 whitespace-nowrap text-[26px] font-black tracking-tight text-white sm:text-3xl">
-                {hideBalance ? '••••••' : <AnimatedMoney value={earningWithdrawableTotal} />}
+                {hideBalance || (loading && !wallets) ? '••••••' : <AnimatedMoney value={earningWithdrawableTotal} />}
               </div>
               <div className="mt-0.5 text-[11px] font-semibold text-slate-300">
-                Main Balance: {hideBalance ? '••••••' : `$${formatUsdtDisplay(wallets?.mainUsdtBalance ?? '0')}`}
+                Main Balance: {hideBalance || (loading && !wallets) ? '••••••' : `$${formatUsdtDisplay(wallets?.mainUsdtBalance ?? '0')}`}
               </div>
             </div>
             <div className="shrink-0 text-right font-mono text-xs font-bold text-purple-200/80" aria-hidden="true">
-              •• {wallets?.userId ? wallets.userId.slice(-4) : '0000'}
+              •• {loading && !wallets ? '••••' : wallets?.userId ? wallets.userId.slice(-4) : '0000'}
             </div>
           </div>
 
@@ -1015,14 +1046,14 @@ export default function MemberWalletsPage() {
 
           <div className="flex items-center justify-between gap-3 text-xs">
             <span className="font-semibold text-slate-300">Pending Withdrawal</span>
-            <span className="font-black text-white">{mask(`$${formatUsdtDisplay(pendingWithdrawal)}`)}</span>
+            <span className="font-black text-white">{loading && !wallets ? '••••••' : mask(`$${formatUsdtDisplay(pendingWithdrawal)}`)}</span>
           </div>
 
           <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5">
             {subWallets.map((s) => (
               <div key={s.label} className="min-w-0">
                 <div className="truncate text-[9px] font-bold uppercase tracking-wide text-slate-400">{s.label}</div>
-                <div className="truncate text-xs font-black text-white">{hideBalance ? '••••' : `$${formatUsdtDisplay(s.amount)}`}</div>
+                <div className="truncate text-xs font-black text-white">{hideBalance || (loading && !wallets) ? '••••' : `$${formatUsdtDisplay(s.amount)}`}</div>
               </div>
             ))}
           </div>
@@ -1139,6 +1170,8 @@ export default function MemberWalletsPage() {
                     <p className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
                       {boundWalletAddress ? (
                         <span className="text-emerald-300">Linked: {maskAddress(boundWalletAddress)}</span>
+                      ) : !boundWalletKnown ? (
+                        'Checking linked wallet…'
                       ) : (
                         'No wallet linked yet'
                       )}
@@ -1261,25 +1294,6 @@ export default function MemberWalletsPage() {
                       <span className="block text-[11px] text-slate-400">Amount you send</span>
                     </span>
                   </div>
-                  <div className="relative flex items-center gap-3">
-                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-[#17102c] ring-1 ring-white/15">
-                      <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h13A2.5 2.5 0 0 1 21 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 15.5v-7Z" /><path d="M3 10h18" /></svg>
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-bold text-white">Deposit address</span>
-                      <span className="block truncate font-mono text-[11px] text-purple-200">
-                        {depositPayment.to ? maskAddress(depositPayment.to) : 'Loading\u2026'}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyDepositAddress()}
-                      disabled={!depositPayment.to}
-                      className="shrink-0 rounded-full border border-white/25 bg-white/5 px-4 py-2 text-[11px] font-black uppercase tracking-wider text-white transition hover:bg-white/15 active:scale-[0.97] disabled:opacity-40"
-                    >
-                      {addressCopied ? 'Copied' : 'Copy'}
-                    </button>
-                  </div>
                 </div>
 
                 <div className="mt-4 space-y-2">
@@ -1315,65 +1329,48 @@ export default function MemberWalletsPage() {
                       type="button"
                       onClick={() => setShowWalletOptionsModal(true)}
                       disabled={walletBusy !== null}
-                      className="w-full rounded-2xl border border-purple-400/60 bg-purple-500/15 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-purple-100 transition hover:bg-purple-500/25 active:scale-[0.99] disabled:opacity-50"
+                      className="w-full rounded-2xl bg-gradient-to-r from-violet-600 via-purple-600 to-violet-600 px-4 py-4 text-sm font-black uppercase tracking-widest text-white shadow-[0_12px_32px_rgba(139,92,246,0.4)] transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
                     >
-                      {walletBusy === 'connect' ? 'Connecting\u2026' : 'Connect Wallet'}
+                      {walletBusy === 'connect' ? 'Connecting\u2026' : 'Connect Wallet & Pay'}
                     </button>
                   )}
                   {walletError && <p className="text-[11px] leading-relaxed text-rose-300">{walletError}</p>}
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  {depositPayment.metamask && !payDisabled ? (
-                    <a
-                      href={depositPayment.metamask}
-                      onClick={() => setDepositStep('verification')}
-                      className="flex min-h-14 items-center justify-center gap-2.5 rounded-2xl border border-orange-400/40 bg-orange-500/10 px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-orange-100 transition hover:bg-orange-500/20 active:scale-[0.99]"
+                  <div className="col-span-2 rounded-2xl border border-amber-300/60 bg-gradient-to-b from-amber-500/15 to-violet-600/10 p-4 shadow-[0_0_28px_rgba(245,158,11,0.22)] ring-1 ring-amber-200/40">
+                    <div className="flex items-center justify-center gap-2">
+                      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h13A2.5 2.5 0 0 1 21 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 15.5v-7Z" /><path d="M3 10h18" /></svg>
+                      <span className="text-sm font-black tracking-wide text-white">Company Deposit Address</span>
+                      <span className="rounded-full bg-amber-400/90 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-amber-950">USDT · BEP-20</span>
+                    </div>
+                    <p className="mt-2.5 break-all text-center font-mono text-[13px] leading-relaxed text-amber-100">
+                      {depositPayment.to || 'Loading\u2026'}
+                    </p>
+                    <p className="mt-2 text-center text-xs text-slate-200">
+                      Send <span className="font-black text-amber-200">{depositAmount.trim() || '0'} USDT</span> to this address — sirf USDT (BEP-20) bhejein.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={payDisabled || !depositPayment.to}
+                      onClick={() => {
+                        void handleCopyDepositAddress();
+                        setNotice({
+                          text: 'Address copied — apne wallet app (SafePal / MetaMask / Trust Wallet) se is address par USDT (BEP-20) bhejein. Linked wallet se pay kiya to auto-verify ho jayega, hash ki zaroorat nahi.',
+                        });
+                      }}
+                      className="mt-3 flex w-full min-h-14 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 px-4 text-sm font-black uppercase tracking-widest text-amber-950 shadow-[0_10px_28px_rgba(245,158,11,0.4)] transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src="/portal/assets/icon-metamask-logo.png" alt="" className="h-8 w-8 shrink-0 object-contain" />
-                      MetaMask
-                    </a>
-                  ) : (
-                    <button type="button" disabled className="flex min-h-14 items-center justify-center gap-2.5 rounded-2xl bg-slate-700/60 px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-slate-400 opacity-70">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src="/portal/assets/icon-metamask-logo.png" alt="" className="h-8 w-8 shrink-0 object-contain grayscale opacity-60" />
-                      MetaMask
+                      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                      {addressCopied ? 'Address Copied \u2713' : 'Copy Address'}
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={payDisabled || !depositPayment.to}
-                    onClick={() => {
-                      void handleCopyDepositAddress();
-                      setNotice({
-                        text: 'Address copied — open Trust Wallet app and send USDT (BEP-20) to this address. Paid from your linked wallet? It auto-detects here, no hash needed.',
-                      });
-                    }}
-                    className="flex min-h-14 items-center justify-center gap-2.5 rounded-2xl border border-sky-400/40 bg-sky-500/10 px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-sky-100 transition hover:bg-sky-500/20 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/portal/assets/icon-trustwallet.ico" alt="Trust Wallet" className="h-9 w-9 shrink-0 object-contain" />
-                    Trust Wallet — Copy &amp; Pay
-                  </button>
-                  <button
-                    type="button"
-                    disabled={payDisabled || !depositPayment.to}
-                    onClick={() => {
-                      void handleCopyDepositAddress();
-                      setNotice({
-                        text: 'Address copied — open SafePal app and send USDT (BEP-20) to this address. Paid from your linked wallet? It auto-detects here, no hash needed.',
-                      });
-                    }}
-                    className="col-span-2 flex min-h-14 items-center justify-center gap-2.5 rounded-2xl border border-violet-400/40 bg-violet-500/10 px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-violet-100 transition hover:bg-violet-500/20 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/portal/assets/icon-safepal.png" alt="SafePal" className="h-9 w-9 shrink-0 object-contain" />
-                    SafePal — Copy Address &amp; Pay
-                  </button>
+                    <p className="mt-2 text-center text-[11px] leading-relaxed text-slate-400">
+                      Dusre wallet se bheja hai to neeche hash paste kar dein — payment auto-verify hoga.
+                    </p>
+                  </div>
                 </div>
                 <p className="mt-2 text-center text-[11px] leading-relaxed text-slate-400">
-                  You can also pay with SafePal / OKX / Binance Web3 Wallet — open the site in that wallet's browser (Connect Wallet), or copy the company address, send payment, and paste the hash in the Verification step.
+                  1-tap pay ke liye is site ko SafePal / MetaMask / Trust Wallet app ke browser mein kholkar Connect Wallet &amp; Pay dabayein — ya upar wala company address copy karke apne wallet app se bhejein.
                 </p>
 
                 <form onSubmit={handleDepositSubmit} className="mt-4 rounded-2xl border border-white/10 bg-black/40 p-3.5">
@@ -1418,7 +1415,7 @@ export default function MemberWalletsPage() {
                   </div>
                   <ol className="mt-2.5 space-y-2">
                     {[
-                      'Pay the exact USDT (BEP-20) amount using the MetaMask button, the Trust Wallet / SafePal copy-address buttons, or Connect Wallet inside the wallet browser.',
+                      'Upar wala company address copy karke apne wallet app (SafePal / MetaMask / Trust Wallet) se exact USDT (BEP-20) bhejein — ya is site ko wallet app ke browser mein kholkar Connect Wallet & Pay dabayein.',
                       'Right after payment, the transaction hash is auto-submitted. The system verifies it on BNB Smart Chain by itself — receiver wallet, amount and confirmations. Pay with Connect Wallet inside the app: your wallet links automatically on first payment and the deposit auto-credits. Payments from any wallet are accepted and auto-credit to the member who submits the hash after on-chain verification.',
                       'Once verified, USDT is credited to your Main Wallet automatically. Track it above: Sent \u2192 Pending \u2192 Complete. If the hash is ever missed, paste it in the Verification step and tap Verify.',
                     ].map((step, i) => (
@@ -1716,7 +1713,7 @@ export default function MemberWalletsPage() {
                   <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M8 7h9v9" /></svg>
                 </button>
                 <Link
-                  href="#wallet-history"
+                  href="/dashboard/wallets"
                   className="flex items-center justify-between gap-2 rounded-full border border-white/30 px-5 py-4 text-sm font-black text-white transition hover:bg-white/10 active:scale-[0.99]"
                 >
                   <span>History</span>
@@ -1944,7 +1941,10 @@ export default function MemberWalletsPage() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="text-base font-black text-white">Connect / Pay with Wallet</h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-400">Choose one option — Connect Wallet pays directly with this browser's wallet; the other options open the wallet app.</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-400">1-tap pay ke liye is site ko apne wallet app (SafePal / MetaMask / Trust Wallet) ke browser mein kholkar Connect Wallet dabayein. Ya neeche se company address copy karke apne wallet app se bhejein.</p>
+                {depositPayment.to && (
+                  <p className="mt-2 break-all font-mono text-[11px] leading-relaxed text-purple-200">{depositPayment.to}</p>
+                )}
               </div>
               <button type="button" aria-label="Close" onClick={() => setShowWalletOptionsModal(false)} className="shrink-0 rounded-full border border-white/20 bg-white/5 px-3 py-1.5 text-sm font-black text-white transition hover:bg-white/15 active:scale-95">
                 ×
@@ -1959,62 +1959,23 @@ export default function MemberWalletsPage() {
               >
                 {walletBusy === 'connect' ? 'Connecting\u2026' : 'Connect Wallet (is browser ka wallet)'}
               </button>
-              {depositPayment.metamask && !payDisabled ? (
-                <a href={depositPayment.metamask} onClick={() => setShowWalletOptionsModal(false)} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-orange-400/40 bg-orange-500/10 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-orange-100 transition hover:bg-orange-500/20 active:scale-[0.99]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/portal/assets/icon-metamask-logo.png" alt="" className="h-7 w-7 shrink-0 object-contain" />
-                  Pay with MetaMask
-                </a>
-              ) : (
-                <button type="button" disabled className="w-full rounded-2xl bg-slate-700/60 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-slate-400 opacity-70">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/portal/assets/icon-metamask-logo.png" alt="" className="mr-2 inline h-6 w-6 object-contain opacity-60 grayscale" />
-                  Pay with MetaMask
-                </button>
-              )}
               <button
                 type="button"
                 disabled={!depositPayment.to}
                 onClick={() => {
                   void handleCopyDepositAddress();
                   setNotice({
-                    text: 'Address copied — open Trust Wallet app and send USDT (BEP-20) to this address. Paid from your linked wallet? It auto-detects, no hash needed.',
+                    text: 'Company address copied — apne wallet app (SafePal / MetaMask / Trust Wallet) se USDT (BEP-20) is address par bhejein. Linked wallet se pay kiya to auto-verify ho jayega, hash ki zaroorat nahi.',
                   });
                   setShowWalletOptionsModal(false);
                 }}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-sky-400/40 bg-sky-500/10 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-sky-100 transition hover:bg-sky-500/20 active:scale-[0.99] disabled:opacity-50"
+                className="w-full rounded-2xl bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-amber-950 shadow-[0_10px_28px_rgba(245,158,11,0.35)] transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/portal/assets/icon-trustwallet.ico" alt="" className="h-7 w-7 shrink-0 object-contain" />
-                Trust Wallet (copy address)
-              </button>
-              <button
-                type="button"
-                disabled={!depositPayment.to}
-                onClick={() => {
-                  void handleCopyDepositAddress();
-                  setNotice({
-                    text: 'Address copied — open SafePal app and send USDT (BEP-20) to this address. Paid from your linked wallet? It auto-detects, no hash needed.',
-                  });
-                  setShowWalletOptionsModal(false);
-                }}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-violet-400/40 bg-violet-500/10 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-violet-100 transition hover:bg-violet-500/20 active:scale-[0.99] disabled:opacity-50"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/portal/assets/icon-safepal.png" alt="" className="h-7 w-7 shrink-0 object-contain" />
-                Pay with SafePal (copy address)
-              </button>
-              <button
-                type="button"
-                disabled={!depositPayment.to}
-                onClick={() => void handleCopyDepositAddress()}
-                className="w-full rounded-2xl border border-white/25 bg-white/5 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-white transition hover:bg-white/10 active:scale-[0.99] disabled:opacity-50"
-              >
-                {addressCopied ? 'Company Wallet Address Copied' : 'Copy Company Wallet Address'}
+                {addressCopied ? 'Company Address Copied ✓' : 'Copy Company Address'}
               </button>
             </div>
             <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
-              You can also pay with SafePal / OKX / Binance Web3 Wallet — open the site in that wallet's browser (Connect Wallet), or copy the address and send payment. Afterwards, verify the hash in the Verification step; paying with Connect Wallet auto-submits the hash.
+              Linked wallet se payment auto-verify hoga — hash ki zaroorat nahi. Dusre wallet se pay kiya hai to payment screen par hash paste kar dein.
             </p>
           </div>
         </div>
@@ -2022,4 +1983,8 @@ export default function MemberWalletsPage() {
 
     </PortalShell>
   );
+}
+
+export default function MemberWalletsPage() {
+  return <WalletsPageContent />;
 }
