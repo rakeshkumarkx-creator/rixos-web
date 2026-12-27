@@ -391,6 +391,9 @@ export function WalletsPageContent({
       chainId,
       amt,
       atomic,
+      metamask: to && contract && atomic
+        ? `https://link.metamask.io/send/${contract}@${chainId}/transfer?address=${to}&uint256=${atomic}`
+        : '',
     };
   }, [depositConfig, depositAmount]);
 
@@ -1002,6 +1005,7 @@ export function WalletsPageContent({
         )}
 
         {/* Wallet Overview — premium glass credit card */}
+        {!forcedTab && (
         <section className="wallet-premium-card rixos-enter rounded-3xl p-4 sm:p-5" aria-label="Wallet overview">
           <div className="flex items-start justify-between gap-3">
             <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-purple-200/90">USDT (BEP-20)</span>
@@ -1058,6 +1062,7 @@ export function WalletsPageContent({
             ))}
           </div>
         </section>
+        )}
 
         {/* Recent Transactions */}
 
@@ -1338,17 +1343,58 @@ export function WalletsPageContent({
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-2">
+                  {depositPayment.metamask && !payDisabled ? (
+                    <a
+                      href={depositPayment.metamask}
+                      onClick={() => setDepositStep('verification')}
+                      className="flex min-h-14 items-center justify-center gap-2.5 rounded-2xl border border-orange-400/40 bg-orange-500/10 px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-orange-100 transition hover:bg-orange-500/20 active:scale-[0.99]"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/portal/assets/icon-metamask-logo.png" alt="MetaMask" className="h-9 w-9 shrink-0 object-contain" />
+                      MetaMask
+                    </a>
+                  ) : (
+                    <button type="button" disabled className="flex min-h-14 items-center justify-center gap-2.5 rounded-2xl bg-slate-700/60 px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-slate-400 opacity-70">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/portal/assets/icon-metamask-logo.png" alt="" className="h-9 w-9 shrink-0 object-contain grayscale opacity-60" />
+                      MetaMask
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={payDisabled || !depositPayment.to}
+                    onClick={() => {
+                      setDepositStep('verification');
+                      window.location.href = `https://link.safepal.io/wallet/openurl?url=${encodeURIComponent(window.location.href)}`;
+                    }}
+                    className="flex min-h-14 items-center justify-center gap-2.5 rounded-2xl border border-violet-400/40 bg-violet-500/10 px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-violet-100 transition hover:bg-violet-500/20 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/portal/assets/icon-safepal.png" alt="SafePal" className="h-9 w-9 shrink-0 object-contain" />
+                    SafePal
+                  </button>
                   <div className="col-span-2 rounded-2xl border border-amber-300/60 bg-gradient-to-b from-amber-500/15 to-violet-600/10 p-4 shadow-[0_0_28px_rgba(245,158,11,0.22)] ring-1 ring-amber-200/40">
                     <div className="flex items-center justify-center gap-2">
                       <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h13A2.5 2.5 0 0 1 21 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 15.5v-7Z" /><path d="M3 10h18" /></svg>
                       <span className="text-sm font-black tracking-wide text-white">Company Deposit Address</span>
                       <span className="rounded-full bg-amber-400/90 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-amber-950">USDT · BEP-20</span>
                     </div>
+                    {depositPayment.to && (
+                      <div className="mt-3 flex justify-center">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=${encodeURIComponent(depositPayment.atomic && depositPayment.contract ? `ethereum:${depositPayment.contract}@${depositPayment.chainId}/transfer?address=${depositPayment.to}&uint256=${depositPayment.atomic}` : depositPayment.to)}`}
+                          alt="Scan with any wallet app to pay this deposit address"
+                          className="h-36 w-36 rounded-xl bg-white p-1.5"
+                        />
+                      </div>
+                    )}
+                    <p className="mt-1.5 text-center text-[11px] text-slate-400">Scan with any wallet app to pay</p>
                     <p className="mt-2.5 break-all text-center font-mono text-[13px] leading-relaxed text-amber-100">
                       {depositPayment.to || 'Loading\u2026'}
                     </p>
                     <p className="mt-2 text-center text-xs text-slate-200">
-                      Send <span className="font-black text-amber-200">{depositAmount.trim() || '0'} USDT</span> to this address — sirf USDT (BEP-20) bhejein.
+                      Send <span className="font-black text-amber-200">{depositAmount.trim() || '0'} USDT</span> to this address — send only USDT (BEP-20).
                     </p>
                     <button
                       type="button"
@@ -1356,7 +1402,7 @@ export function WalletsPageContent({
                       onClick={() => {
                         void handleCopyDepositAddress();
                         setNotice({
-                          text: 'Address copied — apne wallet app (SafePal / MetaMask / Trust Wallet) se is address par USDT (BEP-20) bhejein. Linked wallet se pay kiya to auto-verify ho jayega, hash ki zaroorat nahi.',
+                          text: 'Address copied — open your wallet app (SafePal / MetaMask / Trust Wallet) and send USDT (BEP-20) to this address. Paid from your linked wallet? It auto-verifies, no hash needed.',
                         });
                       }}
                       className="mt-3 flex w-full min-h-14 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 px-4 text-sm font-black uppercase tracking-widest text-amber-950 shadow-[0_10px_28px_rgba(245,158,11,0.4)] transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
@@ -1365,12 +1411,12 @@ export function WalletsPageContent({
                       {addressCopied ? 'Address Copied \u2713' : 'Copy Address'}
                     </button>
                     <p className="mt-2 text-center text-[11px] leading-relaxed text-slate-400">
-                      Dusre wallet se bheja hai to neeche hash paste kar dein — payment auto-verify hoga.
+                      Paid from another wallet? Paste the hash below — payment will auto-verify.
                     </p>
                   </div>
                 </div>
                 <p className="mt-2 text-center text-[11px] leading-relaxed text-slate-400">
-                  1-tap pay ke liye is site ko SafePal / MetaMask / Trust Wallet app ke browser mein kholkar Connect Wallet &amp; Pay dabayein — ya upar wala company address copy karke apne wallet app se bhejein.
+                  For 1-tap pay, open this site inside your wallet app (SafePal / MetaMask / Trust Wallet) browser and tap Connect Wallet &amp; Pay — or copy the company address above and send from your wallet app.
                 </p>
 
                 <form onSubmit={handleDepositSubmit} className="mt-4 rounded-2xl border border-white/10 bg-black/40 p-3.5">
@@ -1415,7 +1461,7 @@ export function WalletsPageContent({
                   </div>
                   <ol className="mt-2.5 space-y-2">
                     {[
-                      'Upar wala company address copy karke apne wallet app (SafePal / MetaMask / Trust Wallet) se exact USDT (BEP-20) bhejein — ya is site ko wallet app ke browser mein kholkar Connect Wallet & Pay dabayein.',
+                      'Copy the company address above and send the exact USDT (BEP-20) amount from your wallet app (SafePal / MetaMask / Trust Wallet) — or open this site inside the wallet app browser and tap Connect Wallet & Pay.',
                       'Right after payment, the transaction hash is auto-submitted. The system verifies it on BNB Smart Chain by itself — receiver wallet, amount and confirmations. Pay with Connect Wallet inside the app: your wallet links automatically on first payment and the deposit auto-credits. Payments from any wallet are accepted and auto-credit to the member who submits the hash after on-chain verification.',
                       'Once verified, USDT is credited to your Main Wallet automatically. Track it above: Sent \u2192 Pending \u2192 Complete. If the hash is ever missed, paste it in the Verification step and tap Verify.',
                     ].map((step, i) => (
@@ -1427,14 +1473,6 @@ export function WalletsPageContent({
                   </ol>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setDepositStep('verification')}
-                  className="mt-5 flex w-full items-center justify-between rounded-full bg-white px-6 py-4 text-sm font-black text-[#17102c] shadow-[0_14px_36px_rgba(0,0,0,0.45)] transition hover:bg-violet-100 active:scale-[0.99]"
-                >
-                  <span>Payment done? Verify Hash</span>
-                  <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M8 7h9v9" /></svg>
-                </button>
               </div>
             )}
 
@@ -1843,7 +1881,9 @@ export function WalletsPageContent({
             )}
           </section>
         </div>
-                {/* Wallet Summary */}
+                {/* Wallet Summary — hidden on standalone Deposit/Withdraw/Send pages */}
+        {!forcedTab && (
+        <>
         <section aria-label="Wallet summary">
           <h2 className="flex items-center gap-2 text-sm font-black text-white sm:text-base">
             <span className="h-4 w-1 rounded-full bg-gradient-to-b from-violet-400 to-violet-600" aria-hidden="true" />
@@ -1883,6 +1923,8 @@ export function WalletsPageContent({
             </p>
           </div>
         </section>
+        </>
+        )}
 
       </div>
       {showLinkWalletModal && (
@@ -1941,7 +1983,7 @@ export function WalletsPageContent({
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="text-base font-black text-white">Connect / Pay with Wallet</h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-400">1-tap pay ke liye is site ko apne wallet app (SafePal / MetaMask / Trust Wallet) ke browser mein kholkar Connect Wallet dabayein. Ya neeche se company address copy karke apne wallet app se bhejein.</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-400">For 1-tap pay, open this site inside your wallet app (SafePal / MetaMask / Trust Wallet) browser and tap Connect Wallet. Or copy the company address below and send from your wallet app.</p>
                 {depositPayment.to && (
                   <p className="mt-2 break-all font-mono text-[11px] leading-relaxed text-purple-200">{depositPayment.to}</p>
                 )}
@@ -1959,13 +2001,40 @@ export function WalletsPageContent({
               >
                 {walletBusy === 'connect' ? 'Connecting\u2026' : 'Connect Wallet (is browser ka wallet)'}
               </button>
+              {depositPayment.metamask && !payDisabled ? (
+                <a href={depositPayment.metamask} onClick={() => setShowWalletOptionsModal(false)} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-orange-400/40 bg-orange-500/10 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-orange-100 transition hover:bg-orange-500/20 active:scale-[0.99]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/portal/assets/icon-metamask-logo.png" alt="" className="h-7 w-7 shrink-0 object-contain" />
+                  Pay with MetaMask
+                </a>
+              ) : (
+                <button type="button" disabled className="w-full rounded-2xl bg-slate-700/60 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-slate-400 opacity-70">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/portal/assets/icon-metamask-logo.png" alt="" className="mr-2 inline h-6 w-6 object-contain opacity-60 grayscale" />
+                  Pay with MetaMask
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={payDisabled || !depositPayment.to}
+                onClick={() => {
+                  setShowWalletOptionsModal(false);
+                  setDepositStep('verification');
+                  window.location.href = `https://link.safepal.io/wallet/openurl?url=${encodeURIComponent(window.location.href)}`;
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-violet-400/40 bg-violet-500/10 px-4 py-3.5 text-xs font-black uppercase tracking-widest text-violet-100 transition hover:bg-violet-500/20 active:scale-[0.99] disabled:opacity-50"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/portal/assets/icon-safepal.png" alt="" className="h-7 w-7 shrink-0 object-contain" />
+                Pay with SafePal
+              </button>
               <button
                 type="button"
                 disabled={!depositPayment.to}
                 onClick={() => {
                   void handleCopyDepositAddress();
                   setNotice({
-                    text: 'Company address copied — apne wallet app (SafePal / MetaMask / Trust Wallet) se USDT (BEP-20) is address par bhejein. Linked wallet se pay kiya to auto-verify ho jayega, hash ki zaroorat nahi.',
+                    text: 'Company address copied — open your wallet app (SafePal / MetaMask / Trust Wallet) and send USDT (BEP-20) to this address. Paid from your linked wallet? It auto-verifies, no hash needed.',
                   });
                   setShowWalletOptionsModal(false);
                 }}
@@ -1975,7 +2044,7 @@ export function WalletsPageContent({
               </button>
             </div>
             <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
-              Linked wallet se payment auto-verify hoga — hash ki zaroorat nahi. Dusre wallet se pay kiya hai to payment screen par hash paste kar dein.
+              Payments from your linked wallet auto-verify — no hash needed. Paid from another wallet? Paste the hash on the payment screen.
             </p>
           </div>
         </div>
