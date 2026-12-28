@@ -34,17 +34,17 @@ export function getDifferentialRankDef(rankId: number): DifferentialRankDef {
 }
 
 /**
- * Option A (Rev 9 P-07): Differential Income = Eligible ROI Base * (Downline ROI % - Upline ROI %)
+ * Owner-confirmed differential amount for the nearest ranked upline:
+ * their fixed rank slab % always applies, plus the difference up to the
+ * earner's slab when the earner outranks them — i.e. the greater of the
+ * two slabs, applied to the eligible ROI base.
  */
 export function computeDifferentialAmount4(
   eligibleRoiBaseUsdt: string,
   downlineRoiPct: number,
   uplineRoiPct: number,
 ): { appliedPct: number; amountUsdt: string } {
-  if (uplineRoiPct >= downlineRoiPct) {
-    return { appliedPct: 0, amountUsdt: '0.0000' };
-  }
-  const appliedPct = downlineRoiPct - uplineRoiPct;
+  const appliedPct = Math.max(uplineRoiPct, downlineRoiPct);
   const baseScaled = parsePositiveUsdt4(eligibleRoiBaseUsdt);
   const amountScaled = (baseScaled * BigInt(appliedPct)) / 100n;
   return {
@@ -61,9 +61,14 @@ export class DifferentialIncomeService {
   ) {}
 
   /**
-   * Distributes Option A Differential Income upward along the sponsor chain.
-   * Implements Rev 9 blocking rule (A -> B -> C): an intermediate upline with
-   * equal or higher rank receives/blocks higher uplines from duplicate payouts.
+   * Distributes Differential Income upward along the sponsor chain.
+   * The nearest ranked (Rank >= 1) active upline is the claimant: they
+   * receive max(own slab %, earner slab %) of the eligible ROI base
+   * (fixed rank slab, plus the difference when the earner outranks them).
+   * Ranked uplines above the claimant are blocked from claiming the same
+   * differential through the claimant. Unranked uplines receive nothing
+   * and do not block. A direct sponsor on the exact same rank receives no
+   * differential here (Same Rank Extra pays them separately instead).
    */
   async distributeOnEligibleRoi(
     params: {
@@ -84,9 +89,8 @@ export class DifferentialIncomeService {
     if (!downline) return [];
 
     const downlineRank = getDifferentialRankDef(downline.differentialRankId);
-    // Track highest intermediate rank along the upline chain;
-    // A -> B -> C blocking: if B has rank >= A (or >= downline), higher uplines are blocked.
-    let highestIntermediateRankId = 0;
+    let claimantSlabPct: number | null = null;
+    let claimantRankId = -1;
     let currentSponsorId = downline.sponsorId;
     const visited = new Set<string>([downline.id]);
     const results: Array<{
@@ -119,15 +123,18 @@ export class DifferentialIncomeService {
 
       const uplineRank = getDifferentialRankDef(upline.differentialRankId);
 
-      // Rev 9 Option A + Blocking Rule (A -> B -> C):
-      // Downline ROI > Upline ROI, no intermediate >= downlineRank, and upline strictly outranks all intermediates.
-      const isEligible =
-        upline.isActive &&
-        downlineRank.roiSlabPct > uplineRank.roiSlabPct &&
-        highestIntermediateRankId < downlineRank.rankId &&
-        uplineRank.rankId > highestIntermediateRankId;
+      // Unranked uplines receive no differential and do not block anyone.
+      if (uplineRank.rankId <= 0) {
+        currentSponsorId = upline.sponsorId;
+        continue;
+      }
 
-      if (isEligible) {
+      if (claimantSlabPct === null) {
+        claimantSlabPct = uplineRank.roiSlabPct;
+        claimantRankId = uplineRank.rankId;
+        const sameRankDirect =
+          upline.id === downline.sponsorId && uplineRank.rankId === downlineRank.rankId;
+        if (!sameRankDirect) {
         const diff = computeDifferentialAmount4(
           params.eligibleRoiBaseUsdt,
           downlineRank.roiSlabPct,
@@ -146,7 +153,7 @@ export class DifferentialIncomeService {
               requestedAmountUsdt: diff.amountUsdt,
               lockKey: `diff:${params.referenceKey}:${upline.id}`,
               actorId: params.actorId,
-              reason: `Differential ${diff.appliedPct}% (${downlineRank.name} ${downlineRank.roiSlabPct}% - ${uplineRank.name} ${uplineRank.roiSlabPct}%)`,
+              reason: `Differential ${diff.appliedPct}% (fixed ${uplineRank.roiSlabPct}% + difference ${Math.max(0, downlineRank.roiSlabPct - uplineRank.roiSlabPct)}%)`,
               differentialSnapshot: {
                 rankName: uplineRank.name,
                 roiPercentage: diff.appliedPct.toFixed(2),
@@ -154,6 +161,8 @@ export class DifferentialIncomeService {
                 downlineRoiPct: downlineRank.roiSlabPct.toFixed(2),
                 uplineRoiPct: uplineRank.roiSlabPct.toFixed(2),
                 appliedDifferentialPct: diff.appliedPct.toFixed(2),
+                fixedSlabPct: uplineRank.roiSlabPct.toFixed(2),
+                differencePct: Math.max(0, downlineRank.roiSlabPct - uplineRank.roiSlabPct).toFixed(2),
                 downlineRankId: downlineRank.rankId,
                 downlineRankName: downlineRank.name,
                 uplineRankId: uplineRank.rankId,
@@ -169,18 +178,18 @@ export class DifferentialIncomeService {
             blocked: false,
           });
         }
-      } else if (
-        upline.isActive &&
-        downlineRank.rankId > 0 &&
-        (uplineRank.rankId >= downlineRank.rankId ||
-          (highestIntermediateRankId > 0 &&
-            uplineRank.rankId <= highestIntermediateRankId))
-      ) {
-        const blockedDiff = computeDifferentialAmount4(
-          params.eligibleRoiBaseUsdt,
-          downlineRank.roiSlabPct,
-          uplineRank.roiSlabPct,
+        }
+      } else {
+        const blockedPct = Math.max(
+          0,
+          uplineRank.roiSlabPct - Math.max(claimantSlabPct, downlineRank.roiSlabPct),
         );
+        const blockedDiff = {
+          appliedPct: blockedPct,
+          amountUsdt: formatUsdt4(
+            (parsePositiveUsdt4(params.eligibleRoiBaseUsdt) * BigInt(blockedPct)) / 100n,
+          ),
+        };
         const blockedLockKey = `diff-blocked:${params.referenceKey}:${upline.id}`;
         const existingBlocked = await client.incomeLedger.findUnique({
           where: { lockKey: blockedLockKey },
@@ -208,7 +217,7 @@ export class DifferentialIncomeService {
               incomeType: 'DIFFERENTIAL_INCOME',
               incomeAmount: blockedDiff.amountUsdt,
               entryStatus: 'BLOCKED',
-              qualificationStatus: `Blocked by intermediate rank ${highestIntermediateRankId} >= ${uplineRank.rankId}`,
+              qualificationStatus: `Blocked by intermediate rank ${claimantRankId} (nearest ranked claimant)`,
               lockKey: blockedLockKey,
             },
           });
@@ -233,9 +242,6 @@ export class DifferentialIncomeService {
         });
       }
 
-      if (uplineRank.rankId > highestIntermediateRankId) {
-        highestIntermediateRankId = uplineRank.rankId;
-      }
       currentSponsorId = upline.sponsorId;
     }
 

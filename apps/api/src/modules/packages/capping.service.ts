@@ -48,6 +48,8 @@ export interface DifferentialSnapshotInput {
   downlineRoiPct: string;
   uplineRoiPct: string;
   appliedDifferentialPct: string;
+  fixedSlabPct?: string;
+  differencePct?: string;
   downlineRankId: number;
   downlineRankName: string;
   uplineRankId: number;
