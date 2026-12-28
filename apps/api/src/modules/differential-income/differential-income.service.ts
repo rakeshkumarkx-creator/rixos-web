@@ -34,17 +34,20 @@ export function getDifferentialRankDef(rankId: number): DifferentialRankDef {
 }
 
 /**
- * Option A (Rev 9 P-07): Differential Income = Eligible ROI Base * (Downline ROI % - Upline ROI %)
+ * Classic differential (owner-confirmed): the higher-ranked upline earns
+ * Eligible ROI Base * (Upline ROI % - slab % below them). The slab below is
+ * the greater of the downline's own slab and any intermediate upline's slab
+ * already paid in this chain (compression), passed in as downlineRoiPct.
  */
 export function computeDifferentialAmount4(
   eligibleRoiBaseUsdt: string,
   downlineRoiPct: number,
   uplineRoiPct: number,
 ): { appliedPct: number; amountUsdt: string } {
-  if (uplineRoiPct >= downlineRoiPct) {
+  if (uplineRoiPct <= downlineRoiPct) {
     return { appliedPct: 0, amountUsdt: '0.0000' };
   }
-  const appliedPct = downlineRoiPct - uplineRoiPct;
+  const appliedPct = uplineRoiPct - downlineRoiPct;
   const baseScaled = parsePositiveUsdt4(eligibleRoiBaseUsdt);
   const amountScaled = (baseScaled * BigInt(appliedPct)) / 100n;
   return {
@@ -61,9 +64,12 @@ export class DifferentialIncomeService {
   ) {}
 
   /**
-   * Distributes Option A Differential Income upward along the sponsor chain.
-   * Implements Rev 9 blocking rule (A -> B -> C): an intermediate upline with
-   * equal or higher rank receives/blocks higher uplines from duplicate payouts.
+   * Distributes classic Differential Income upward along the sponsor chain:
+   * each ranked upline earns the slab difference between their own slab and
+   * the highest slab already below them (compression). Uplines whose slab
+   * does not exceed the slab below them receive nothing; if they outrank the
+   * downline but are compressed out by an intermediate, the would-be amount
+   * is recorded as BLOCKED differential.
    */
   async distributeOnEligibleRoi(
     params: {
@@ -122,18 +128,20 @@ export class DifferentialIncomeService {
 
       const uplineRank = getDifferentialRankDef(upline.differentialRankId);
 
-      // Rev 9 Option A + Blocking Rule (A -> B -> C):
-      // Downline ROI > Upline ROI, no intermediate >= downlineRank, and upline strictly outranks all intermediates.
-      const isEligible =
-        upline.isActive &&
-        downlineRank.roiSlabPct > uplineRank.roiSlabPct &&
-        highestIntermediateRankId < downlineRank.rankId &&
-        uplineRank.rankId > highestIntermediateRankId;
+      // Classic differential with compression: an upline earns the slab
+      // difference between their own slab and the highest slab already
+      // seen below them in this chain (downline slab or a paid intermediate).
+      const belowRank =
+        highestIntermediateRankId >= 0
+          ? getDifferentialRankDef(highestIntermediateRankId)
+          : downlineRank;
+      const belowSlabPct = Math.max(downlineRank.roiSlabPct, belowRank.roiSlabPct);
+      const isEligible = upline.isActive && uplineRank.roiSlabPct > belowSlabPct;
 
       if (isEligible) {
         const diff = computeDifferentialAmount4(
           params.eligibleRoiBaseUsdt,
-          downlineRank.roiSlabPct,
+          belowSlabPct,
           uplineRank.roiSlabPct,
         );
         if (diff.amountUsdt !== '0.0000') {
@@ -149,7 +157,7 @@ export class DifferentialIncomeService {
               requestedAmountUsdt: diff.amountUsdt,
               lockKey: `diff:${params.referenceKey}:${upline.id}`,
               actorId: params.actorId,
-              reason: `Differential ${diff.appliedPct}% (${downlineRank.name} ${downlineRank.roiSlabPct}% - ${uplineRank.name} ${uplineRank.roiSlabPct}%)`,
+              reason: `Differential ${diff.appliedPct}% (${uplineRank.name} ${uplineRank.roiSlabPct}% - ${belowRank.name} ${belowSlabPct}%)`,
               differentialSnapshot: {
                 rankName: uplineRank.name,
                 roiPercentage: diff.appliedPct.toFixed(2),
@@ -174,10 +182,8 @@ export class DifferentialIncomeService {
         }
       } else if (
         upline.isActive &&
-        downlineRank.rankId > 0 &&
-        (uplineRank.rankId >= downlineRank.rankId ||
-          (highestIntermediateRankId > 0 &&
-            uplineRank.rankId <= highestIntermediateRankId))
+        uplineRank.roiSlabPct > downlineRank.roiSlabPct &&
+        uplineRank.rankId <= highestIntermediateRankId
       ) {
         const blockedDiff = computeDifferentialAmount4(
           params.eligibleRoiBaseUsdt,
