@@ -66,6 +66,28 @@ export class AdminController {
     });
   }
 
+  @Patch('members/:id/profile')
+  updateMemberProfile(
+    @Param('id') memberId: string,
+    @Body()
+    body: {
+      username?: string;
+      email?: string;
+      phone?: string | null;
+      gender?: string | null;
+      bep20WalletAddress?: string | null;
+      sponsorReferralCode?: string | null;
+      currentPassword?: string;
+    },
+    @Req() req: { user: AuthenticatedUser },
+  ) {
+    return this.adminService.updateMemberProfile({
+      memberId,
+      ...body,
+      actorId: req.user.userId,
+    });
+  }
+
   @Post('members/:id/reset-password')
   resetMemberPassword(
     @Param('id') memberId: string,

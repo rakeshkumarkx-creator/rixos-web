@@ -13,6 +13,8 @@ import { DoubleEntryService } from '../double-entry/double-entry.service';
 import { formatUsdt4, parsePositiveUsdt4 } from '../double-entry/double-entry.types';
 import { PackagesService } from '../packages/packages.service';
 import { runSerializableWithRetry } from '../packages/serializable-retry.helper';
+import { normalizePhone } from '../auth/phone';
+import { verifySecretValue } from '../auth/password-hash';
 
 const SYSTEM_TREASURY_ACCOUNT = 'SYSTEM:TREASURY';
 
@@ -184,10 +186,21 @@ export class AdminService {
         differentialRankId: true,
         combinedInvestmentUsdt: true,
         bep20WalletAddress: true,
+        phone: true,
+        gender: true,
+        profilePhotoUrl: true,
         createdAt: true,
+        sponsor: {
+          select: { id: true, username: true, referralCode: true },
+        },
         wallet: {
           select: {
             mainUsdtBalance: true,
+            personalRoiWallet: true,
+            directLevelWallet: true,
+            differentialWallet: true,
+            sameRankExtraWallet: true,
+            rewardPoolWallet: true,
             totalDeposited: true,
             totalWithdrawn: true,
           },
@@ -206,12 +219,22 @@ export class AdminService {
         (acc, p) => acc + parsePositiveUsdt4IfNonZero(p.amountUsdt.toString()),
         0n,
       );
+      const earningTotalUsdt =
+        parsePositiveUsdt4IfNonZero(u.wallet?.personalRoiWallet.toString() ?? '0') +
+        parsePositiveUsdt4IfNonZero(u.wallet?.directLevelWallet.toString() ?? '0') +
+        parsePositiveUsdt4IfNonZero(u.wallet?.differentialWallet.toString() ?? '0') +
+        parsePositiveUsdt4IfNonZero(u.wallet?.sameRankExtraWallet.toString() ?? '0') +
+        parsePositiveUsdt4IfNonZero(u.wallet?.rewardPoolWallet.toString() ?? '0');
       return {
         id: u.id,
         username: u.username,
         email: u.email,
+        phone: u.phone,
+        gender: u.gender,
+        profilePhotoUrl: u.profilePhotoUrl,
         role: u.role,
         referralCode: u.referralCode,
+        sponsor: u.sponsor,
         isActive: u.isActive,
         isWorking: u.isWorking,
         activeDirectCount: u.activeDirectCount,
@@ -219,6 +242,7 @@ export class AdminService {
         combinedInvestmentUsdt: u.combinedInvestmentUsdt.toString(),
         activePackageUsdt: formatUsdt4(activePackageUsdt),
         mainUsdtBalance: u.wallet?.mainUsdtBalance.toString() ?? '0.0000',
+        earningTotalUsdt: formatUsdt4(earningTotalUsdt),
         totalDeposited: u.wallet?.totalDeposited.toString() ?? '0.0000',
         totalWithdrawn: u.wallet?.totalWithdrawn.toString() ?? '0.0000',
         bep20WalletAddress: u.bep20WalletAddress,
@@ -273,6 +297,223 @@ export class AdminService {
     });
 
     return updated;
+  }
+
+  async updateMemberProfile(params: {
+    memberId: string;
+    actorId: string;
+    username?: string;
+    email?: string;
+    phone?: string | null;
+    gender?: string | null;
+    bep20WalletAddress?: string | null;
+    sponsorReferralCode?: string | null;
+    currentPassword?: string;
+  }) {
+    const actor = await this.prisma.user.findUnique({
+      where: { id: params.actorId },
+      select: { id: true, passwordHash: true },
+    });
+    if (!actor) {
+      throw new NotFoundException('Admin account not found.');
+    }
+
+    const target = await this.prisma.user.findUnique({
+      where: { id: params.memberId },
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        phone: true,
+        gender: true,
+        bep20WalletAddress: true,
+        sponsorId: true,
+      },
+    });
+    if (!target) {
+      throw new NotFoundException(`Member ${params.memberId} not found.`);
+    }
+
+    const data: {
+      username?: string;
+      email?: string;
+      phone?: string | null;
+      gender?: string | null;
+      bep20WalletAddress?: string | null;
+      sponsorId?: string | null;
+    } = {};
+
+    if (params.username !== undefined) {
+      const username = params.username.trim();
+      if (!/^[a-zA-Z0-9_]{3,30}$/.test(username)) {
+        throw new BadRequestException('Username must be 3-30 characters (letters, numbers, underscore).');
+      }
+      const clash = await this.prisma.user.findFirst({
+        where: { username, NOT: { id: params.memberId } },
+        select: { id: true },
+      });
+      if (clash) throw new BadRequestException('Username already taken.');
+      data.username = username;
+    }
+
+    if (params.email !== undefined) {
+      const email = params.email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new BadRequestException('Invalid email address.');
+      }
+      const clash = await this.prisma.user.findFirst({
+        where: { email, NOT: { id: params.memberId } },
+        select: { id: true },
+      });
+      if (clash) throw new BadRequestException('Email already taken.');
+      data.email = email;
+    }
+
+    if (params.phone !== undefined) {
+      const rawPhone = params.phone?.trim() || null;
+      if (!rawPhone) {
+        data.phone = null;
+      } else {
+        const normalized = normalizePhone(rawPhone);
+        if (!normalized) {
+          throw new BadRequestException('Invalid mobile number.');
+        }
+        const clash = await this.prisma.user.findFirst({
+          where: { phone: normalized, NOT: { id: params.memberId } },
+          select: { id: true },
+        });
+        if (clash) throw new BadRequestException('Mobile number already taken.');
+        data.phone = normalized;
+      }
+    }
+
+    if (params.gender !== undefined) {
+      const g = params.gender?.trim().toUpperCase();
+      data.gender = g === 'MALE' || g === 'FEMALE' ? g : null;
+    }
+
+    let walletValue: string | null | undefined;
+    if (params.bep20WalletAddress !== undefined) {
+      const wallet = params.bep20WalletAddress?.trim() || null;
+      if (wallet && !/^0x[0-9a-fA-F]{40}$/.test(wallet)) {
+        throw new BadRequestException('Invalid BEP-20 wallet address.');
+      }
+      if (wallet) {
+        const clash = await this.prisma.user.findFirst({
+          where: {
+            bep20WalletAddress: { equals: wallet, mode: 'insensitive' },
+            NOT: { id: params.memberId },
+          },
+          select: { id: true },
+        });
+        if (clash) {
+          throw new BadRequestException('This wallet is already linked to another account.');
+        }
+      }
+      data.bep20WalletAddress = wallet;
+      walletValue = wallet;
+    }
+
+    let sponsorValue: string | null | undefined;
+    if (params.sponsorReferralCode !== undefined) {
+      const code = params.sponsorReferralCode?.trim() || null;
+      if (!code) {
+        sponsorValue = null;
+      } else {
+        const sponsor = await this.prisma.user.findFirst({
+          where: {
+            OR: [{ referralCode: code }, { referralCode: code.toUpperCase() }],
+          },
+          select: { id: true, username: true, referralCode: true, sponsorId: true },
+        });
+        if (!sponsor) {
+          throw new BadRequestException('Sponsor member not found with this Referral ID.');
+        }
+        if (sponsor.id === params.memberId) {
+          throw new BadRequestException('A member cannot be their own sponsor.');
+        }
+        // Cycle guard: walking up from the new sponsor must never reach the member.
+        const visited = new Set<string>([params.memberId]);
+        let cursor: string | null = sponsor.id;
+        let guard = 0;
+        while (cursor && guard < 10000) {
+          if (visited.has(cursor)) {
+            throw new BadRequestException('This sponsor would create a cycle in the tree.');
+          }
+          visited.add(cursor);
+          const next: { sponsorId: string | null } | null = await this.prisma.user.findUnique({
+            where: { id: cursor },
+            select: { sponsorId: true },
+          });
+          cursor = next?.sponsorId ?? null;
+          guard += 1;
+        }
+        sponsorValue = sponsor.id;
+      }
+      data.sponsorId = sponsorValue;
+    }
+
+    const walletChanged =
+      walletValue !== undefined &&
+      (walletValue?.toLowerCase() ?? '') !== (target.bep20WalletAddress?.toLowerCase() ?? '');
+    const sponsorChanged = sponsorValue !== undefined && sponsorValue !== target.sponsorId;
+    if (walletChanged || sponsorChanged) {
+      if (!params.currentPassword) {
+        throw new BadRequestException(
+          'Admin password confirmation is required to change wallet address or sponsor.',
+        );
+      }
+      if (!verifySecretValue(params.currentPassword, actor.passwordHash)) {
+        throw new BadRequestException('Admin password is incorrect.');
+      }
+    }
+
+    if (Object.keys(data).length === 0) {
+      throw new BadRequestException('No profile fields to update.');
+    }
+
+    const beforeState: Record<string, string | null> = {};
+    const afterState: Record<string, string | null> = {};
+    for (const key of Object.keys(data) as Array<keyof typeof data>) {
+      beforeState[key] = ((target as Record<string, unknown>)[key] as string | null) ?? null;
+      afterState[key] = (data[key] ?? null) as string | null;
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.user.update({
+        where: { id: params.memberId },
+        data,
+        select: {
+          id: true,
+          username: true,
+          email: true,
+          phone: true,
+          gender: true,
+          bep20WalletAddress: true,
+          sponsorId: true,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: params.actorId,
+          action: 'ADMIN_PROFILE_UPDATED',
+          targetType: 'User',
+          targetId: params.memberId,
+          beforeState,
+          afterState,
+        },
+      });
+      return saved;
+    });
+
+    const sponsor = updated.sponsorId
+      ? await this.prisma.user.findUnique({
+          where: { id: updated.sponsorId },
+          select: { id: true, username: true, referralCode: true },
+        })
+      : null;
+
+    return { ...updated, sponsor };
   }
 
   async resetMemberPassword(params: {

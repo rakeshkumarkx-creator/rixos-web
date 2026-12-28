@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
 
@@ -17,9 +17,45 @@ interface SummaryRow {
   totalIncomeUsdt: string;
 }
 
+interface ByTypeRow {
+  memberId: string;
+  username: string | null;
+  referralCode: string | null;
+  totalUsdt: string;
+  entries: number;
+}
+
+const INCOME_TYPES: Array<{ key: string; label: string }> = [
+  { key: 'PERSONAL_ROI', label: 'Personal ROI' },
+  { key: 'DIRECT_REFERRAL', label: 'Direct Referral' },
+  { key: 'GENERATION_LEVEL', label: 'Generation Level' },
+  { key: 'EXCELLENCE_AWARD', label: 'Excellence Award' },
+  { key: 'TEAM_BUSINESS_REWARD', label: 'Team Business Reward' },
+  { key: 'DIFFERENTIAL_INCOME', label: 'Differential Income' },
+  { key: 'SAME_RANK_EXTRA_20', label: 'Same Rank Extra' },
+  { key: 'CHAMPION_POOL_PAYOUT', label: 'Champion Pool' },
+];
+
 export default function AdminIncomeMonitoringPage() {
-  const [userId, setUserId] = useState('');
+  const [activeType, setActiveType] = useState('DIFFERENTIAL_INCOME');
+  const [typeRows, setTypeRows] = useState<ByTypeRow[]>([]);
+  const [typeLoading, setTypeLoading] = useState(false);
+  const [typeError, setTypeError] = useState<string | null>(null);
+
   const [period, setPeriod] = useState<'daily' | 'monthly'>('monthly');
+
+  useEffect(() => {
+    let cancelled = false;
+    setTypeLoading(true);
+    setTypeError(null);
+    apiFetch<ByTypeRow[]>(`/admin/income-reports/by-type?incomeType=${activeType}&period=${period}`)
+      .then((d) => { if (!cancelled) setTypeRows(Array.isArray(d) ? d : []); })
+      .catch((err) => { if (!cancelled) setTypeError(err instanceof Error ? err.message : 'Failed to load income by type.'); })
+      .finally(() => { if (!cancelled) setTypeLoading(false); });
+    return () => { cancelled = true; };
+  }, [activeType, period]);
+
+  const [userId, setUserId] = useState('');
   const [rows, setRows] = useState<SummaryRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +177,60 @@ export default function AdminIncomeMonitoringPage() {
             </div>
           </section>
         )}
+
+        <section className="rixos-glass rounded-2xl p-4">
+          <h2 className="text-sm font-bold text-white">Income by Type — Member List</h2>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Every member who received {INCOME_TYPES.find((t) => t.key === activeType)?.label ?? ''} income in the selected{' '}
+            {period === 'daily' ? 'day' : 'month'} — no need to open accounts one by one.
+          </p>
+          <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
+            {INCOME_TYPES.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setActiveType(t.key)}
+                aria-pressed={activeType === t.key}
+                className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold transition active:scale-[0.97] ${
+                  activeType === t.key
+                    ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white'
+                    : 'border border-purple-500/30 bg-[#120d24] text-slate-300 hover:text-white'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {typeError && (
+            <div className="mt-3 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+              {typeError}
+            </div>
+          )}
+          {typeLoading ? (
+            <p className="py-6 text-center text-xs text-slate-300">Loading members…</p>
+          ) : typeRows.length === 0 ? (
+            <p className="py-4 text-center text-xs text-slate-400">
+              No credited income of this type in this period yet.
+            </p>
+          ) : (
+            <div className="mt-2 divide-y divide-white/[0.06]">
+              {typeRows.map((r) => (
+                <div key={r.memberId} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <span className="truncate font-bold text-white">{r.username ?? `${r.memberId.slice(0, 8)}…`}</span>
+                    {r.referralCode && (
+                      <span className="ml-1.5 font-mono text-[10px] font-bold text-[#C084FC]">{r.referralCode}</span>
+                    )}
+                    <span className="block text-[10px] text-slate-500">
+                      {r.entries} credit{r.entries === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                  <span className="shrink-0 font-black text-emerald-300">${formatUsdtDisplay(r.totalUsdt)} USDT</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
 
         {searched && !loading && rows.length === 0 && !error && (
           <p className="py-4 text-center text-xs text-slate-400">

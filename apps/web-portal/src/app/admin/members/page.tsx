@@ -76,8 +76,12 @@ interface AdminMemberRow {
   id: string;
   username: string;
   email: string;
+  phone?: string | null;
+  gender?: string | null;
+  profilePhotoUrl?: string | null;
   role: string;
   referralCode: string;
+  sponsor?: { id: string; username: string; referralCode: string } | null;
   isActive: boolean;
   isWorking: boolean;
   activeDirectCount: number;
@@ -85,6 +89,7 @@ interface AdminMemberRow {
   combinedInvestmentUsdt: string;
   activePackageUsdt: string;
   mainUsdtBalance: string;
+  earningTotalUsdt?: string;
   totalDeposited: string;
   totalWithdrawn: string;
   bep20WalletAddress: string | null;
@@ -128,6 +133,15 @@ export default function AdminMembersPage() {
 
   const [pwModalMember, setPwModalMember] = useState<AdminMemberRow | null>(null);
   const [newPassword, setNewPassword] = useState('');
+
+  const [profileModalMember, setProfileModalMember] = useState<AdminMemberRow | null>(null);
+  const [profUsername, setProfUsername] = useState('');
+  const [profEmail, setProfEmail] = useState('');
+  const [profPhone, setProfPhone] = useState('');
+  const [profGender, setProfGender] = useState('');
+  const [profWallet, setProfWallet] = useState('');
+  const [profSponsor, setProfSponsor] = useState('');
+  const [profPassword, setProfPassword] = useState('');
 
   const loadMembers = useCallback(async () => {
     setLoading(true);
@@ -258,6 +272,35 @@ export default function AdminMembersPage() {
       await loadMembers();
     } catch (err) {
       setError(err instanceof Error ? err.message : (activatePackage ? 'Top-up + activation failed.' : 'Wallet adjustment failed.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleProfileSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profileModalMember) return;
+    setBusyId(profileModalMember.id);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiFetch(`/admin/members/${profileModalMember.id}/profile`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          username: profUsername.trim(),
+          email: profEmail.trim(),
+          phone: profPhone.trim() || null,
+          gender: profGender || null,
+          bep20WalletAddress: profWallet.trim() || null,
+          sponsorReferralCode: profSponsor.trim() || null,
+          currentPassword: profPassword || undefined,
+        }),
+      });
+      setFeedback(`Profile updated for ${profileModalMember.username}.`);
+      setProfileModalMember(null);
+      await loadMembers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Profile update failed.');
     } finally {
       setBusyId(null);
     }
@@ -494,41 +537,35 @@ export default function AdminMembersPage() {
                       </span>
                       {m.isWorking && <span className="rounded-full border border-purple-400/40 bg-purple-500/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#e9d5ff]">Working</span>}
                     </div>
-                    <div className="truncate text-[11px] text-slate-400">{m.email}</div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400">
+                    <div className="mt-0.5 truncate text-[11px] text-slate-300">
                       <span className="font-mono font-bold text-[#C084FC]">{m.referralCode}</span>
                       <button
                         type="button"
                         onClick={() => void handleCopyId(m)}
                         aria-label={`Copy member ID ${m.referralCode}`}
-                        className="rounded-md border border-purple-400/35 bg-purple-950/50 px-1.5 py-0.5 text-[9px] font-bold text-violet-200 transition hover:bg-purple-800/50 active:scale-95"
+                        className="mx-1 rounded-md border border-purple-400/35 bg-purple-950/50 px-1.5 py-0.5 text-[9px] font-bold text-violet-200 transition hover:bg-purple-800/50 active:scale-95"
                       >
                         Copy
                       </button>
-                      <span>· {m.role} · Rank {m.differentialRankId ?? 0}</span>
+                      <span>· Sponsor: </span>
+                      {m.sponsor ? (
+                        <>
+                          <span className="font-bold text-slate-200">{m.sponsor.username}</span>{' '}
+                          <span className="font-mono text-slate-400">({m.sponsor.referralCode})</span>
+                        </>
+                      ) : (
+                        <span className="text-slate-500">None</span>
+                      )}
+                      <span> · Pkg ${formatUsdtDisplay(m.activePackageUsdt)} · Main ${formatUsdtDisplay(m.mainUsdtBalance)} · Earning ${formatUsdtDisplay(m.earningTotalUsdt ?? '0')} · Directs {m.activeDirectCount} · Rank {m.differentialRankId ?? 0}</span>
+                    </div>
+                    <div className="mt-0.5 truncate text-[10px] text-slate-500">
+                      {m.email}
+                      {m.phone ? ` · ${m.phone}` : ''}
+                      {` · Dep +$${formatUsdtDisplay(m.totalDeposited)} · Wd −$${formatUsdtDisplay(m.totalWithdrawn)} · Joined ${new Date(m.createdAt).toLocaleDateString()}`}
                     </div>
                   </div>
                 </div>
 
-                <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-xl bg-black/40 px-2 py-2">
-                    <div className="truncate text-xs font-black text-white">${formatUsdtDisplay(m.activePackageUsdt)}</div>
-                    <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">Active Pkg</div>
-                  </div>
-                  <div className="rounded-xl bg-black/40 px-2 py-2">
-                    <div className="truncate text-xs font-black text-violet-200">${formatUsdtDisplay(m.mainUsdtBalance)}</div>
-                    <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">Main Wallet</div>
-                  </div>
-                  <div className="rounded-xl bg-black/40 px-2 py-2">
-                    <div className="truncate text-xs font-black text-white">{m.activeDirectCount}</div>
-                    <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">Directs</div>
-                  </div>
-                </div>
-                <div className="mt-2 flex justify-between text-[10px] text-slate-500">
-                  <span>Deposited <span className="font-bold text-emerald-300">+${formatUsdtDisplay(m.totalDeposited)}</span></span>
-                  <span>Withdrawn <span className="font-bold text-rose-300">−${formatUsdtDisplay(m.totalWithdrawn)}</span></span>
-                  <span>Joined {new Date(m.createdAt).toLocaleDateString()}</span>
-                </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   {m.role === 'MEMBER' && (
@@ -606,6 +643,24 @@ export default function AdminMembersPage() {
                     className="min-h-11 rounded-xl border border-violet-400/40 bg-violet-500/10 px-3 text-xs font-black uppercase tracking-wider text-violet-100 transition hover:bg-violet-500/20 active:scale-[0.98] disabled:opacity-40"
                   >
                     Reset Password
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === m.id}
+                    onClick={() => {
+                      setProfileModalMember(m);
+                      setProfUsername(m.username);
+                      setProfEmail(m.email);
+                      setProfPhone(m.phone ?? '');
+                      setProfGender(m.gender ?? '');
+                      setProfWallet(m.bep20WalletAddress ?? '');
+                      setProfSponsor(m.sponsor?.referralCode ?? '');
+                      setProfPassword('');
+                      setError(null);
+                    }}
+                    className="min-h-11 rounded-xl border border-sky-400/40 bg-sky-500/10 px-3 text-xs font-black uppercase tracking-wider text-sky-100 transition hover:bg-sky-500/20 active:scale-[0.98] disabled:opacity-40"
+                  >
+                    Edit Profile
                   </button>
                 </div>
               </article>
@@ -713,6 +768,69 @@ export default function AdminMembersPage() {
                 className="rounded-xl bg-gradient-to-r from-violet-600 to-violet-600 px-4 py-2 text-xs font-bold text-white"
               >
                 Confirm {adjDirection}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Edit Profile Modal */}
+      {profileModalMember && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 py-4 backdrop-blur-sm">
+          <form
+            onSubmit={handleProfileSave}
+            className="w-full max-w-md max-h-[92vh] overflow-y-auto rounded-2xl border border-sky-400/40 bg-[#140e29] p-5 shadow-2xl"
+          >
+            <h2 className="text-sm font-extrabold text-white">
+              Edit Profile — {profileModalMember.username}
+            </h2>
+            <p className="mt-1 text-[11px] text-slate-400">
+              Referral ID {profileModalMember.referralCode} cannot be changed. Sponsor field takes the sponsor's Referral ID — leave it empty to remove the sponsor.
+            </p>
+            <div className="mt-3 space-y-3 text-xs">
+              <div>
+                <label className="mb-1 block text-slate-300">Username</label>
+                <input type="text" required value={profUsername} onChange={(e) => setProfUsername(e.target.value)} className="w-full rounded-xl border border-purple-400/30 bg-[#0d0820] px-3 py-2 text-white" />
+              </div>
+              <div>
+                <label className="mb-1 block text-slate-300">Email</label>
+                <input type="email" required value={profEmail} onChange={(e) => setProfEmail(e.target.value)} className="w-full rounded-xl border border-purple-400/30 bg-[#0d0820] px-3 py-2 text-white" />
+              </div>
+              <div>
+                <label className="mb-1 block text-slate-300">Mobile (optional)</label>
+                <input type="text" value={profPhone} onChange={(e) => setProfPhone(e.target.value)} placeholder="Leave empty to remove" className="w-full rounded-xl border border-purple-400/30 bg-[#0d0820] px-3 py-2 text-white" />
+              </div>
+              <div>
+                <label className="mb-1 block text-slate-300">Gender</label>
+                <select value={profGender} onChange={(e) => setProfGender(e.target.value)} className="w-full rounded-xl border border-purple-400/30 bg-[#0d0820] px-3 py-2 text-white">
+                  <option value="">Not set</option>
+                  <option value="MALE">Male</option>
+                  <option value="FEMALE">Female</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-slate-300">Wallet Address (BEP-20)</label>
+                <input type="text" value={profWallet} onChange={(e) => setProfWallet(e.target.value)} placeholder="0x… (empty = unlink wallet)" className="w-full rounded-xl border border-purple-400/30 bg-[#0d0820] px-3 py-2 font-mono text-white" />
+              </div>
+              <div>
+                <label className="mb-1 block text-slate-300">Sponsor Referral ID</label>
+                <input type="text" value={profSponsor} onChange={(e) => setProfSponsor(e.target.value)} placeholder="e.g. RXDDCA08D9 (empty = no sponsor)" className="w-full rounded-xl border border-purple-400/30 bg-[#0d0820] px-3 py-2 font-mono text-white" />
+              </div>
+              <div>
+                <label className="mb-1 block text-slate-300">Your Admin Password</label>
+                <input type="password" value={profPassword} onChange={(e) => setProfPassword(e.target.value)} placeholder="Required only if wallet or sponsor changes" className="w-full rounded-xl border border-purple-400/30 bg-[#0d0820] px-3 py-2 text-white" />
+              </div>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setProfileModalMember(null)} className="rounded-xl border border-purple-400/30 px-3 py-2 text-xs text-slate-300">
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busyId === profileModalMember.id}
+                className="rounded-xl bg-gradient-to-r from-sky-600 to-sky-500 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {busyId === profileModalMember.id ? 'Saving…' : 'Save Profile'}
               </button>
             </div>
           </form>

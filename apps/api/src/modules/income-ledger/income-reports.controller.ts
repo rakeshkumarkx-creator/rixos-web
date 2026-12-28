@@ -66,4 +66,20 @@ export class AdminIncomeReportsController {
     const p: ReportPeriod = period === 'monthly' ? 'monthly' : 'daily';
     return this.reportsService.getSummary({ userId: userId || undefined, period: p, from, to });
   }
+
+  @Get('by-type')
+  async getByType(
+    @Query('incomeType') incomeType?: string,
+    @Query('period') period?: string,
+    @Query('search') search?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const p: ReportPeriod = period === 'monthly' ? 'monthly' : 'daily';
+    return this.reportsService.getByTypeMembers({
+      incomeType: incomeType ?? '',
+      period: p,
+      search: search || undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
 }

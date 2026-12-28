@@ -107,6 +107,70 @@ export class IncomeReportsService {
       }));
   }
 
+  /**
+   * Admin per-type member list: every member who received credited income
+   * of one type in the selected period, with totals — so admin never has
+   * to open accounts one by one to see who got which income.
+   */
+  async getByTypeMembers(params: {
+    incomeType: string;
+    period: ReportPeriod;
+    search?: string;
+    limit?: number;
+  }) {
+    const validTypes = REPORT_TYPES.flatMap((t) => t.incomeTypes) as string[];
+    if (!validTypes.includes(params.incomeType)) {
+      throw new BadRequestException('Invalid income type.');
+    }
+    const now = new Date();
+    const periodStart =
+      params.period === 'daily'
+        ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+        : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const search = params.search?.trim();
+    const take = Math.min(Math.max(Number(params.limit) || 250, 1), 500);
+
+    const grouped = await this.prisma.incomeLedger.groupBy({
+      by: ['memberId'],
+      where: {
+        incomeType: params.incomeType as IncomeType,
+        entryStatus: 'CREDITED',
+        transactionDate: { gte: periodStart },
+        ...(search
+          ? {
+              member: {
+                OR: [
+                  { username: { contains: search, mode: 'insensitive' as const } },
+                  { referralCode: { contains: search, mode: 'insensitive' as const } },
+                ],
+              },
+            }
+          : {}),
+      },
+      _sum: { incomeAmount: true },
+      _count: { _all: true },
+      orderBy: { _sum: { incomeAmount: 'desc' } },
+      take,
+    });
+
+    const memberIds = grouped.map((g) => g.memberId);
+    const users = memberIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: memberIds } },
+          select: { id: true, username: true, referralCode: true },
+        })
+      : [];
+    const byId = new Map(users.map((u) => [u.id, u]));
+
+    return grouped.map((g) => ({
+      memberId: g.memberId,
+      username: byId.get(g.memberId)?.username ?? null,
+      referralCode: byId.get(g.memberId)?.referralCode ?? null,
+      totalUsdt: formatUsdt4(parseNonNegativeUsdt4(g._sum.incomeAmount?.toString() ?? '0')),
+      entries: g._count._all,
+    }));
+  }
+
   async listTransactions(params: {
     userId?: string;
     incomeType?: string;
