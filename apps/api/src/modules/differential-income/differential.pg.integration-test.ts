@@ -126,7 +126,7 @@ describe('Stage 2C-3 Differential Income (Real PostgreSQL 16 Integration)', () =
   });
 
   it('2. blocked differential persists on PG16 and differential credits the intermediate', async () => {
-    // Chain: Top(R2,10%) -> Mid(R4,20%) -> Down(R0,0%)
+    // Chain: Top(R2,10%) -> Mid(R4,20%) -> Down(R6,30%)
     const top = await makeUser('top', null, '10000.0000');
     const mid = await makeUser('mid', top.id, '10000.0000');
     const down = await makeUser('down', mid.id, '10000.0000');
@@ -136,7 +136,7 @@ describe('Stage 2C-3 Differential Income (Real PostgreSQL 16 Integration)', () =
     });
     await prisma.user.update({ where: { id: top.id }, data: { differentialRankId: 2 } });
     await prisma.user.update({ where: { id: mid.id }, data: { differentialRankId: 4 } });
-    await prisma.user.update({ where: { id: down.id }, data: { differentialRankId: 0 } });
+    await prisma.user.update({ where: { id: down.id }, data: { differentialRankId: 6 } });
 
     await packagesService.activatePackage({
       userId: down.id,
@@ -160,7 +160,7 @@ describe('Stage 2C-3 Differential Income (Real PostgreSQL 16 Integration)', () =
     // Restore intended ranks (activation recompute is monotonic and must not lower them).
     await prisma.user.update({ where: { id: top.id }, data: { differentialRankId: 2 } });
     await prisma.user.update({ where: { id: mid.id }, data: { differentialRankId: 4 } });
-    await prisma.user.update({ where: { id: down.id }, data: { differentialRankId: 0 } });
+    await prisma.user.update({ where: { id: down.id }, data: { differentialRankId: 6 } });
 
     await prisma.memberPackage.updateMany({
       where: { userId: down.id, status: 'ACTIVE' },
@@ -174,19 +174,19 @@ describe('Stage 2C-3 Differential Income (Real PostgreSQL 16 Integration)', () =
     });
 
     const midWallet = await prisma.wallet.findUniqueOrThrow({ where: { userId: mid.id } });
-    // Mid differential = 12.5000 * (20% - 0%) = 2.5000
-    assert.equal(midWallet.differentialWallet.toString(), '2.5');
+    // Mid differential = 12.5000 * (30% - 20%) = 1.2500
+    assert.equal(midWallet.differentialWallet.toString(), '1.25');
 
     const blockedRows = await prisma.incomeLedger.findMany({
       where: { memberId: top.id, incomeType: 'DIFFERENTIAL_INCOME', entryStatus: 'BLOCKED' },
     });
     assert.equal(blockedRows.length, 1);
-    // Blocked amount = 12.5000 * (10% - 0%) = 1.2500 recorded without any batch.
-    assert.equal(blockedRows[0].incomeAmount.toString(), '1.25');
+    // Blocked amount = 12.5000 * (30% - 10%) = 2.5000 recorded without any batch.
+    assert.equal(blockedRows[0].incomeAmount.toString(), '2.5');
     assert.equal(blockedRows[0].doubleEntryBatchId, null);
 
     const topWallet = await prisma.wallet.findUniqueOrThrow({ where: { userId: top.id } });
-    assert.equal(topWallet.blockedDifferential.toString(), '1.25');
+    assert.equal(topWallet.blockedDifferential.toString(), '2.5');
     assert.equal(topWallet.differentialWallet.toString(), '0');
   });
 
@@ -223,7 +223,7 @@ describe('Stage 2C-3 Differential Income (Real PostgreSQL 16 Integration)', () =
     });
 
     const sponsorWallet = await prisma.wallet.findUniqueOrThrow({ where: { userId: sponsor.id } });
-    // Same-rank extra = 20% * 12.5000 = 2.5000; differential = (10%-10%) = 0.
+    // Same-rank extra = 20% * 12.5000 = 2.5000; differential = (5%-5%) = 0.
     assert.equal(sponsorWallet.sameRankExtraWallet.toString(), '2.5');
     assert.equal(sponsorWallet.differentialWallet.toString(), '0');
   });

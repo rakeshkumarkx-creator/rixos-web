@@ -168,17 +168,16 @@ describe('Stage 2C-3 Rev 9 Income Modules (Unit Tests)', () => {
     assert.equal(matchedCreated, true);
   });
 
-  it('4. DifferentialIncomeService implements classic differential (Upline - below slab) & A->B->C compression/blocking', async () => {
+  it('4. DifferentialIncomeService implements Option A (Eligible ROI Base * (Downline - Upline)) & A->B->C blocking', async () => {
     assert.equal(REV9_DIFFERENTIAL_RANKS.length, 10); // Rank 0..9
-    const calc = computeDifferentialAmount4('300.0000', 20, 30);
+    const calc = computeDifferentialAmount4('300.0000', 30, 20);
     assert.equal(calc.appliedPct, 10);
     assert.equal(calc.amountUsdt, '30.0000');
 
-    // Chain: Downline (Rank 0 = 0%) -> Mid (Rank 4 = 25%) -> LowerUpline (Rank 2 = 15%) -> Top (Rank 6 = 35%)
-    // Mid gets (25%-0%)=25%, LowerUpline is BLOCKED by Mid (slab below it is 25% > its 15%),
-    // Top gets the increment above Mid: (35%-25%)=10%.
+    // Chain: Downline (Rank 6 = 30%) -> Mid (Rank 4 = 20%) -> LowerUpline (Rank 2 = 10%) -> Top (Rank 6 = 30%)
+    // Mid gets 10%, LowerUpline is BLOCKED by Mid (Rank 4 >= Rank 2), Top is BLOCKED (>= Downline).
     const users = new Map([
-      ['u-down', { id: 'u-down', sponsorId: 'u-mid', differentialRankId: 0 }],
+      ['u-down', { id: 'u-down', sponsorId: 'u-mid', differentialRankId: 6 }],
       ['u-mid', { id: 'u-mid', isActive: true, sponsorId: 'u-low', differentialRankId: 4 }],
       ['u-low', { id: 'u-low', isActive: true, sponsorId: 'u-top', differentialRankId: 2 }],
       ['u-top', { id: 'u-top', isActive: true, sponsorId: null, differentialRankId: 6 }],
@@ -235,21 +234,20 @@ describe('Stage 2C-3 Rev 9 Income Modules (Unit Tests)', () => {
 
     assert.equal(res.length, 3);
     assert.equal(res[0].uplineId, 'u-mid');
-    assert.equal(res[0].creditedUsdt, '75.0000');
+    assert.equal(res[0].creditedUsdt, '30.0000');
     assert.equal(res[0].blocked, false);
     assert.equal(res[1].uplineId, 'u-low');
     assert.equal(res[1].blocked, true);
     assert.equal(res[1].creditedUsdt, '0.0000');
     assert.equal(res[2].uplineId, 'u-top');
-    assert.equal(res[2].blocked, false);
-    assert.equal(res[2].creditedUsdt, '30.0000');
-    assert.equal(snapshots[0].appliedDifferentialPct, '25.00');
-    assert.equal(blockedLedgers.length, 1);
+    assert.equal(res[2].blocked, true);
+    assert.equal(snapshots[0].appliedDifferentialPct, '10.00');
+    assert.equal(blockedLedgers.length, 2);
     assert.equal(blockedLedgers[0].entryStatus, 'BLOCKED');
     assert.equal(blockedLedgers[0].doubleEntryBatchId, null);
     assert.equal(blockedWalletIncrements.length, 1);
     assert.equal(blockedWalletIncrements[0].userId, 'u-low');
-    assert.equal(blockedWalletIncrements[0].amount, '45.0000');
+    assert.equal(blockedWalletIncrements[0].amount, '60.0000');
   });
 
   it('5. SameRankExtraService credits 20% only for direct downline on exact same rank', async () => {
@@ -289,10 +287,10 @@ describe('Stage 2C-3 Rev 9 Income Modules (Unit Tests)', () => {
   });
 
   it('7. DifferentialIncomeService skips inactive intermediate (neither receives nor blocks)', async () => {
-    // Downline R0 (0%) -> Mid R4 INACTIVE -> Top R2 (15%): Top must be PAID (15-0=15%),
+    // Downline R6 (30%) -> Mid R4 INACTIVE -> Top R2 (10%): Top must be PAID (30-10=20%),
     // Mid receives nothing and blocks nothing.
     const users = new Map([
-      ['u-down', { id: 'u-down', sponsorId: 'u-mid', differentialRankId: 0, isActive: true }],
+      ['u-down', { id: 'u-down', sponsorId: 'u-mid', differentialRankId: 6, isActive: true }],
       ['u-mid', { id: 'u-mid', isActive: false, sponsorId: 'u-top', differentialRankId: 4, isWorking: false }],
       ['u-top', { id: 'u-top', isActive: true, sponsorId: null, differentialRankId: 2, isWorking: false }],
     ]);
@@ -324,7 +322,7 @@ describe('Stage 2C-3 Rev 9 Income Modules (Unit Tests)', () => {
       actorId: 'sys',
     });
 
-    assert.deepEqual(credited, [{ userId: 'u-top', amount: '45.0000' }]);
+    assert.deepEqual(credited, [{ userId: 'u-top', amount: '60.0000' }]);
     assert.equal(res.length, 1);
     assert.equal(res[0].uplineId, 'u-top');
     assert.equal(res[0].blocked, false);
@@ -453,10 +451,10 @@ describe('Stage 2C-3 Rev 9 Income Modules (Unit Tests)', () => {
       );
     }
 
-    // Differential (classic): positive only when upline slab exceeds the slab below them.
+    // Differential: positive only when downline slab exceeds the blocking upline slab.
     assert.deepEqual(computeDifferentialAmount4('1000.0000', 20, 20), { appliedPct: 0, amountUsdt: '0.0000' });
-    assert.deepEqual(computeDifferentialAmount4('1000.0000', 10, 25), { appliedPct: 15, amountUsdt: '150.0000' });
-    assert.deepEqual(computeDifferentialAmount4('1000.0000', 25, 10), { appliedPct: 0, amountUsdt: '0.0000' });
+    assert.deepEqual(computeDifferentialAmount4('1000.0000', 10, 25), { appliedPct: 0, amountUsdt: '0.0000' });
+    assert.deepEqual(computeDifferentialAmount4('1000.0000', 25, 10), { appliedPct: 15, amountUsdt: '150.0000' });
 
     // Differential rank slabs strictly increase with rank.
     for (let i = 1; i < REV9_DIFFERENTIAL_RANKS.length; i += 1) {
