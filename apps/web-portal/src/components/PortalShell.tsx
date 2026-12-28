@@ -193,6 +193,8 @@ const MEMBER_GROUPS: NavGroup[] = [
 const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: '/admin', label: 'Control Room', icon: 'grid' },
   { href: '/admin/members', label: 'Members & View-As', icon: 'users' },
+  { href: '/admin/account-control', label: 'Account Control', icon: 'shield' },
+  { href: '/admin/wallet-address', label: 'Wallet Addresses', icon: 'wallet' },
   { href: '/admin/finance', label: 'Deposits & Payouts', icon: 'wallet' },
   { href: '/admin/income', label: 'Income Monitoring', icon: 'chart' },
   { href: '/admin/champion-pool', label: 'Champion Pool (100D)', icon: 'trophy' },

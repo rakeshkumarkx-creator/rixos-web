@@ -159,9 +159,14 @@ export class WithdrawalsService implements OnModuleInit, OnModuleDestroy {
         typeof tx.user?.findUnique === 'function'
           ? await tx.user.findUnique({
               where: { id: params.userId },
-              select: { transactionPasswordHash: true },
+              select: { transactionPasswordHash: true, isWithdrawalFrozen: true },
             })
           : null;
+      if (account?.isWithdrawalFrozen) {
+        throw new BadRequestException(
+          'Withdrawals are blocked for this account. Please contact support.',
+        );
+      }
       // (tx.user is always present on the real Prisma client; the typeof
       // guard only keeps legacy unit-test doubles without a user table working.)
       if (typeof tx.user?.findUnique === 'function' && !account?.transactionPasswordHash) {

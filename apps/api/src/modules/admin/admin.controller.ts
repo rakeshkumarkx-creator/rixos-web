@@ -66,6 +66,38 @@ export class AdminController {
     });
   }
 
+  @Get('dashboard-summary')
+  getDashboardSummary() {
+    return this.adminService.getDashboardSummary();
+  }
+
+  @Get('account-control')
+  listAccountControl(
+    @Query('search') search?: string,
+    @Query('blockedOnly') blockedOnly?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.adminService.listAccountControl({
+      search,
+      blockedOnly: blockedOnly === 'true',
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
+  @Patch('members/:id/withdrawal-block')
+  setWithdrawalBlock(
+    @Param('id') memberId: string,
+    @Body() body: { blocked: boolean; reason?: string },
+    @Req() req: { user: AuthenticatedUser },
+  ) {
+    return this.adminService.setWithdrawalBlock({
+      memberId,
+      blocked: body.blocked,
+      reason: body.reason,
+      actorId: req.user.userId,
+    });
+  }
+
   @Patch('members/:id/profile')
   updateMemberProfile(
     @Param('id') memberId: string,

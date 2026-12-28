@@ -25,6 +25,31 @@ interface ByTypeRow {
   entries: number;
 }
 
+interface LedgerRow {
+  id: string;
+  transactionDate: string;
+  incomeType: string;
+  incomeAmount: string;
+  entryStatus: string;
+  roiPercentage: string | null;
+  member: { username: string; referralCode: string } | null;
+  downline: { username: string; referralCode: string } | null;
+}
+
+interface LedgerResponse {
+  incomeType: string;
+  period: string;
+  totals: {
+    rows: number;
+    earnedUsdt: string;
+    creditedUsdt: string;
+    blockedCount: number;
+    blockedUsdt: string;
+  };
+  hasMore: boolean;
+  rows: LedgerRow[];
+}
+
 const INCOME_TYPES: Array<{ key: string; label: string }> = [
   { key: 'PERSONAL_ROI', label: 'Personal ROI' },
   { key: 'DIRECT_REFERRAL', label: 'Direct Referral' },
@@ -43,6 +68,46 @@ export default function AdminIncomeMonitoringPage() {
   const [typeError, setTypeError] = useState<string | null>(null);
 
   const [period, setPeriod] = useState<'daily' | 'monthly'>('monthly');
+  const [ledgerRows, setLedgerRows] = useState<LedgerRow[]>([]);
+  const [ledgerTotals, setLedgerTotals] = useState<LedgerResponse['totals'] | null>(null);
+  const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [ledgerError, setLedgerError] = useState<string | null>(null);
+  const [ledgerHasMore, setLedgerHasMore] = useState(false);
+  const [ledgerFrom, setLedgerFrom] = useState('');
+  const [ledgerTo, setLedgerTo] = useState('');
+  const [ledgerSearch, setLedgerSearch] = useState('');
+
+  const loadLedger = async (offset: number) => {
+    setLedgerLoading(true);
+    setLedgerError(null);
+    try {
+      const qs = new URLSearchParams({
+        incomeType: activeType,
+        period,
+        limit: '25',
+        offset: String(offset),
+      });
+      if (ledgerFrom) qs.set('from', ledgerFrom);
+      if (ledgerTo) qs.set('to', ledgerTo);
+      if (ledgerSearch.trim()) qs.set('search', ledgerSearch.trim());
+      const res = await apiFetch<LedgerResponse>(`/admin/income-reports/by-type/ledger?${qs.toString()}`);
+      setLedgerTotals(res.totals);
+      setLedgerHasMore(res.hasMore);
+      setLedgerRows((prev) => (offset === 0 ? res.rows : [...prev, ...res.rows]));
+      setLedgerOffset(offset);
+    } catch (err) {
+      setLedgerError(err instanceof Error ? err.message : 'Failed to load ledger detail.');
+    } finally {
+      setLedgerLoading(false);
+    }
+  };
+
+  const [ledgerOffset, setLedgerOffset] = useState(0);
+
+  useEffect(() => {
+    void loadLedger(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeType, period]);
 
   useEffect(() => {
     let cancelled = false;
@@ -230,6 +295,105 @@ export default function AdminIncomeMonitoringPage() {
               ))}
             </div>
           )}
+
+          <div className="mt-5 border-t border-white/10 pt-4">
+            <h3 className="text-sm font-bold text-white">Ledger Detail</h3>
+            <p className="mt-0.5 text-xs text-slate-400">
+              One row per credit for {INCOME_TYPES.find((t) => t.key === activeType)?.label ?? ''} — date, member, amount and status.
+            </p>
+            {ledgerTotals && (
+              <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+                <div className="rounded-xl bg-[#120d24]/90 p-3">
+                  <div className="text-[10px] text-slate-400">Rows</div>
+                  <div className="text-sm font-extrabold text-white">{ledgerTotals.rows}</div>
+                </div>
+                <div className="rounded-xl bg-[#120d24]/90 p-3">
+                  <div className="text-[10px] text-slate-400">Earned</div>
+                  <div className="text-sm font-extrabold text-white">${formatUsdtDisplay(ledgerTotals.earnedUsdt)} USDT</div>
+                </div>
+                <div className="rounded-xl bg-[#120d24]/90 p-3">
+                  <div className="text-[10px] text-slate-400">Credited</div>
+                  <div className="text-sm font-extrabold text-emerald-300">${formatUsdtDisplay(ledgerTotals.creditedUsdt)} USDT</div>
+                </div>
+                <div className="rounded-xl bg-[#120d24]/90 p-3">
+                  <div className="text-[10px] text-slate-400">Blocked</div>
+                  <div className="text-sm font-extrabold text-rose-300">
+                    {ledgerTotals.blockedCount} · ${formatUsdtDisplay(ledgerTotals.blockedUsdt)}
+                  </div>
+                </div>
+              </div>
+            )}
+            <div className="mt-3 flex flex-wrap items-end gap-2">
+              <label className="text-[11px] text-slate-400">
+                From Date
+                <input type="date" value={ledgerFrom} onChange={(e) => setLedgerFrom(e.target.value)} className="mt-1 block rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white" />
+              </label>
+              <label className="text-[11px] text-slate-400">
+                To Date
+                <input type="date" value={ledgerTo} onChange={(e) => setLedgerTo(e.target.value)} className="mt-1 block rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white" />
+              </label>
+              <label className="text-[11px] text-slate-400">
+                Member
+                <input value={ledgerSearch} onChange={(e) => setLedgerSearch(e.target.value)} placeholder="Name, Referral ID or Member ID" className="mt-1 block w-52 max-w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500" />
+              </label>
+              <button
+                type="button"
+                disabled={ledgerLoading}
+                onClick={() => void loadLedger(0)}
+                className="rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 px-4 py-2 text-xs font-bold text-white transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40"
+              >
+                {ledgerLoading ? 'Loading…' : 'Filter'}
+              </button>
+            </div>
+            {ledgerError && (
+              <div className="mt-3 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+                {ledgerError}
+              </div>
+            )}
+            {ledgerLoading && ledgerRows.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-300">Loading ledger…</p>
+            ) : ledgerRows.length === 0 ? (
+              <p className="py-4 text-center text-xs text-slate-400">No ledger rows for this selection yet.</p>
+            ) : (
+              <>
+                <div className="mt-2 divide-y divide-white/[0.06]">
+                  {ledgerRows.map((r) => (
+                    <div key={r.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                      <div className="min-w-0">
+                        <span className="truncate font-bold text-white">{r.member?.username ?? r.id.slice(0, 8)}</span>
+                        {r.member?.referralCode && (
+                          <span className="ml-1.5 font-mono text-[10px] font-bold text-[#C084FC]">{r.member.referralCode}</span>
+                        )}
+                        <span className="block text-[10px] text-slate-500">
+                          {new Date(r.transactionDate).toLocaleString()}
+                          {r.downline ? ` · from ${r.downline.username}` : ''}
+                          {r.roiPercentage ? ` · ${r.roiPercentage}%` : ''}
+                        </span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${r.entryStatus === 'CREDITED' ? 'border border-emerald-400/50 bg-emerald-500/15 text-emerald-200' : r.entryStatus === 'BLOCKED' ? 'border border-rose-400/50 bg-rose-500/15 text-rose-200' : 'border border-slate-400/40 bg-slate-500/15 text-slate-300'}`}>
+                          {r.entryStatus}
+                        </span>
+                        <span className={`font-black ${r.entryStatus === 'BLOCKED' ? 'text-rose-300' : r.entryStatus === 'REVERSED' ? 'text-slate-400 line-through' : 'text-emerald-300'}`}>
+                          ${formatUsdtDisplay(r.incomeAmount)} USDT
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {ledgerHasMore && (
+                  <button
+                    type="button"
+                    disabled={ledgerLoading}
+                    onClick={() => void loadLedger(ledgerOffset + 25)}
+                    className="mt-3 w-full rounded-xl border border-purple-400/40 bg-purple-500/15 px-4 py-2.5 text-xs font-bold text-purple-100 transition hover:bg-purple-500/25 disabled:opacity-40"
+                  >
+                    {ledgerLoading ? 'Loading…' : 'Load More'}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         </section>
 
         {searched && !loading && rows.length === 0 && !error && (

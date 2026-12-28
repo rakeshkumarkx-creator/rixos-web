@@ -249,3 +249,118 @@ describe('IncomeReportsService.getByTypeMembers', () => {
     );
   });
 });
+
+describe('AdminService.setWithdrawalBlock', () => {
+  it('toggles withdrawal block with audit', async () => {
+    const { svc, users, audits } = makeService();
+    const res = await svc.setWithdrawalBlock({ memberId: 'u2', blocked: true, actorId: 'admin-1' });
+    assert.equal(res.isWithdrawalFrozen, true);
+    assert.equal(users.get('u2')?.isWithdrawalFrozen, true);
+    assert.equal(audits.some((a) => a.action === 'ADMIN_WITHDRAWAL_BLOCK_TOGGLED'), true);
+  });
+
+  it('rejects blocking own admin account', async () => {
+    const { svc } = makeService();
+    await assert.rejects(
+      () => svc.setWithdrawalBlock({ memberId: 'admin-1', blocked: true, actorId: 'admin-1' }),
+      /own admin account/,
+    );
+  });
+});
+
+describe('AdminService.listAccountControl', () => {
+  it('returns rows with sponsor and blocked count', async () => {
+    const rows = [
+      {
+        id: 'u1',
+        username: 'member1',
+        referralCode: 'RXU1',
+        bep20WalletAddress: WALLET_A,
+        isActive: true,
+        isWithdrawalFrozen: false,
+        createdAt: new Date(),
+        sponsor: null,
+      },
+      {
+        id: 'u2',
+        username: 'member2',
+        referralCode: 'RXU2',
+        bep20WalletAddress: null,
+        isActive: true,
+        isWithdrawalFrozen: true,
+        createdAt: new Date(),
+        sponsor: { id: 'u1', username: 'member1', referralCode: 'RXU1', bep20WalletAddress: WALLET_A },
+      },
+    ];
+    const prismaMock = {
+      user: {
+        findMany: async () => rows,
+        count: async () => 1,
+      },
+    };
+    const svc = new AdminService(prismaMock as never, {} as never, {} as never);
+    const res = await svc.listAccountControl({});
+    assert.equal(res.blockedCount, 1);
+    assert.equal(res.rows.length, 2);
+    assert.equal(res.rows[1].sponsorWalletAddress, WALLET_A);
+    assert.equal(res.rows[1].isWithdrawalFrozen, true);
+  });
+});
+
+describe('IncomeReportsService.getByTypeLedger', () => {
+  it('maps ledger rows and status totals with pagination flag', async () => {
+    const dec = (v: string) => ({ toString: () => v });
+    const prismaMock = {
+      incomeLedger: {
+        findMany: async () => [
+          {
+            id: 'l1',
+            transactionDate: new Date('2026-12-28T00:40:00Z'),
+            incomeAmount: dec('5.0000'),
+            entryStatus: 'CREDITED',
+            incomeType: 'DIFFERENTIAL_INCOME',
+            roiPercentage: dec('10.0000'),
+            member: { username: 'member1', referralCode: 'RXU1' },
+            downline: { username: 'member2', referralCode: 'RXU2' },
+          },
+          {
+            id: 'l2',
+            transactionDate: new Date('2026-12-28T00:41:00Z'),
+            incomeAmount: dec('1.5000'),
+            entryStatus: 'BLOCKED',
+            incomeType: 'DIFFERENTIAL_INCOME',
+            roiPercentage: dec('15.0000'),
+            member: { username: 'member2', referralCode: 'RXU2' },
+            downline: null,
+          },
+          {
+            id: 'l3',
+            transactionDate: new Date('2026-12-28T00:42:00Z'),
+            incomeAmount: dec('2.5000'),
+            entryStatus: 'CREDITED',
+            incomeType: 'DIFFERENTIAL_INCOME',
+            roiPercentage: dec('10.0000'),
+            member: { username: 'member2', referralCode: 'RXU2' },
+            downline: null,
+          },
+        ],
+        count: async () => 5,
+        groupBy: async () => [
+          { entryStatus: 'CREDITED', _sum: { incomeAmount: dec('100.0000') }, _count: { _all: 40 } },
+          { entryStatus: 'BLOCKED', _sum: { incomeAmount: dec('20.0000') }, _count: { _all: 5 } },
+        ],
+      },
+    };
+    const svc = new IncomeReportsService(prismaMock as never);
+    const res = await svc.getByTypeLedger({ incomeType: 'DIFFERENTIAL_INCOME', period: 'monthly', limit: 2, offset: 0 });
+    assert.equal(res.rows.length, 2);
+    assert.equal(res.hasMore, true);
+    assert.equal(res.totals.rows, 5);
+    assert.equal(res.totals.creditedUsdt, '100.0000');
+    assert.equal(res.totals.earnedUsdt, '120.0000');
+    assert.equal(res.totals.blockedCount, 5);
+    assert.equal(res.totals.blockedUsdt, '20.0000');
+    assert.equal(res.rows[0].member?.username, 'member1');
+    assert.equal(res.rows[0].downline?.username, 'member2');
+  });
+});

@@ -171,6 +171,111 @@ export class IncomeReportsService {
     }));
   }
 
+  /**
+   * Admin per-type ledger detail (Voltera-style): KPI totals plus paged
+   * rows for one income type, with optional date range and member search.
+   */
+  async getByTypeLedger(params: {
+    incomeType: string;
+    period: ReportPeriod;
+    search?: string;
+    from?: string;
+    to?: string;
+    limit?: number;
+    offset?: number;
+  }) {
+    const validTypes = REPORT_TYPES.flatMap((t) => t.incomeTypes) as string[];
+    if (!validTypes.includes(params.incomeType)) {
+      throw new BadRequestException('Invalid income type.');
+    }
+    const now = new Date();
+    const periodStart =
+      params.period === 'daily'
+        ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+        : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const from = this.parseDateBound(params.from, 'from') ?? periodStart;
+    const to = this.parseDateBound(params.to, 'to');
+    const search = params.search?.trim();
+    const limit = Math.min(Math.max(Number(params.limit) || 25, 1), 100);
+    const offset = Math.max(Number(params.offset) || 0, 0);
+
+    const where: Record<string, unknown> = {
+      incomeType: params.incomeType as IncomeType,
+      transactionDate: { gte: from, ...(to ? { lte: to } : {}) },
+      ...(search
+        ? {
+            OR: [
+              { memberId: { contains: search } },
+              {
+                member: {
+                  OR: [
+                    { username: { contains: search, mode: 'insensitive' as const } },
+                    { referralCode: { contains: search, mode: 'insensitive' as const } },
+                  ],
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+
+    const [rows, totalCount, statusGroups] = await Promise.all([
+      this.prisma.incomeLedger.findMany({
+        where: where as never,
+        orderBy: { transactionDate: 'desc' },
+        skip: offset,
+        take: limit + 1,
+        select: {
+          id: true,
+          transactionDate: true,
+          incomeAmount: true,
+          entryStatus: true,
+          incomeType: true,
+          roiPercentage: true,
+          member: { select: { username: true, referralCode: true } },
+          downline: { select: { username: true, referralCode: true } },
+        },
+      }),
+      this.prisma.incomeLedger.count({ where: where as never }),
+      this.prisma.incomeLedger.groupBy({
+        by: ['entryStatus'],
+        where: where as never,
+        _sum: { incomeAmount: true },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const byStatus = new Map(statusGroups.map((g) => [g.entryStatus, g]));
+    const sumOf = (s: string) =>
+      formatUsdt4(parseNonNegativeUsdt4(byStatus.get(s as never)?._sum.incomeAmount?.toString() ?? '0'));
+    const creditedScaled = parseNonNegativeUsdt4(byStatus.get('CREDITED' as never)?._sum.incomeAmount?.toString() ?? '0');
+    const blockedScaled = parseNonNegativeUsdt4(byStatus.get('BLOCKED' as never)?._sum.incomeAmount?.toString() ?? '0');
+
+    const hasMore = offset + rows.length > limit && totalCount > offset + limit;
+    return {
+      incomeType: params.incomeType,
+      period: params.period,
+      totals: {
+        rows: totalCount,
+        earnedUsdt: formatUsdt4(creditedScaled + blockedScaled),
+        creditedUsdt: formatUsdt4(creditedScaled),
+        blockedCount: byStatus.get('BLOCKED' as never)?._count._all ?? 0,
+        blockedUsdt: formatUsdt4(blockedScaled),
+      },
+      hasMore,
+      rows: rows.slice(0, limit).map((r) => ({
+        id: r.id,
+        transactionDate: r.transactionDate,
+        incomeType: r.incomeType,
+        incomeAmount: r.incomeAmount.toString(),
+        entryStatus: r.entryStatus,
+        roiPercentage: r.roiPercentage?.toString() ?? null,
+        member: r.member,
+        downline: r.downline,
+      })),
+    };
+  }
+
   async listTransactions(params: {
     userId?: string;
     incomeType?: string;

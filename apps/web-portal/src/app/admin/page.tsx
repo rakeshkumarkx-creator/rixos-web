@@ -44,8 +44,58 @@ interface FundsSummary {
   treasuryBalance: string;
 }
 
+interface DashboardSummary {
+  members: { total: number; active: number; inactive: number; blocked: number };
+  wallets: {
+    todayInFundUsdt: string;
+    totalInFundUsdt: string;
+    todayPackagesUsdt: string;
+    totalPackagesUsdt: string;
+    totalPackagesCount: number;
+    totalInWalletsUsdt: string;
+  };
+  incomes: {
+    totalIncomeUsdt: string;
+    personalRoiUsdt: string;
+    directReferralUsdt: string;
+    generationLevelUsdt: string;
+    excellenceAwardUsdt: string;
+    teamBusinessRewardUsdt: string;
+    differentialIncomeUsdt: string;
+    sameRankExtraUsdt: string;
+    championPoolPayoutUsdt: string;
+  };
+  withdrawals: {
+    todayGrossUsdt: string;
+    todayNetUsdt: string;
+    totalGrossUsdt: string;
+    totalNetUsdt: string;
+    totalDeductionUsdt: string;
+    pendingCount: number;
+  };
+  dailyVolume: {
+    today: { totalVolumeUsdt: string; stakes: number; clients: number };
+    period14DaysUsdt: string;
+    bestDay: { date: string; totalVolumeUsdt: string };
+    allTime: { totalVolumeUsdt: string; stakes: number };
+    days: Array<{ date: string; totalVolumeUsdt: string; stakes: number; clients: number }>;
+  };
+}
+
+function StatCard({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
+  return (
+    <div className="rounded-2xl bg-black/40 px-3 py-3">
+      <div className={`truncate text-base font-black sm:text-lg ${tone ?? 'text-white'}`}>{value}</div>
+      <div className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">{label}</div>
+      {sub && <div className="mt-0.5 text-[10px] text-slate-500">{sub}</div>}
+    </div>
+  );
+}
+
 const ADMIN_SECTIONS = [
   { href: '/admin/members', title: 'Member Control & View-As', desc: 'Search, freeze/activate, wallet adjust, password reset.', icon: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></> },
+  { href: '/admin/account-control', title: 'Account Control', desc: 'Login status and withdrawal block per member.', icon: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></> },
+  { href: '/admin/wallet-address', title: 'Wallet Addresses', desc: 'Every member bound wallet address in one list, with update.', icon: <><path d="M3 7a2 2 0 0 1 2-2h13v3M3 7v10a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z" /><path d="M16.5 13.5h.01" /></> },
   { href: '/admin/finance', title: 'Deposits & Withdrawals', desc: 'Verify deposits, approve/reject withdrawals (90/5/5).', icon: <><path d="M3 7a2 2 0 0 1 2-2h13v3M3 7v10a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z" /><path d="M16.5 13.5h.01" /></> },
   { href: '/admin/settings', title: 'Plan, Rates & Banner Control', desc: 'Edit ROI rates, differential/generation rates, caps, fees & banners.', icon: <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></> },
   { href: '/admin/income', title: 'Income Monitoring', desc: 'Platform income reports by member and stream.', icon: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></> },
@@ -61,6 +111,7 @@ function pct(part: number, whole: number): number {
 export default function SuperAdminPanelPage() {
   const [data, setData] = useState<AdminOverview | null>(null);
   const [funds, setFunds] = useState<FundsSummary | null>(null);
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,12 +119,14 @@ export default function SuperAdminPanelPage() {
     setLoading(true);
     setError(null);
     try {
-      const [ov, fn] = await Promise.all([
+      const [ov, fn, sm] = await Promise.all([
         apiFetch<AdminOverview>('/admin/overview'),
         apiFetch<FundsSummary>('/admin/funds/summary').catch(() => null),
+        apiFetch<DashboardSummary>('/admin/dashboard-summary').catch(() => null),
       ]);
       setData(ov);
       setFunds(fn);
+      setSummary(sm);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load admin overview.');
     } finally {
@@ -142,6 +195,129 @@ export default function SuperAdminPanelPage() {
           </div>
         ) : (
           <>
+            {summary && (
+              <>
+                {/* Quick actions */}
+                <div className="flex flex-wrap gap-2">
+                  <Link href="/admin/finance" className="rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white transition hover:brightness-110 active:scale-[0.98]">
+                    Withdrawal Requests
+                  </Link>
+                  <Link href="/admin/members" className="rounded-xl border border-purple-400/40 bg-purple-500/10 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-purple-100 transition hover:bg-purple-500/20 active:scale-[0.98]">
+                    Members
+                  </Link>
+                  <Link href="/admin/income" className="rounded-xl border border-purple-400/40 bg-purple-500/10 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-purple-100 transition hover:bg-purple-500/20 active:scale-[0.98]">
+                    Income by Type
+                  </Link>
+                </div>
+
+                {/* Members */}
+                <section aria-label="Members summary">
+                  <div className="mb-2 flex items-center gap-3">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-400">Members</span>
+                    <span className="h-px flex-1 bg-white/10" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                    <StatCard label="Total Members" value={String(summary.members.total)} />
+                    <StatCard label="Total Active" tone="text-emerald-300" value={String(summary.members.active)} />
+                    <StatCard label="Total Inactive" tone="text-amber-200" value={String(summary.members.inactive)} />
+                    <StatCard label="Total Blocked" tone="text-rose-300" value={String(summary.members.blocked)} sub="Withdrawal-blocked accounts" />
+                  </div>
+                </section>
+
+                {/* Wallets & Packages */}
+                <section aria-label="Wallets and packages summary">
+                  <div className="mb-2 flex items-center gap-3">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-400">Wallets &amp; Packages</span>
+                    <span className="h-px flex-1 bg-white/10" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
+                    <StatCard label="Today's In Fund Wallet" value={`$${formatUsdtDisplay(summary.wallets.todayInFundUsdt)}`} sub="Verified deposits today" />
+                    <StatCard label="Total In Fund Wallet" value={`$${formatUsdtDisplay(summary.wallets.totalInFundUsdt)}`} sub="All-time verified deposits" />
+                    <StatCard label="Today's Packages" value={`$${formatUsdtDisplay(summary.wallets.todayPackagesUsdt)}`} sub="Activated today" />
+                    <StatCard label="Total Packages" value={`$${formatUsdtDisplay(summary.wallets.totalPackagesUsdt)}`} sub={`${summary.wallets.totalPackagesCount} package(s), all members`} />
+                    <StatCard label="Total In Wallets" tone="text-violet-200" value={`$${formatUsdtDisplay(summary.wallets.totalInWalletsUsdt)}`} sub="Member wallet balances" />
+                  </div>
+                </section>
+
+                {/* Incomes */}
+                <section aria-label="Income summary">
+                  <div className="mb-2 flex items-center gap-3">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-400">Incomes</span>
+                    <span className="h-px flex-1 bg-white/10" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                    <StatCard label="Total Income (all streams)" tone="text-emerald-300" value={`$${formatUsdtDisplay(summary.incomes.totalIncomeUsdt)}`} />
+                    <StatCard label="Total ROI Income" value={`$${formatUsdtDisplay(summary.incomes.personalRoiUsdt)}`} />
+                    <StatCard label="Total Direct Referral" value={`$${formatUsdtDisplay(summary.incomes.directReferralUsdt)}`} />
+                    <StatCard label="Total Generation Level" value={`$${formatUsdtDisplay(summary.incomes.generationLevelUsdt)}`} />
+                    <StatCard label="Total Excellence Award" value={`$${formatUsdtDisplay(summary.incomes.excellenceAwardUsdt)}`} />
+                    <StatCard label="Total Team Business Reward" value={`$${formatUsdtDisplay(summary.incomes.teamBusinessRewardUsdt)}`} />
+                    <StatCard label="Total Differential Income" value={`$${formatUsdtDisplay(summary.incomes.differentialIncomeUsdt)}`} />
+                    <StatCard label="Total Same Rank Extra" value={`$${formatUsdtDisplay(summary.incomes.sameRankExtraUsdt)}`} />
+                    <StatCard label="Total Champion Pool" value={`$${formatUsdtDisplay(summary.incomes.championPoolPayoutUsdt)}`} />
+                  </div>
+                </section>
+
+                {/* Withdrawals */}
+                <section aria-label="Withdrawals summary">
+                  <div className="mb-2 flex items-center gap-3">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-400">Withdrawals</span>
+                    <span className="h-px flex-1 bg-white/10" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+                    <StatCard label="Today's Withdrawal (gross)" value={`$${formatUsdtDisplay(summary.withdrawals.todayGrossUsdt)}`} />
+                    <StatCard label="Total Withdrawal (gross)" value={`$${formatUsdtDisplay(summary.withdrawals.totalGrossUsdt)}`} />
+                    <StatCard label="Withdrawal Net Amount" value={`$${formatUsdtDisplay(summary.withdrawals.totalNetUsdt)}`} />
+                    <StatCard label="Deduction on Withdrawal" value={`$${formatUsdtDisplay(summary.withdrawals.totalDeductionUsdt)}`} sub="10% total fees" />
+                    <StatCard label="Pending Requests" tone="text-amber-200" value={String(summary.withdrawals.pendingCount)} />
+                  </div>
+                </section>
+
+                {/* Daily Business Volume */}
+                <section className="wo-admin-card rixos-enter rounded-3xl p-4 sm:p-5" aria-label="Daily business volume">
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <h2 className="text-sm font-black text-white">Daily Total Business Volume</h2>
+                    <span className="text-[10px] text-slate-400">Last 14 days · package activation volume</span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+                    <StatCard label="Today's Volume" value={`$${formatUsdtDisplay(summary.dailyVolume.today.totalVolumeUsdt)}`} sub={`${summary.dailyVolume.today.stakes} stake(s) by ${summary.dailyVolume.today.clients} client(s)`} />
+                    <StatCard label="Last 14 Days" value={`$${formatUsdtDisplay(summary.dailyVolume.period14DaysUsdt)}`} sub="Platform-wide" />
+                    <StatCard label="Best Day" value={`$${formatUsdtDisplay(summary.dailyVolume.bestDay.totalVolumeUsdt)}`} sub={summary.dailyVolume.bestDay.date || '—'} />
+                    <StatCard label="All-Time Volume" value={`$${formatUsdtDisplay(summary.dailyVolume.allTime.totalVolumeUsdt)}`} sub={`${summary.dailyVolume.allTime.stakes} stake(s) total`} />
+                  </div>
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="w-full min-w-[420px] text-left text-xs">
+                      <thead>
+                        <tr className="text-[10px] uppercase tracking-wider text-slate-500">
+                          <th className="py-1.5 pr-3 font-bold">Date</th>
+                          <th className="py-1.5 pr-3 text-right font-bold">Total Volume</th>
+                          <th className="py-1.5 pr-3 text-right font-bold">Stakes</th>
+                          <th className="py-1.5 text-right font-bold">Clients</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/[0.06]">
+                        {summary.dailyVolume.days.map((d) => (
+                          <tr key={d.date} className="text-slate-300">
+                            <td className="py-1.5 pr-3">{new Date(`${d.date}T00:00:00Z`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' })}</td>
+                            <td className="py-1.5 pr-3 text-right font-bold text-white">${formatUsdtDisplay(d.totalVolumeUsdt)}</td>
+                            <td className="py-1.5 pr-3 text-right">{d.stakes}</td>
+                            <td className="py-1.5 text-right">{d.clients}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr className="border-t border-white/10 text-slate-200">
+                          <td className="py-1.5 pr-3 font-black uppercase tracking-wider text-[10px]">Period Total</td>
+                          <td className="py-1.5 pr-3 text-right font-black text-white">${formatUsdtDisplay(summary.dailyVolume.period14DaysUsdt)}</td>
+                          <td colSpan={2} />
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                  <p className="mt-2 text-[10px] text-slate-500">Volume is counted on the activation date. Only Active clients carry volume.</p>
+                </section>
+              </>
+            )}
             {/* Bento Row 1: Operator / Treasury / Pending Queue */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <section className="wo-admin-card rixos-enter rounded-3xl p-4 sm:p-5" aria-label="Operator">

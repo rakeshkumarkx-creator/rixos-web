@@ -82,4 +82,26 @@ export class AdminIncomeReportsController {
       limit: limit ? Number(limit) : undefined,
     });
   }
+
+  @Get('by-type/ledger')
+  async getByTypeLedger(
+    @Query('incomeType') incomeType?: string,
+    @Query('period') period?: string,
+    @Query('search') search?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    const p: ReportPeriod = period === 'monthly' ? 'monthly' : 'daily';
+    return this.reportsService.getByTypeLedger({
+      incomeType: incomeType ?? '',
+      period: p,
+      search: search || undefined,
+      from,
+      to,
+      limit: limit ? Number(limit) : undefined,
+      offset: offset ? Number(offset) : undefined,
+    });
+  }
 }

@@ -111,6 +111,179 @@ export class AdminService {
     };
   }
 
+  async getDashboardSummary() {
+    const now = new Date();
+    const todayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const fourteenDaysAgo = new Date(todayStart.getTime() - 13 * 24 * 60 * 60 * 1000);
+    const dec = (v: unknown): string =>
+      v == null ? '0.0000' : formatUsdt4(parsePositiveUsdt4IfNonZero(v.toString()));
+
+    const [
+      totalUsers,
+      activeUsers,
+      inactiveUsers,
+      blockedUsers,
+      walletAgg,
+      todayDepositsAgg,
+      todayPackagesAgg,
+      totalPackagesAgg,
+      totalPackagesCount,
+      incomeGroups,
+      todayWithdrawalsAgg,
+      totalWithdrawalsAgg,
+      pendingWithdrawalsCount,
+      recentPackages,
+    ] = await Promise.all([
+      this.prisma.user.count(),
+      this.prisma.user.count({ where: { isActive: true } }),
+      this.prisma.user.count({ where: { isActive: false } }),
+      this.prisma.user.count({ where: { isWithdrawalFrozen: true } }),
+      this.prisma.wallet.aggregate({
+        _sum: {
+          mainUsdtBalance: true,
+          personalRoiWallet: true,
+          directLevelWallet: true,
+          differentialWallet: true,
+          sameRankExtraWallet: true,
+          rewardPoolWallet: true,
+          totalDeposited: true,
+          totalWithdrawn: true,
+        },
+      }),
+      this.prisma.depositRequest.aggregate({
+        where: { status: 'VERIFIED', verifiedAt: { gte: todayStart } },
+        _sum: { amountUsdt: true },
+      }),
+      this.prisma.memberPackage.aggregate({
+        where: { activatedAt: { gte: todayStart } },
+        _sum: { amountUsdt: true },
+      }),
+      this.prisma.memberPackage.aggregate({ _sum: { amountUsdt: true } }),
+      this.prisma.memberPackage.count(),
+      this.prisma.incomeLedger.groupBy({
+        by: ['incomeType'],
+        where: { entryStatus: 'CREDITED' },
+        _sum: { incomeAmount: true },
+      }),
+      this.prisma.withdrawalRequest.aggregate({
+        where: { status: TxStatus.COMPLETED, processedAt: { gte: todayStart } },
+        _sum: { grossAmount: true, netUserAmount: true },
+      }),
+      this.prisma.withdrawalRequest.aggregate({
+        where: { status: TxStatus.COMPLETED },
+        _sum: { grossAmount: true, netUserAmount: true },
+      }),
+      this.prisma.withdrawalRequest.count({ where: { status: TxStatus.PENDING } }),
+      this.prisma.memberPackage.findMany({
+        where: { activatedAt: { gte: fourteenDaysAgo } },
+        select: { amountUsdt: true, activatedAt: true, userId: true },
+        orderBy: { activatedAt: 'asc' },
+      }),
+    ]);
+
+    const incomeByType = new Map(incomeGroups.map((g) => [g.incomeType, g._sum.incomeAmount]));
+    const incomeVal = (t: string) => dec(incomeByType.get(t as never));
+    const incomeKeys = [
+      'PERSONAL_ROI',
+      'DIRECT_REFERRAL',
+      'GENERATION_LEVEL',
+      'EXCELLENCE_AWARD',
+      'TEAM_BUSINESS_REWARD',
+      'DIFFERENTIAL_INCOME',
+      'SAME_RANK_EXTRA_20',
+      'CHAMPION_POOL_PAYOUT',
+    ] as const;
+    const totalIncomeScaled = incomeKeys.reduce(
+      (acc, k) => acc + parsePositiveUsdt4IfNonZero(incomeByType.get(k as never)?.toString() ?? '0'),
+      0n,
+    );
+    const totalInWalletsScaled =
+      parsePositiveUsdt4IfNonZero(walletAgg._sum.mainUsdtBalance?.toString() ?? '0') +
+      parsePositiveUsdt4IfNonZero(walletAgg._sum.personalRoiWallet?.toString() ?? '0') +
+      parsePositiveUsdt4IfNonZero(walletAgg._sum.directLevelWallet?.toString() ?? '0') +
+      parsePositiveUsdt4IfNonZero(walletAgg._sum.differentialWallet?.toString() ?? '0') +
+      parsePositiveUsdt4IfNonZero(walletAgg._sum.sameRankExtraWallet?.toString() ?? '0') +
+      parsePositiveUsdt4IfNonZero(walletAgg._sum.rewardPoolWallet?.toString() ?? '0');
+
+    const dayMap = new Map<string, { volume: bigint; stakes: number; clients: Set<string> }>();
+    for (const p of recentPackages) {
+      const key = p.activatedAt.toISOString().slice(0, 10);
+      const cur = dayMap.get(key) ?? { volume: 0n, stakes: 0, clients: new Set<string>() };
+      cur.volume += parsePositiveUsdt4IfNonZero(p.amountUsdt.toString());
+      cur.stakes += 1;
+      cur.clients.add(p.userId);
+      dayMap.set(key, cur);
+    }
+    const days: Array<{ date: string; totalVolumeUsdt: string; stakes: number; clients: number }> = [];
+    let periodVolume = 0n;
+    let bestDay = { date: '', volume: 0n };
+    for (let i = 0; i < 14; i += 1) {
+      const d = new Date(todayStart.getTime() - i * 24 * 60 * 60 * 1000);
+      const key = d.toISOString().slice(0, 10);
+      const cur = dayMap.get(key);
+      const vol = cur?.volume ?? 0n;
+      periodVolume += vol;
+      if (vol > bestDay.volume) bestDay = { date: key, volume: vol };
+      days.push({
+        date: key,
+        totalVolumeUsdt: formatUsdt4(vol),
+        stakes: cur?.stakes ?? 0,
+        clients: cur?.clients.size ?? 0,
+      });
+    }
+    const todayVol = dayMap.get(todayStart.toISOString().slice(0, 10));
+
+    const totalGross = parsePositiveUsdt4IfNonZero(totalWithdrawalsAgg._sum.grossAmount?.toString() ?? '0');
+    const totalNet = parsePositiveUsdt4IfNonZero(totalWithdrawalsAgg._sum.netUserAmount?.toString() ?? '0');
+
+    return {
+      members: {
+        total: totalUsers,
+        active: activeUsers,
+        inactive: inactiveUsers,
+        blocked: blockedUsers,
+      },
+      wallets: {
+        todayInFundUsdt: dec(todayDepositsAgg._sum.amountUsdt),
+        totalInFundUsdt: dec(walletAgg._sum.totalDeposited),
+        todayPackagesUsdt: dec(todayPackagesAgg._sum.amountUsdt),
+        totalPackagesUsdt: dec(totalPackagesAgg._sum.amountUsdt),
+        totalPackagesCount,
+        totalInWalletsUsdt: formatUsdt4(totalInWalletsScaled),
+      },
+      incomes: {
+        totalIncomeUsdt: formatUsdt4(totalIncomeScaled),
+        personalRoiUsdt: incomeVal('PERSONAL_ROI'),
+        directReferralUsdt: incomeVal('DIRECT_REFERRAL'),
+        generationLevelUsdt: incomeVal('GENERATION_LEVEL'),
+        excellenceAwardUsdt: incomeVal('EXCELLENCE_AWARD'),
+        teamBusinessRewardUsdt: incomeVal('TEAM_BUSINESS_REWARD'),
+        differentialIncomeUsdt: incomeVal('DIFFERENTIAL_INCOME'),
+        sameRankExtraUsdt: incomeVal('SAME_RANK_EXTRA_20'),
+        championPoolPayoutUsdt: incomeVal('CHAMPION_POOL_PAYOUT'),
+      },
+      withdrawals: {
+        todayGrossUsdt: dec(todayWithdrawalsAgg._sum.grossAmount),
+        todayNetUsdt: dec(todayWithdrawalsAgg._sum.netUserAmount),
+        totalGrossUsdt: formatUsdt4(totalGross),
+        totalNetUsdt: formatUsdt4(totalNet),
+        totalDeductionUsdt: formatUsdt4(totalGross - totalNet),
+        pendingCount: pendingWithdrawalsCount,
+      },
+      dailyVolume: {
+        today: {
+          totalVolumeUsdt: formatUsdt4(todayVol?.volume ?? 0n),
+          stakes: todayVol?.stakes ?? 0,
+          clients: todayVol?.clients.size ?? 0,
+        },
+        period14DaysUsdt: formatUsdt4(periodVolume),
+        bestDay: { date: bestDay.date, totalVolumeUsdt: formatUsdt4(bestDay.volume) },
+        allTime: { totalVolumeUsdt: dec(totalPackagesAgg._sum.amountUsdt), stakes: totalPackagesCount },
+        days,
+      },
+    };
+  }
+
   async getFundsSummary() {
     const [walletAgg, pendingDeposits, pendingWithdrawals, treasury] = await Promise.all([
       this.prisma.wallet.aggregate({
@@ -514,6 +687,100 @@ export class AdminService {
       : null;
 
     return { ...updated, sponsor };
+  }
+
+  async listAccountControl(params: { search?: string; blockedOnly?: boolean; limit?: number }) {
+    const search = params.search?.trim();
+    const limit = Math.min(Math.max(Number(params.limit) || 100, 1), 250);
+    const [users, blockedCount] = await Promise.all([
+      this.prisma.user.findMany({
+        where: {
+          ...(params.blockedOnly ? { isWithdrawalFrozen: true } : {}),
+          ...(search
+            ? {
+                OR: [
+                  { username: { contains: search, mode: 'insensitive' as const } },
+                  { referralCode: { contains: search, mode: 'insensitive' as const } },
+                  { email: { contains: search, mode: 'insensitive' as const } },
+                  { bep20WalletAddress: { contains: search, mode: 'insensitive' as const } },
+                ],
+              }
+            : {}),
+        },
+        select: {
+          id: true,
+          username: true,
+          referralCode: true,
+          bep20WalletAddress: true,
+          isActive: true,
+          isWithdrawalFrozen: true,
+          createdAt: true,
+          sponsor: {
+            select: { id: true, username: true, referralCode: true, bep20WalletAddress: true },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+      }),
+      this.prisma.user.count({ where: { isWithdrawalFrozen: true } }),
+    ]);
+    return {
+      blockedCount,
+      rows: users.map((u) => ({
+        id: u.id,
+        username: u.username,
+        referralCode: u.referralCode,
+        bep20WalletAddress: u.bep20WalletAddress,
+        isActive: u.isActive,
+        isWithdrawalFrozen: u.isWithdrawalFrozen,
+        sponsorWalletAddress: u.sponsor?.bep20WalletAddress ?? null,
+        sponsor: u.sponsor,
+        createdAt: u.createdAt,
+      })),
+    };
+  }
+
+  async setWithdrawalBlock(params: {
+    memberId: string;
+    blocked: boolean;
+    actorId: string;
+    reason?: string;
+  }) {
+    if (typeof params.blocked !== 'boolean') {
+      throw new BadRequestException('blocked boolean is required.');
+    }
+    if (params.memberId === params.actorId) {
+      throw new BadRequestException('You cannot block withdrawals on your own admin account.');
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: params.memberId },
+      select: { id: true, username: true, isWithdrawalFrozen: true },
+    });
+    if (!user) {
+      throw new NotFoundException(`Member ${params.memberId} not found.`);
+    }
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.user.update({
+        where: { id: user.id },
+        data: { isWithdrawalFrozen: params.blocked },
+        select: { id: true, username: true, isWithdrawalFrozen: true },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: params.actorId,
+          action: 'ADMIN_WITHDRAWAL_BLOCK_TOGGLED',
+          targetType: 'User',
+          targetId: user.id,
+          beforeState: { isWithdrawalFrozen: user.isWithdrawalFrozen },
+          afterState: {
+            isWithdrawalFrozen: saved.isWithdrawalFrozen,
+            reason: params.reason?.trim() || null,
+          },
+        },
+      });
+      return saved;
+    });
+    return updated;
   }
 
   async resetMemberPassword(params: {

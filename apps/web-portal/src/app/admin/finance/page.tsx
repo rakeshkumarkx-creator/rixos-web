@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { isRealMoneyOperationsEnabled } from '@rixos/shared-config';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch, formatUsdtDisplay } from '@/lib/api';
@@ -61,6 +61,39 @@ export default function AdminFinancePage() {
   const [rejectReason, setRejectReason] = useState('');
   const [depositConfig, setDepositConfig] = useState<DepositConfig | null>(null);
   const [copiedAddress, setCopiedAddress] = useState(false);
+  const [wdStateFilter, setWdStateFilter] = useState<'ALL' | 'PENDING' | 'COMPLETED' | 'REJECTED'>('ALL');
+  const [wdSearch, setWdSearch] = useState('');
+  const [wdMin, setWdMin] = useState('');
+  const [wdMax, setWdMax] = useState('');
+  const [selectedWd, setSelectedWd] = useState<string[]>([]);
+
+  const filteredWithdrawals = useMemo(() => {
+    const q = wdSearch.trim().toLowerCase();
+    const min = wdMin.trim() ? Number(wdMin) : null;
+    const max = wdMax.trim() ? Number(wdMax) : null;
+    return withdrawals.filter((w) => {
+      if (wdStateFilter !== 'ALL' && w.status !== wdStateFilter) return false;
+      if (min !== null && Number.isFinite(min) && Number(w.grossAmount) < min) return false;
+      if (max !== null && Number.isFinite(max) && Number(w.grossAmount) > max) return false;
+      if (q) {
+        const hay = `${w.user?.username ?? ''} ${w.user?.referralCode ?? ''} ${w.userId} ${w.toAddress}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [withdrawals, wdStateFilter, wdSearch, wdMin, wdMax]);
+
+  const filteredTotals = useMemo(
+    () => ({
+      gross: filteredWithdrawals.reduce((a, w) => a + Number(w.grossAmount || 0), 0),
+      charges: filteredWithdrawals.reduce((a, w) => a + Number(w.companyFee || 0) + Number(w.poolFee || 0), 0),
+      net: filteredWithdrawals.reduce((a, w) => a + Number(w.netUserAmount || 0), 0),
+    }),
+    [filteredWithdrawals],
+  );
+  const selectedNetTotal = withdrawals
+    .filter((w) => selectedWd.includes(w.id))
+    .reduce((a, w) => a + Number(w.netUserAmount || 0), 0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -80,6 +113,73 @@ export default function AdminFinancePage() {
       setLoading(false);
     }
   }, []);
+
+  const handleBulkApprove = async () => {
+    const ids = selectedWd.filter((id) =>
+      withdrawals.some((w) => w.id === id && w.status === 'PENDING'),
+    );
+    if (ids.length === 0) return;
+    if (
+      !window.confirm(
+        `Approve & pay ${ids.length} selected withdrawal(s) from the hot wallet? Net total $${selectedNetTotal.toFixed(2)} USDT.`,
+      )
+    ) {
+      return;
+    }
+    setBusyId('bulk');
+    setError(null);
+    setNotice(null);
+    let ok = 0;
+    const failed: string[] = [];
+    for (const id of ids) {
+      try {
+        await apiFetch(`/admin/withdrawals/${id}/approve`, {
+          method: 'POST',
+          body: JSON.stringify({ autoPayout: true }),
+        });
+        ok += 1;
+      } catch {
+        failed.push(id.slice(0, 8));
+      }
+    }
+    setSelectedWd([]);
+    setBusyId(null);
+    setNotice(
+      failed.length
+        ? { text: `Approved ${ok} withdrawal(s). Failed: ${failed.join(', ')}.`, isError: true }
+        : { text: `Approved & paid ${ok} withdrawal(s).` },
+    );
+    await load();
+  };
+
+  const handleExportWithdrawalsCsv = () => {
+    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    const lines = [
+      ['Request ID', 'Member', 'Referral ID', 'Gross', 'Charges', 'Net', 'Wallet Address', 'State', 'Date'].join(','),
+      ...filteredWithdrawals.map((w) =>
+        [
+          w.id,
+          w.user?.username ?? w.userId,
+          w.user?.referralCode ?? '',
+          w.grossAmount,
+          `${Number(w.companyFee || 0) + Number(w.poolFee || 0)}`,
+          w.netUserAmount,
+          w.toAddress,
+          w.status,
+          w.createdAt,
+        ]
+          .map(esc)
+          .join(','),
+      ),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'rixos-withdrawals.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   useEffect(() => {
     void load();
@@ -253,18 +353,124 @@ export default function AdminFinancePage() {
 
         <section className="rixos-glass rounded-2xl p-4">
           <h2 className="text-sm font-bold text-white">Withdrawal Requests (90 / 5 / 5)</h2>
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <label className="text-[11px] text-slate-400">
+              State
+              <select
+                value={wdStateFilter}
+                onChange={(e) => setWdStateFilter(e.target.value as typeof wdStateFilter)}
+                className="mt-1 block rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white"
+              >
+                <option value="ALL">All</option>
+                <option value="PENDING">Awaiting approval</option>
+                <option value="COMPLETED">Completed</option>
+                <option value="REJECTED">Rejected</option>
+              </select>
+            </label>
+            <label className="min-w-44 flex-1 text-[11px] text-slate-400">
+              Member
+              <input
+                value={wdSearch}
+                onChange={(e) => setWdSearch(e.target.value)}
+                placeholder="Name, Referral ID or wallet address…"
+                className="mt-1 block w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500"
+              />
+            </label>
+            <label className="text-[11px] text-slate-400">
+              Min Amount
+              <input type="number" min="0" value={wdMin} onChange={(e) => setWdMin(e.target.value)} placeholder="0.00" className="mt-1 block w-24 rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500" />
+            </label>
+            <label className="text-[11px] text-slate-400">
+              Max Amount
+              <input type="number" min="0" value={wdMax} onChange={(e) => setWdMax(e.target.value)} placeholder="No limit" className="mt-1 block w-24 rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500" />
+            </label>
+            <button
+              type="button"
+              onClick={() => { setWdStateFilter('ALL'); setWdSearch(''); setWdMin(''); setWdMax(''); setSelectedWd([]); }}
+              className="rounded-xl border border-purple-400/40 bg-purple-500/15 px-3.5 py-2 text-xs font-bold text-purple-100 transition hover:bg-purple-500/25"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              onClick={handleExportWithdrawalsCsv}
+              disabled={filteredWithdrawals.length === 0}
+              className="rounded-xl border border-purple-400/40 bg-purple-500/15 px-3.5 py-2 text-xs font-bold text-purple-100 transition hover:bg-purple-500/25 disabled:opacity-40"
+            >
+              Export CSV
+            </button>
+          </div>
+          {!loading && (
+            <p className="mt-2 text-[11px] text-slate-400">
+              {filteredWithdrawals.length} row(s) · Gross ${formatUsdtDisplay(filteredTotals.gross.toFixed(4))} · Charges $
+              {formatUsdtDisplay(filteredTotals.charges.toFixed(4))} · Net ${formatUsdtDisplay(filteredTotals.net.toFixed(4))} · Oldest first
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-purple-500/25 bg-black/30 p-2.5">
+            <span className="text-[11px] font-bold text-slate-300">Bulk approve:</span>
+            {[10, 25, 50, 100].map((n) => (
+              <button
+                key={n}
+                type="button"
+                disabled={busyId !== null}
+                onClick={() =>
+                  setSelectedWd(
+                    filteredWithdrawals.filter((w) => w.status === 'PENDING').slice(0, n).map((w) => w.id),
+                  )
+                }
+                className="rounded-lg border border-purple-400/40 bg-purple-500/15 px-2.5 py-1.5 text-[11px] font-bold text-purple-100 transition hover:bg-purple-500/25 disabled:opacity-40"
+              >
+                First {n}
+              </button>
+            ))}
+            <button
+              type="button"
+              disabled={busyId !== null || selectedWd.length === 0}
+              onClick={() => setSelectedWd([])}
+              className="rounded-lg border border-white/20 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-slate-200 transition hover:bg-white/10 disabled:opacity-40"
+            >
+              Clear
+            </button>
+            <span className="text-[11px] text-slate-300">
+              Selected: {selectedWd.length} request(s) · Net total ${formatUsdtDisplay(selectedNetTotal.toFixed(4))}
+            </span>
+            <button
+              type="button"
+              disabled={busyId !== null || selectedWd.length === 0 || !realMoneyEnabled}
+              onClick={() => void handleBulkApprove()}
+              className="ml-auto rounded-lg bg-emerald-600 px-3.5 py-1.5 text-[11px] font-black uppercase tracking-wider text-white transition hover:brightness-110 disabled:opacity-40"
+            >
+              {busyId === 'bulk' ? 'Paying…' : 'Approve & Pay Selected'}
+            </button>
+          </div>
           {loading ? (
             <p className="py-6 text-center text-xs text-slate-300">Loading withdrawals…</p>
-          ) : withdrawals.length === 0 ? (
-            <p className="py-4 text-center text-xs text-slate-400">No withdrawal requests.</p>
+          ) : filteredWithdrawals.length === 0 ? (
+            <p className="py-4 text-center text-xs text-slate-400">
+              {withdrawals.length === 0 ? 'No withdrawal requests.' : 'No withdrawal requests match these filters.'}
+            </p>
           ) : (
             <div className="mt-3 space-y-2">
-              {withdrawals.map((w) => (
+              {filteredWithdrawals.map((w) => (
                 <div
                   key={w.id}
                   className="flex flex-col justify-between gap-2 rounded-xl border border-purple-500/25 bg-[#110c23]/90 p-3 lg:flex-row lg:items-center"
                 >
                   <div className="text-[11px] text-slate-300">
+                    {w.status === 'PENDING' && (
+                      <input
+                        type="checkbox"
+                        checked={selectedWd.includes(w.id)}
+                        disabled={busyId !== null}
+                        onChange={(e) =>
+                          setSelectedWd((prev) =>
+                            e.target.checked ? [...prev, w.id] : prev.filter((x) => x !== w.id),
+                          )
+                        }
+                        aria-label={`Select withdrawal ${w.id}`}
+                        className="mr-1.5 h-4 w-4 align-middle accent-violet-500"
+                      />
+                    )}
                     <span className="font-bold text-white">${formatUsdtDisplay(w.grossAmount)} USDT</span>{' '}
                     · {w.status} · <span className="font-semibold text-violet-200">{userLabel(w.userId, w.user)}</span>
                     <div className="break-all text-slate-500">
