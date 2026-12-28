@@ -277,6 +277,29 @@ export default function AdminMembersPage() {
     }
   };
 
+  const openProfileModal = (m: AdminMemberRow) => {
+    setProfileModalMember(m);
+    setProfUsername(m.username);
+    setProfEmail(m.email);
+    setProfPhone(m.phone ?? '');
+    setProfGender(m.gender ?? '');
+    setProfWallet(m.bep20WalletAddress ?? '');
+    setProfSponsor(m.sponsor?.referralCode ?? '');
+    setProfPassword('');
+    setError(null);
+  };
+
+  // Deep link from Account Control: /admin/members?edit=<memberId>
+  useEffect(() => {
+    const editId = new URLSearchParams(window.location.search).get('edit');
+    if (!editId || members.length === 0) return;
+    const target = members.find((m) => m.id === editId);
+    if (!target) return;
+    openProfileModal(target);
+    window.history.replaceState(null, '', window.location.pathname);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [members]);
+
   const handleProfileSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profileModalMember) return;
@@ -556,7 +579,9 @@ export default function AdminMembersPage() {
                       ) : (
                         <span className="text-slate-500">None</span>
                       )}
-                      <span> · Pkg ${formatUsdtDisplay(m.activePackageUsdt)} · Main ${formatUsdtDisplay(m.mainUsdtBalance)} · Earning ${formatUsdtDisplay(m.earningTotalUsdt ?? '0')} · Directs {m.activeDirectCount} · Rank {m.differentialRankId ?? 0}</span>
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-slate-300">
+                      <span>Pkg ${formatUsdtDisplay(m.activePackageUsdt)} · Main ${formatUsdtDisplay(m.mainUsdtBalance)} · Earning ${formatUsdtDisplay(m.earningTotalUsdt ?? '0')} · Directs {m.activeDirectCount} · Rank {m.differentialRankId ?? 0}</span>
                     </div>
                     <div className="mt-0.5 truncate text-[10px] text-slate-500">
                       {m.email}
@@ -647,17 +672,7 @@ export default function AdminMembersPage() {
                   <button
                     type="button"
                     disabled={busyId === m.id}
-                    onClick={() => {
-                      setProfileModalMember(m);
-                      setProfUsername(m.username);
-                      setProfEmail(m.email);
-                      setProfPhone(m.phone ?? '');
-                      setProfGender(m.gender ?? '');
-                      setProfWallet(m.bep20WalletAddress ?? '');
-                      setProfSponsor(m.sponsor?.referralCode ?? '');
-                      setProfPassword('');
-                      setError(null);
-                    }}
+                    onClick={() => openProfileModal(m)}
                     className="min-h-11 rounded-xl border border-sky-400/40 bg-sky-500/10 px-3 text-xs font-black uppercase tracking-wider text-sky-100 transition hover:bg-sky-500/20 active:scale-[0.98] disabled:opacity-40"
                   >
                     Edit Profile

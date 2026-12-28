@@ -233,7 +233,7 @@ export default function AdminAccountControlPage() {
                     {r.isWithdrawalFrozen ? 'Allow Withdrawal' : 'Block Withdrawal'}
                   </button>
                   <Link
-                    href="/admin/members"
+                    href={`/admin/members?edit=${r.id}`}
                     className="flex min-h-10 items-center rounded-xl border border-violet-400/40 bg-violet-500/12 px-3.5 text-xs font-black uppercase tracking-wider text-violet-100 transition hover:bg-violet-500/20 active:scale-[0.98]"
                   >
                     Edit Profile
