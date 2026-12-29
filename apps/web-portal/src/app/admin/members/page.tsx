@@ -84,6 +84,8 @@ interface AdminMemberRow {
   sponsor?: { id: string; username: string; referralCode: string } | null;
   isActive: boolean;
   isWorking: boolean;
+  isWithdrawalFrozen?: boolean;
+  isRoiBlocked?: boolean;
   activeDirectCount: number;
   differentialRankId: number | null;
   combinedInvestmentUsdt: string;
@@ -559,6 +561,8 @@ export default function AdminMembersPage() {
                         {m.isActive ? 'Active' : 'Frozen'}
                       </span>
                       {m.isWorking && <span className="rounded-full border border-purple-400/40 bg-purple-500/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#e9d5ff]">Working</span>}
+                      {m.isWithdrawalFrozen && <span className="rounded-full border border-rose-400/50 bg-rose-500/15 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-rose-200">Withdrawal Blocked</span>}
+                      {m.isRoiBlocked && <span className="rounded-full border border-rose-400/50 bg-rose-500/15 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-rose-200">ROI Blocked</span>}
                     </div>
                     <div className="mt-0.5 truncate text-[11px] text-slate-300">
                       <span className="font-mono font-bold text-[#C084FC]">{m.referralCode}</span>

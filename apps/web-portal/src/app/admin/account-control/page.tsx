@@ -12,6 +12,7 @@ interface AccountRow {
   bep20WalletAddress: string | null;
   isActive: boolean;
   isWithdrawalFrozen: boolean;
+  isRoiBlocked: boolean;
   sponsorWalletAddress: string | null;
   sponsor: { id: string; username: string; referralCode: string } | null;
   createdAt: string;
@@ -19,6 +20,7 @@ interface AccountRow {
 
 interface AccountControlResponse {
   blockedCount: number;
+  roiBlockedCount: number;
   rows: AccountRow[];
 }
 
@@ -28,9 +30,10 @@ function truncateAddress(addr: string | null): string {
 }
 
 export default function AdminAccountControlPage() {
-  const [tab, setTab] = useState<'all' | 'blocked'>('all');
+  const [tab, setTab] = useState<'all' | 'blocked' | 'roi-blocked'>('all');
   const [rows, setRows] = useState<AccountRow[]>([]);
   const [blockedCount, setBlockedCount] = useState(0);
+  const [roiBlockedCount, setRoiBlockedCount] = useState(0);
   const [searchInput, setSearchInput] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -44,10 +47,12 @@ export default function AdminAccountControlPage() {
     try {
       const qs = new URLSearchParams({ limit: '250' });
       if (tab === 'blocked') qs.set('blockedOnly', 'true');
+      if (tab === 'roi-blocked') qs.set('roiBlockedOnly', 'true');
       if (appliedSearch.trim()) qs.set('search', appliedSearch.trim());
       const res = await apiFetch<AccountControlResponse>(`/admin/account-control?${qs.toString()}`);
       setRows(Array.isArray(res?.rows) ? res.rows : []);
       setBlockedCount(res?.blockedCount ?? 0);
+      setRoiBlockedCount(res?.roiBlockedCount ?? 0);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load account control.');
     } finally {
@@ -80,6 +85,32 @@ export default function AdminAccountControlPage() {
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update withdrawal block.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleRoi = async (row: AccountRow) => {
+    const nextBlocked = !row.isRoiBlocked;
+    if (
+      !window.confirm(
+        `${nextBlocked ? 'Block ROI (spin + auto ROI) for' : 'Allow ROI for'} ${row.username} (${row.referralCode})?`,
+      )
+    ) {
+      return;
+    }
+    setBusyId(row.id);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiFetch(`/admin/members/${row.id}/roi-block`, {
+        method: 'PATCH',
+        body: JSON.stringify({ blocked: nextBlocked }),
+      });
+      setFeedback(`${row.username} ROI ${nextBlocked ? 'blocked' : 'allowed'}.`);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update ROI block.');
     } finally {
       setBusyId(null);
     }
@@ -145,6 +176,18 @@ export default function AdminAccountControlPage() {
             >
               Withdrawal-Blocked ({blockedCount})
             </button>
+            <button
+              type="button"
+              onClick={() => setTab('roi-blocked')}
+              aria-pressed={tab === 'roi-blocked'}
+              className={`rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-[0.98] ${
+                tab === 'roi-blocked'
+                  ? 'bg-gradient-to-r from-rose-600 to-rose-500 text-white'
+                  : 'border border-purple-500/30 bg-[#120d24] text-slate-300 hover:text-white'
+              }`}
+            >
+              ROI-Blocked ({roiBlockedCount})
+            </button>
             <input
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
@@ -201,6 +244,9 @@ export default function AdminAccountControlPage() {
                   <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${r.isWithdrawalFrozen ? 'border border-rose-400/50 bg-rose-500/15 text-rose-200' : 'border border-emerald-400/40 bg-emerald-500/10 text-emerald-200'}`}>
                     Withdrawal: {r.isWithdrawalFrozen ? 'Blocked' : 'Allowed'}
                   </span>
+                  <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${r.isRoiBlocked ? 'border border-rose-400/50 bg-rose-500/15 text-rose-200' : 'border border-emerald-400/40 bg-emerald-500/10 text-emerald-200'}`}>
+                    ROI: {r.isRoiBlocked ? 'Blocked' : 'Allowed'}
+                  </span>
                   <span className="ml-auto text-[10px] text-slate-500">#{idx + 1} · Joined {new Date(r.createdAt).toLocaleDateString()}</span>
                 </div>
                 <div className="mt-2 grid grid-cols-1 gap-1 text-[11px] text-slate-400 sm:grid-cols-2">
@@ -231,6 +277,18 @@ export default function AdminAccountControlPage() {
                     }`}
                   >
                     {r.isWithdrawalFrozen ? 'Allow Withdrawal' : 'Block Withdrawal'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === r.id}
+                    onClick={() => void handleToggleRoi(r)}
+                    className={`min-h-10 rounded-xl border px-3.5 text-xs font-black uppercase tracking-wider transition active:scale-[0.98] disabled:opacity-40 ${
+                      r.isRoiBlocked
+                        ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                        : 'border-amber-400/45 bg-amber-500/12 text-amber-200 hover:bg-amber-500/20'
+                    }`}
+                  >
+                    {r.isRoiBlocked ? 'Allow ROI' : 'Block ROI'}
                   </button>
                   <Link
                     href={`/admin/members?edit=${r.id}`}

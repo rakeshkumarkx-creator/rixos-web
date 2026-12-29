@@ -75,11 +75,13 @@ export class AdminController {
   listAccountControl(
     @Query('search') search?: string,
     @Query('blockedOnly') blockedOnly?: string,
+    @Query('roiBlockedOnly') roiBlockedOnly?: string,
     @Query('limit') limit?: string,
   ) {
     return this.adminService.listAccountControl({
       search,
       blockedOnly: blockedOnly === 'true',
+      roiBlockedOnly: roiBlockedOnly === 'true',
       limit: limit ? Number(limit) : undefined,
     });
   }
@@ -91,6 +93,20 @@ export class AdminController {
     @Req() req: { user: AuthenticatedUser },
   ) {
     return this.adminService.setWithdrawalBlock({
+      memberId,
+      blocked: body.blocked,
+      reason: body.reason,
+      actorId: req.user.userId,
+    });
+  }
+
+  @Patch('members/:id/roi-block')
+  setRoiBlock(
+    @Param('id') memberId: string,
+    @Body() body: { blocked: boolean; reason?: string },
+    @Req() req: { user: AuthenticatedUser },
+  ) {
+    return this.adminService.setRoiBlock({
       memberId,
       blocked: body.blocked,
       reason: body.reason,

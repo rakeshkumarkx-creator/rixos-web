@@ -233,6 +233,7 @@ export class DailySpinService implements OnModuleInit, OnModuleDestroy {
     const activeUsers = await this.prisma.user.findMany({
       where: {
         isActive: true,
+        isRoiBlocked: false,
         // Auto ROI follows the same eligibility rule as manual spin:
         // an ACTIVE package whose nextSpinAt has been reached.
         packages: { some: { status: 'ACTIVE', nextSpinAt: { lte: new Date() } } },
@@ -397,10 +398,13 @@ export class DailySpinService implements OnModuleInit, OnModuleDestroy {
 
         const user = await tx.user.findUnique({
           where: { id: params.userId },
-          select: { id: true, isActive: true },
+          select: { id: true, isActive: true, isRoiBlocked: true },
         });
         if (!user || !user.isActive) {
           throw new NotFoundException('Active member not found.');
+        }
+        if (user.isRoiBlocked) {
+          throw new BadRequestException('ROI is blocked for this account. Please contact support.');
         }
 
         // Sum ONLY ACTIVE packages so upgraded/closed old packages are never double-counted.

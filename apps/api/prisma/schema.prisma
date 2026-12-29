@@ -112,6 +112,7 @@ model User {
   differentialRankId     Int       @default(0)
   isActive            Boolean   @default(true)
   isWithdrawalFrozen  Boolean   @default(false)
+  isRoiBlocked        Boolean   @default(false)
   adminPermissions    String[]  @default([])
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt

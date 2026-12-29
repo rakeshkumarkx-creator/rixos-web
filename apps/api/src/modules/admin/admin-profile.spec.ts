@@ -268,6 +268,35 @@ describe('AdminService.setWithdrawalBlock', () => {
   });
 });
 
+describe('AdminService.setRoiBlock', () => {
+  it('toggles ROI block with audit', async () => {
+    const { svc, users, audits } = makeService();
+    const res = await svc.setRoiBlock({ memberId: 'u2', blocked: true, actorId: 'admin-1' });
+    assert.equal(res.isRoiBlocked, true);
+    assert.equal(users.get('u2')?.isRoiBlocked, true);
+    assert.equal(audits.some((a) => a.action === 'ADMIN_ROI_BLOCK_TOGGLED'), true);
+    const unblocked = await svc.setRoiBlock({ memberId: 'u2', blocked: false, actorId: 'admin-1' });
+    assert.equal(unblocked.isRoiBlocked, false);
+    assert.equal(users.get('u2')?.isRoiBlocked, false);
+  });
+
+  it('rejects blocking ROI on own admin account', async () => {
+    const { svc } = makeService();
+    await assert.rejects(
+      () => svc.setRoiBlock({ memberId: 'admin-1', blocked: true, actorId: 'admin-1' }),
+      /own admin account/,
+    );
+  });
+
+  it('rejects ROI block for missing member', async () => {
+    const { svc } = makeService();
+    await assert.rejects(
+      () => svc.setRoiBlock({ memberId: 'missing', blocked: true, actorId: 'admin-1' }),
+      /not found/,
+    );
+  });
+});
+
 describe('AdminService.listAccountControl', () => {
   it('returns rows with sponsor and blocked count', async () => {
     const rows = [

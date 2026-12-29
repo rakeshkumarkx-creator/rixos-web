@@ -355,6 +355,8 @@ export class AdminService {
         referralCode: true,
         isActive: true,
         isWorking: true,
+        isWithdrawalFrozen: true,
+        isRoiBlocked: true,
         activeDirectCount: true,
         differentialRankId: true,
         combinedInvestmentUsdt: true,
@@ -410,6 +412,8 @@ export class AdminService {
         sponsor: u.sponsor,
         isActive: u.isActive,
         isWorking: u.isWorking,
+        isWithdrawalFrozen: u.isWithdrawalFrozen,
+        isRoiBlocked: u.isRoiBlocked,
         activeDirectCount: u.activeDirectCount,
         differentialRankId: u.differentialRankId,
         combinedInvestmentUsdt: u.combinedInvestmentUsdt.toString(),
@@ -689,13 +693,22 @@ export class AdminService {
     return { ...updated, sponsor };
   }
 
-  async listAccountControl(params: { search?: string; blockedOnly?: boolean; limit?: number }) {
+  async listAccountControl(params: {
+    search?: string;
+    blockedOnly?: boolean;
+    roiBlockedOnly?: boolean;
+    limit?: number;
+  }) {
     const search = params.search?.trim();
     const limit = Math.min(Math.max(Number(params.limit) || 100, 1), 250);
-    const [users, blockedCount] = await Promise.all([
+    const [users, blockedCount, roiBlockedCount] = await Promise.all([
       this.prisma.user.findMany({
         where: {
-          ...(params.blockedOnly ? { isWithdrawalFrozen: true } : {}),
+          ...(params.roiBlockedOnly
+            ? { isRoiBlocked: true }
+            : params.blockedOnly
+              ? { isWithdrawalFrozen: true }
+              : {}),
           ...(search
             ? {
                 OR: [
@@ -714,6 +727,7 @@ export class AdminService {
           bep20WalletAddress: true,
           isActive: true,
           isWithdrawalFrozen: true,
+          isRoiBlocked: true,
           createdAt: true,
           sponsor: {
             select: { id: true, username: true, referralCode: true, bep20WalletAddress: true },
@@ -723,9 +737,11 @@ export class AdminService {
         take: limit,
       }),
       this.prisma.user.count({ where: { isWithdrawalFrozen: true } }),
+      this.prisma.user.count({ where: { isRoiBlocked: true } }),
     ]);
     return {
       blockedCount,
+      roiBlockedCount,
       rows: users.map((u) => ({
         id: u.id,
         username: u.username,
@@ -733,6 +749,7 @@ export class AdminService {
         bep20WalletAddress: u.bep20WalletAddress,
         isActive: u.isActive,
         isWithdrawalFrozen: u.isWithdrawalFrozen,
+        isRoiBlocked: u.isRoiBlocked,
         sponsorWalletAddress: u.sponsor?.bep20WalletAddress ?? null,
         sponsor: u.sponsor,
         createdAt: u.createdAt,
@@ -774,6 +791,49 @@ export class AdminService {
           beforeState: { isWithdrawalFrozen: user.isWithdrawalFrozen },
           afterState: {
             isWithdrawalFrozen: saved.isWithdrawalFrozen,
+            reason: params.reason?.trim() || null,
+          },
+        },
+      });
+      return saved;
+    });
+    return updated;
+  }
+
+  async setRoiBlock(params: {
+    memberId: string;
+    blocked: boolean;
+    actorId: string;
+    reason?: string;
+  }) {
+    if (typeof params.blocked !== 'boolean') {
+      throw new BadRequestException('blocked boolean is required.');
+    }
+    if (params.memberId === params.actorId) {
+      throw new BadRequestException('You cannot block ROI on your own admin account.');
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: params.memberId },
+      select: { id: true, username: true, isRoiBlocked: true },
+    });
+    if (!user) {
+      throw new NotFoundException(`Member ${params.memberId} not found.`);
+    }
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.user.update({
+        where: { id: user.id },
+        data: { isRoiBlocked: params.blocked },
+        select: { id: true, username: true, isRoiBlocked: true },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: params.actorId,
+          action: 'ADMIN_ROI_BLOCK_TOGGLED',
+          targetType: 'User',
+          targetId: user.id,
+          beforeState: { isRoiBlocked: user.isRoiBlocked },
+          afterState: {
+            isRoiBlocked: saved.isRoiBlocked,
             reason: params.reason?.trim() || null,
           },
         },
