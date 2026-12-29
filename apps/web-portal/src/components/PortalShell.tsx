@@ -190,21 +190,43 @@ const MEMBER_GROUPS: NavGroup[] = [
   },
 ];
 
-const ADMIN_NAV_ITEMS: NavItem[] = [
-  { href: '/admin', label: 'Control Room', icon: 'grid' },
-  { href: '/admin/members', label: 'Members & View-As', icon: 'users' },
-  { href: '/admin/account-control', label: 'Account Control', icon: 'shield' },
-  { href: '/admin/wallet-address', label: 'Wallet Addresses', icon: 'wallet' },
-  { href: '/admin/finance', label: 'Deposits & Payouts', icon: 'wallet' },
-  { href: '/admin/income', label: 'Income Monitoring', icon: 'chart' },
-  { href: '/admin/champion-pool', label: 'Champion Pool (100D)', icon: 'trophy' },
-  { href: '/admin/settings', label: 'Plan, Rates & Banner', icon: 'sliders' },
-  { href: '/admin/audit-logs', label: 'Audit Logs', icon: 'shield' },
-  { href: '/admin/support', label: 'Support Tickets', icon: 'headset' },
-];
-
 const ADMIN_GROUPS: NavGroup[] = [
-  { id: 'admin', label: 'Control Room', icon: 'shield', items: ADMIN_NAV_ITEMS },
+  {
+    id: 'admin-home',
+    label: 'Control Room',
+    icon: 'grid',
+    items: [{ href: '/admin', label: 'Control Room', icon: 'grid' }],
+  },
+  {
+    id: 'admin-members',
+    label: 'Members',
+    icon: 'users',
+    items: [
+      { href: '/admin/members', label: 'Members & View-As', icon: 'users' },
+      { href: '/admin/account-control', label: 'Block Control (ROI & Withdrawal)', icon: 'lock' },
+      { href: '/admin/wallet-address', label: 'Wallet Addresses', icon: 'wallet' },
+    ],
+  },
+  {
+    id: 'admin-money',
+    label: 'Money & Income',
+    icon: 'wallet',
+    items: [
+      { href: '/admin/finance', label: 'Deposits & Payouts', icon: 'wallet' },
+      { href: '/admin/income', label: 'Income Monitoring', icon: 'chart' },
+      { href: '/admin/champion-pool', label: 'Champion Pool (100D)', icon: 'trophy' },
+    ],
+  },
+  {
+    id: 'admin-system',
+    label: 'System',
+    icon: 'sliders',
+    items: [
+      { href: '/admin/settings', label: 'Plan, Rates & Banner', icon: 'sliders' },
+      { href: '/admin/support', label: 'Support Tickets', icon: 'headset' },
+      { href: '/admin/audit-logs', label: 'Audit Logs', icon: 'reports' },
+    ],
+  },
 ];
 
 const ICONS: Record<string, string> = {
@@ -254,15 +276,19 @@ function NavAccordion({
   groups,
   pathname,
   onNavigate,
+  defaultOpen = false,
 }: {
   groups: NavGroup[];
   pathname: string;
   onNavigate?: () => void;
+  defaultOpen?: boolean;
 }) {
   const baseOf = (href: string) => href.split('#')[0].split('?')[0];
   const flat = groups.flatMap((g) => g.items);
   const activeItem = flat.find((i) => i.href === pathname) ?? flat.find((i) => baseOf(i.href) === pathname);
-  const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const [openIds, setOpenIds] = useState<Set<string>>(() =>
+    defaultOpen ? new Set(groups.map((g) => g.id)) : new Set(),
+  );
 
   useEffect(() => {
     if (!activeItem) return;
@@ -671,7 +697,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
           {spaceLabel}
         </div>
 
-        <NavAccordion groups={navGroups} pathname={pathname} />
+        <NavAccordion groups={navGroups} pathname={pathname} defaultOpen={inAdminSpace} />
 
         <div className="mt-2.5 shrink-0 space-y-2 border-t border-purple-500/20 pt-3">
           {adminUser && !inAdminSpace && (
@@ -950,7 +976,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               {spaceLabel}
             </div>
 
-            <NavAccordion groups={navGroups} pathname={pathname} onNavigate={() => setDrawerOpen(false)} />
+            <NavAccordion groups={navGroups} pathname={pathname} defaultOpen={inAdminSpace} onNavigate={() => setDrawerOpen(false)} />
 
             <div className="mt-4 border-t border-purple-500/20 pt-3">
               <button
@@ -985,7 +1011,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
               { href: '/admin/members', label: 'Members', icon: 'users', match: pathname.startsWith('/admin/members') },
               { href: '/admin/finance', label: 'Finance', icon: 'wallet', match: pathname.startsWith('/admin/finance') },
               { href: '/admin/settings', label: 'Settings', icon: 'sliders', match: pathname.startsWith('/admin/settings') },
-              { href: '/admin/audit-logs', label: 'Audit', icon: 'reports', match: pathname.startsWith('/admin/audit-logs') },
+              { href: '/admin/account-control', label: 'Block', icon: 'lock', match: pathname.startsWith('/admin/account-control') },
             ].map((tab) => (
               <Link
                 key={tab.href}

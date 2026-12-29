@@ -119,7 +119,7 @@ export default function AdminAccountControlPage() {
   const handleExportCsv = () => {
     const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
     const lines = [
-      ['S.No', 'Joining', 'Name', 'Referral ID', 'Wallet Address', 'Sponsor Name', 'Sponsor Wallet', 'Login Status', 'Withdrawal'].join(','),
+      ['S.No', 'Joining', 'Name', 'Referral ID', 'Wallet Address', 'Sponsor Name', 'Sponsor Wallet', 'Login Status', 'Withdrawal', 'ROI'].join(','),
       ...rows.map((r, i) =>
         [
           i + 1,
@@ -131,6 +131,7 @@ export default function AdminAccountControlPage() {
           r.sponsorWalletAddress ?? '',
           r.isActive ? 'Active' : 'Frozen',
           r.isWithdrawalFrozen ? 'Blocked' : 'Allowed',
+          r.isRoiBlocked ? 'Blocked' : 'Allowed',
         ]
           .map(esc)
           .join(','),
@@ -149,8 +150,20 @@ export default function AdminAccountControlPage() {
     <PortalShell requireAdmin>
       <div className="space-y-4">
         <section className="rixos-glass rounded-2xl p-4">
-          <h1 className="text-lg font-extrabold text-white sm:text-xl">Account Control</h1>
-          <p className="mt-0.5 text-xs text-slate-400">Login status and withdrawal block per member.</p>
+          <h1 className="text-lg font-extrabold text-white sm:text-xl">Block Control — ROI &amp; Withdrawal</h1>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Search a member, then press Block or Allow for ROI and Withdrawal. Blocking applies only to that member — everyone else stays normal.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:max-w-md">
+            <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-center">
+              <div className="text-base font-black text-amber-200">{roiBlockedCount}</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-200/80">ROI Blocked</div>
+            </div>
+            <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-center">
+              <div className="text-base font-black text-rose-200">{blockedCount}</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-rose-200/80">Withdrawal Blocked</div>
+            </div>
+          </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -224,7 +237,7 @@ export default function AdminAccountControlPage() {
           <p className="py-8 text-center text-xs text-slate-300">Loading members…</p>
         ) : rows.length === 0 ? (
           <p className="py-6 text-center text-xs text-slate-400">
-            {tab === 'blocked' ? 'No withdrawal-blocked members.' : 'No members found.'}
+            {tab === 'blocked' ? 'No withdrawal-blocked members.' : tab === 'roi-blocked' ? 'No ROI-blocked members.' : 'No members found.'}
           </p>
         ) : (
           <div className="space-y-2">
