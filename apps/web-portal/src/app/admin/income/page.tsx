@@ -5,6 +5,7 @@ import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
 import { incomeStatusLabel } from '@/lib/simple-labels';
+import { AnimatedBar, AnimatedMoney } from '@/components/viz';
 
 interface SummaryRow {
   period: string;
@@ -244,7 +245,7 @@ export default function AdminIncomeMonitoringPage() {
 
   return (
     <PortalShell requireAdmin>
-      <div className="space-y-4">
+      <div className="w-full min-w-0 space-y-4">
         <section className="rixos-glass rounded-2xl p-4">
           <h1 className="text-lg font-extrabold text-white sm:text-xl">Income Monitoring</h1>
           <p className="mt-0.5 text-xs text-slate-400">
@@ -285,6 +286,23 @@ export default function AdminIncomeMonitoringPage() {
               {loading ? 'Loading…' : 'Load'}
             </button>
           </div>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/[0.07] pt-3">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Jump to a section:</span>
+            {[
+              ['1 · Totals by Type', 'income-totals'],
+              ['2 · All Income List', 'income-all-list'],
+              ['3 · One Income Type', 'income-type-detail'],
+            ].map(([label, target]) => (
+              <button
+                key={target}
+                type="button"
+                onClick={() => document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className="min-h-9 rounded-full border border-purple-400/40 bg-purple-500/15 px-3 py-1.5 text-[11px] font-bold text-purple-100 transition hover:bg-purple-500/25 active:scale-[0.98]"
+              >
+                {label} &darr;
+              </button>
+            ))}
+          </div>
         </section>
 
         {error && (
@@ -294,19 +312,19 @@ export default function AdminIncomeMonitoringPage() {
         )}
 
         {totals && (
-          <section className="rixos-glass rounded-2xl p-4">
-            <div className="flex items-center justify-between">
+          <section className="rixos-glass min-w-0 scroll-mt-24 rounded-2xl p-4" id="income-totals">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-white">
-                {userId.trim() ? `Member ${userId.trim().slice(0, 8)}…` : 'Platform-wide'} —{' '}
-                {period === 'daily' ? 'Daily' : period === 'all' ? 'All Time (lifetime)' : 'Monthly'} totals
+                1 · Total by Income Type — {period === 'daily' ? 'Today' : period === 'all' ? 'All Time' : 'This Month'}
+                {userId.trim() ? ' (one member)' : ''}
               </h2>
-              <span className="text-sm font-extrabold text-violet-300">
-                Total ${formatUsdtDisplay(totals.total)} USDT
+              <span className="text-sm font-extrabold text-emerald-300">
+                Total <AnimatedMoney value={totals.total} suffix="" durationMs={1100} /> USDT
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">Each card is a separate income section — tap a card to open all members and every credit of that income below.</p>
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {cards.map(([label, amount]) => {
+            <p className="mt-1 text-[11px] text-slate-500">Every income type is its own line below. Tap a line to jump straight to that income's members and every credit (Section 3).</p>
+            <div className="mt-3 space-y-1">
+              {cards.map(([label, amount], idx) => {
                 const typeKey =
                   label === 'Personal ROI' ? 'PERSONAL_ROI'
                   : label === 'Direct Referral' ? 'DIRECT_REFERRAL'
@@ -317,6 +335,18 @@ export default function AdminIncomeMonitoringPage() {
                   : label === 'Same Rank Extra 20%' ? 'SAME_RANK_EXTRA_20'
                   : 'CHAMPION_POOL_PAYOUT';
                 const isActive = activeType === typeKey;
+                const barColors = [
+                  'bg-gradient-to-r from-emerald-500 to-green-400',
+                  'bg-gradient-to-r from-sky-500 to-cyan-400',
+                  'bg-gradient-to-r from-indigo-500 to-blue-500',
+                  'bg-gradient-to-r from-amber-500 to-orange-500',
+                  'bg-gradient-to-r from-violet-500 to-purple-500',
+                  'bg-gradient-to-r from-teal-500 to-emerald-400',
+                  'bg-gradient-to-r from-rose-500 to-red-400',
+                  'bg-gradient-to-r from-yellow-500 to-amber-500',
+                ];
+                const share = Number(totals.total) > 0 ? (((Number(amount) || 0) / Number(totals.total)) * 100) : 0;
+                const maxAmount = Math.max(1, ...cards.map(([, v]) => Number(v) || 0));
                 return (
                   <button
                     key={label}
@@ -325,18 +355,22 @@ export default function AdminIncomeMonitoringPage() {
                       setActiveType(typeKey);
                       document.getElementById('income-type-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }}
-                    className={`rounded-xl p-3 text-left transition active:scale-[0.98] ${
-                      isActive
-                        ? 'border border-violet-400/60 bg-violet-500/20'
-                        : 'border border-white/10 bg-[#120d24]/90 hover:border-violet-400/40'
+                    className={`block w-full rounded-xl px-2 py-2 text-left transition active:scale-[0.99] ${
+                      isActive ? 'bg-violet-500/20 ring-1 ring-violet-400/50' : 'hover:bg-white/[0.04]'
                     }`}
                   >
-                    <div className="text-[10px] text-slate-400">{label}</div>
-                    <div className="text-sm font-extrabold text-white">
-                      ${formatUsdtDisplay(amount)} USDT
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className={`font-bold ${isActive ? 'text-violet-200' : 'text-white'}`}>{label}</span>
+                      <span className="font-black text-slate-100">
+                        <AnimatedMoney value={amount} suffix="" decimals={2} durationMs={1100} />
+                        <span className="ml-1.5 text-[10px] font-bold text-slate-400">{share.toFixed(1)}%</span>
+                      </span>
                     </div>
-                    <div className={`mt-1 text-[9px] font-black uppercase tracking-wider ${isActive ? 'text-violet-300' : 'text-slate-500'}`}>
-                      {isActive ? 'Section open below' : 'Open section'}
+                    <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-white/[0.07]">
+                      <AnimatedBar pct={Math.sqrt((Number(amount) || 0) / maxAmount) * 100} className={barColors[idx % barColors.length]} delayMs={idx * 110} />
+                    </div>
+                    <div className={`mt-0.5 text-[9px] font-black uppercase tracking-wider ${isActive ? 'text-violet-300' : 'text-slate-500'}`}>
+                      {isActive ? 'Open below (Section 3)' : 'Tap to open its section'}
                     </div>
                   </button>
                 );
@@ -345,8 +379,8 @@ export default function AdminIncomeMonitoringPage() {
           </section>
         )}
 
-        <section className="rixos-glass rounded-2xl p-4" aria-label="All income in one list">
-          <h2 className="text-sm font-bold text-white">All Income in One List — Who Received, Where From, How Much</h2>
+        <section className="rixos-glass min-w-0 scroll-mt-24 rounded-2xl p-4" id="income-all-list" aria-label="All income in one list">
+          <h2 className="text-sm font-bold text-white">2 · All Income in One List — Who Received, Where From, How Much</h2>
           <p className="mt-0.5 text-xs text-slate-400">
             One line for every income credit: first see <b className="text-slate-200">who received it</b>, then <b className="text-slate-200">where it came from</b> (which member's work), and <b className="text-slate-200">how much</b>.
             On mobile, scroll the table sideways to see everything. Tap a name to open that member's full page.
@@ -467,9 +501,9 @@ export default function AdminIncomeMonitoringPage() {
           )}
         </section>
 
-        <section className="rixos-glass scroll-mt-24 rounded-2xl p-4" id="income-type-detail">
+        <section className="rixos-glass min-w-0 scroll-mt-24 rounded-2xl p-4" id="income-type-detail">
           <h2 className="text-sm font-bold text-white">
-            {INCOME_TYPES.find((t) => t.key === activeType)?.label ?? ''} — Member List
+            3 · {INCOME_TYPES.find((t) => t.key === activeType)?.label ?? ''} — Members Who Received + Every Credit
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
             Every member who received {INCOME_TYPES.find((t) => t.key === activeType)?.label ?? ''} income ({period === 'daily' ? 'today' : period === 'all' ? 'all time' : 'this month'}).

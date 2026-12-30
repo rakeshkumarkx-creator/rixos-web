@@ -317,7 +317,9 @@ function NavAccordion({
     <nav className="nav-scroll min-h-0 flex-1 space-y-1 overflow-y-auto pb-1 pr-1" aria-label="Portal navigation">
       {groups.map((group) => {
         const single = group.items.length === 1;
-        const open = single || openIds.has(group.id);
+        // Admin menu: always fully expanded long list — nothing hidden, easy to find.
+        const alwaysOpen = defaultOpen;
+        const open = single || alwaysOpen || openIds.has(group.id);
         const groupActive = group.items.some((i) => i === activeItem);
         const headerCls = `flex w-full items-center justify-between gap-2 rounded-full border px-2.5 py-1 text-left transition ${
           groupActive && !open
@@ -332,7 +334,7 @@ function NavAccordion({
               </span>
               <span className="truncate text-xs font-bold">{group.label}</span>
             </span>
-            {!single && (
+            {!single && !alwaysOpen && (
               <svg
                 viewBox="0 0 24 24"
                 className={`h-4 w-4 shrink-0 text-violet-300 transition-transform duration-300 ${open ? 'rotate-180' : ''}`}
@@ -355,6 +357,8 @@ function NavAccordion({
               <Link href={group.items[0].href} onClick={onNavigate} className={headerCls} aria-current={groupActive ? 'page' : undefined}>
                 {headerInner}
               </Link>
+            ) : alwaysOpen ? (
+              <div className={headerCls} aria-hidden="true">{headerInner}</div>
             ) : (
               <button type="button" onClick={() => toggle(group.id)} aria-expanded={open} className={headerCls}>
                 {headerInner}
@@ -374,7 +378,7 @@ function NavAccordion({
                           href={item.href}
                           onClick={onNavigate}
                           aria-current={active ? 'page' : undefined}
-                          className={`group flex items-center gap-2.5 rounded-full px-2.5 py-1.5 text-xs font-semibold transition active:scale-[0.99] ${
+                          className={`group flex min-h-10 items-center gap-2.5 rounded-full px-2.5 py-2 text-[13px] font-semibold transition active:scale-[0.99] ${
                             active
                               ? 'bg-gradient-to-r from-violet-600 via-purple-600 to-violet-600 text-white shadow-lg shadow-purple-500/35'
                               : 'text-slate-300 hover:bg-purple-500/15 hover:text-white'
