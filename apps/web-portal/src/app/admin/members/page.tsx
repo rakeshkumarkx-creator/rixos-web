@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
 
@@ -629,14 +630,13 @@ export default function AdminMembersPage() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => void handleOpenIncomeDetail(m)}
-                        title="Open full member detail (sponsor, wallets, income breakdown, directs)"
+                      <Link
+                        href={`/admin/members/${m.id}`}
+                        title="Open full member page (sponsor chain, wallets, income breakdown, directs, deposits)"
                         className="min-w-0 truncate text-left text-sm font-black text-white underline decoration-violet-400/50 underline-offset-2 transition hover:text-violet-200"
                       >
                         {m.username}
-                      </button>
+                      </Link>
                       <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${m.isActive ? 'border border-emerald-400/50 bg-emerald-500/15 text-emerald-200' : 'border border-rose-400/50 bg-rose-500/15 text-rose-200'}`}>
                         {m.isActive ? 'Active' : 'Frozen'}
                       </span>
@@ -748,14 +748,12 @@ export default function AdminMembersPage() {
                   >
                     Activate Package
                   </button>
-                  <button
-                    type="button"
-                    disabled={busyId === m.id}
-                    onClick={() => void handleOpenIncomeDetail(m)}
-                    className="min-h-11 rounded-xl border border-amber-400/40 bg-amber-500/12 px-3 text-xs font-black uppercase tracking-wider text-amber-100 transition hover:bg-amber-500/20 active:scale-[0.98] disabled:opacity-40"
+                  <Link
+                    href={`/admin/members/${m.id}`}
+                    className="flex min-h-11 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-500/12 px-3 text-xs font-black uppercase tracking-wider text-amber-100 transition hover:bg-amber-500/20 active:scale-[0.98]"
                   >
-                    Full Member Detail
-                  </button>
+                    Full Member Page
+                  </Link>
                   <button
                     type="button"
                     disabled={busyId === m.id}

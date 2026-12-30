@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
 
@@ -67,7 +68,7 @@ export default function AdminIncomeMonitoringPage() {
   const [typeLoading, setTypeLoading] = useState(false);
   const [typeError, setTypeError] = useState<string | null>(null);
 
-  const [period, setPeriod] = useState<'daily' | 'monthly'>('monthly');
+  const [period, setPeriod] = useState<'daily' | 'monthly' | 'all'>('all');
   const [ledgerRows, setLedgerRows] = useState<LedgerRow[]>([]);
   const [ledgerTotals, setLedgerTotals] = useState<LedgerResponse['totals'] | null>(null);
   const [ledgerLoading, setLedgerLoading] = useState(false);
@@ -141,6 +142,13 @@ export default function AdminIncomeMonitoringPage() {
     }
   }, [period, userId]);
 
+  // Auto-load platform totals on open / period change — Load button is only
+  // needed for a specific member ID.
+  useEffect(() => {
+    if (!userId.trim()) void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [period]);
+
   const totals = rows.length
     ? {
         personal: sumUsdt4(rows.map((r) => r.personalRoiUsdt)),
@@ -187,18 +195,18 @@ export default function AdminIncomeMonitoringPage() {
               />
             </label>
             <div className="flex gap-2">
-              {(['daily', 'monthly'] as const).map((p) => (
+              {([['all', 'All Time'], ['monthly', 'Monthly'], ['daily', 'Daily']] as const).map(([p, label]) => (
                 <button
                   key={p}
                   type="button"
                   onClick={() => setPeriod(p)}
-                  className={`rounded-xl px-3.5 py-2 text-xs font-bold capitalize ${
+                  className={`rounded-xl px-3.5 py-2 text-xs font-bold ${
                     period === p
                       ? 'bg-gradient-to-r from-violet-600 to-violet-600 text-white'
                       : 'border border-purple-500/30 bg-[#120d24] text-slate-300'
                   }`}
                 >
-                  {p}
+                  {label}
                 </button>
               ))}
             </div>
@@ -224,30 +232,60 @@ export default function AdminIncomeMonitoringPage() {
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-white">
                 {userId.trim() ? `Member ${userId.trim().slice(0, 8)}…` : 'Platform-wide'} —{' '}
-                {period === 'daily' ? 'Daily' : 'Monthly'} totals
+                {period === 'daily' ? 'Daily' : period === 'all' ? 'All Time (lifetime)' : 'Monthly'} totals
               </h2>
               <span className="text-sm font-extrabold text-violet-300">
                 Total ${formatUsdtDisplay(totals.total)} USDT
               </span>
             </div>
+            <p className="mt-1 text-[11px] text-slate-500">Har card ek alag income section hai — card par tap karo, usi income ke saare members + ledger neeche khulega.</p>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {cards.map(([label, amount]) => (
-                <div key={label} className="rounded-xl bg-[#120d24]/90 p-3">
-                  <div className="text-[10px] text-slate-400">{label}</div>
-                  <div className="text-sm font-extrabold text-white">
-                    ${formatUsdtDisplay(amount)} USDT
-                  </div>
-                </div>
-              ))}
+              {cards.map(([label, amount]) => {
+                const typeKey =
+                  label === 'Personal ROI' ? 'PERSONAL_ROI'
+                  : label === 'Direct Referral' ? 'DIRECT_REFERRAL'
+                  : label === 'Generation Level' ? 'GENERATION_LEVEL'
+                  : label === 'Excellence Award' ? 'EXCELLENCE_AWARD'
+                  : label === 'Team Business Reward' ? 'TEAM_BUSINESS_REWARD'
+                  : label === 'Differential Income' ? 'DIFFERENTIAL_INCOME'
+                  : label === 'Same Rank Extra 20%' ? 'SAME_RANK_EXTRA_20'
+                  : 'CHAMPION_POOL_PAYOUT';
+                const isActive = activeType === typeKey;
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => {
+                      setActiveType(typeKey);
+                      document.getElementById('income-type-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className={`rounded-xl p-3 text-left transition active:scale-[0.98] ${
+                      isActive
+                        ? 'border border-violet-400/60 bg-violet-500/20'
+                        : 'border border-white/10 bg-[#120d24]/90 hover:border-violet-400/40'
+                    }`}
+                  >
+                    <div className="text-[10px] text-slate-400">{label}</div>
+                    <div className="text-sm font-extrabold text-white">
+                      ${formatUsdtDisplay(amount)} USDT
+                    </div>
+                    <div className={`mt-1 text-[9px] font-black uppercase tracking-wider ${isActive ? 'text-violet-300' : 'text-slate-500'}`}>
+                      {isActive ? 'Section open below' : 'Open section'}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </section>
         )}
 
-        <section className="rixos-glass rounded-2xl p-4">
-          <h2 className="text-sm font-bold text-white">Income by Type — Member List</h2>
+        <section className="rixos-glass scroll-mt-24 rounded-2xl p-4" id="income-type-detail">
+          <h2 className="text-sm font-bold text-white">
+            {INCOME_TYPES.find((t) => t.key === activeType)?.label ?? ''} — Member List
+          </h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            Every member who received {INCOME_TYPES.find((t) => t.key === activeType)?.label ?? ''} income in the selected{' '}
-            {period === 'daily' ? 'day' : 'month'} — no need to open accounts one by one.
+            Every member who received {INCOME_TYPES.find((t) => t.key === activeType)?.label ?? ''} income ({period === 'daily' ? 'today' : period === 'all' ? 'all time' : 'this month'}).
+            Member name tap karo — uski full page khulegi bina login kiye.
           </p>
           <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
             {INCOME_TYPES.map((t) => (
@@ -280,18 +318,18 @@ export default function AdminIncomeMonitoringPage() {
           ) : (
             <div className="mt-2 divide-y divide-white/[0.06]">
               {typeRows.map((r) => (
-                <div key={r.memberId} className="flex items-center justify-between gap-3 py-2.5 text-xs">
-                  <div className="min-w-0">
-                    <span className="truncate font-bold text-white">{r.username ?? `${r.memberId.slice(0, 8)}…`}</span>
+                <Link key={r.memberId} href={`/admin/members/${r.memberId}`} className="flex items-center justify-between gap-3 py-2.5 text-xs transition hover:bg-white/[0.03]">
+                  <span className="min-w-0">
+                    <span className="truncate font-bold text-white underline decoration-violet-400/40 underline-offset-2">{r.username ?? `${r.memberId.slice(0, 8)}…`}</span>
                     {r.referralCode && (
                       <span className="ml-1.5 font-mono text-[10px] font-bold text-[#C084FC]">{r.referralCode}</span>
                     )}
                     <span className="block text-[10px] text-slate-500">
-                      {r.entries} credit{r.entries === 1 ? '' : 's'}
+                      {r.entries} credit{r.entries === 1 ? '' : 's'} · full page &rsaquo;
                     </span>
-                  </div>
+                  </span>
                   <span className="shrink-0 font-black text-emerald-300">${formatUsdtDisplay(r.totalUsdt)} USDT</span>
-                </div>
+                </Link>
               ))}
             </div>
           )}
