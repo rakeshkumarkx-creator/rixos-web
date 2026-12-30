@@ -14,6 +14,33 @@ interface MemberIncomeDetail {
   memberId: string;
   username: string;
   referralCode: string;
+  profile?: {
+    email: string | null;
+    phone: string | null;
+    gender: string | null;
+    bep20WalletAddress: string | null;
+    isActive: boolean;
+    isWorking: boolean;
+    isWithdrawalFrozen: boolean;
+    isRoiBlocked: boolean;
+    differentialRankId: number;
+    combinedInvestmentUsdt: string;
+    activeDirectCount: number;
+    createdAt: string | null;
+    sponsor: { id: string; username: string; referralCode: string; bep20WalletAddress: string | null } | null;
+  } | null;
+  wallets?: {
+    mainUsdtBalance: string;
+    personalRoiWallet: string;
+    directLevelWallet: string;
+    differentialWallet: string;
+    sameRankExtraWallet: string;
+    rewardPoolWallet: string;
+    totalDeposited: string;
+    totalWithdrawn: string;
+  } | null;
+  incomeByType?: Array<{ incomeType: string; totalUsdt: string }>;
+  totalIncomeUsdt?: string;
   directs: Array<{
     id: string;
     username: string;
@@ -92,6 +119,7 @@ interface AdminMemberRow {
   activePackageUsdt: string;
   mainUsdtBalance: string;
   earningTotalUsdt?: string;
+  totalIncomeUsdt?: string;
   totalDeposited: string;
   totalWithdrawn: string;
   bep20WalletAddress: string | null;
@@ -213,8 +241,8 @@ export default function AdminMembersPage() {
   const handleExportCsv = () => {
     const esc = (v: string) => `"${String(v).replace(/"/g, '""')}"`;
     const lines = [
-      ['Username', 'Email', 'Member ID', 'Role', 'Status', 'Working', 'Rank ID', 'Active Directs', 'Combined Investment', 'Active Package', 'Main Balance', 'Total Deposited', 'Total Withdrawn', 'BEP20 Wallet', 'Joined'].join(','),
-      ...members.map((m) => [m.username, m.email, m.referralCode, m.role, m.isActive ? 'ACTIVE' : 'FROZEN', m.isWorking ? 'YES' : 'NO', String(m.differentialRankId ?? 0), String(m.activeDirectCount), m.combinedInvestmentUsdt, m.activePackageUsdt, m.mainUsdtBalance, m.totalDeposited, m.totalWithdrawn, m.bep20WalletAddress ?? '', m.createdAt].map(esc).join(',')),
+      ['Username', 'Email', 'Member ID', 'Sponsor Name', 'Sponsor ID', 'Role', 'Status', 'Working', 'Rank ID', 'Active Directs', 'Combined Investment', 'Active Package', 'Main Balance', 'Earning Total', 'Total Income', 'Total Deposited', 'Total Withdrawn', 'ROI Blocked', 'Withdrawal Blocked', 'BEP20 Wallet', 'Joined'].join(','),
+      ...members.map((m) => [m.username, m.email, m.referralCode, m.sponsor?.username ?? '', m.sponsor?.referralCode ?? '', m.role, m.isActive ? 'ACTIVE' : 'FROZEN', m.isWorking ? 'YES' : 'NO', String(m.differentialRankId ?? 0), String(m.activeDirectCount), m.combinedInvestmentUsdt, m.activePackageUsdt, m.mainUsdtBalance, m.earningTotalUsdt ?? '0', m.totalIncomeUsdt ?? '0', m.totalDeposited, m.totalWithdrawn, m.isRoiBlocked ? 'YES' : 'NO', m.isWithdrawalFrozen ? 'YES' : 'NO', m.bep20WalletAddress ?? '', m.createdAt].map(esc).join(',')),
     ];
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -422,8 +450,45 @@ export default function AdminMembersPage() {
   };
 
   const shownActive = members.filter((m) => m.isActive).length;
+  const shownFrozen = members.filter((m) => !m.isActive).length;
+  const shownWorking = members.filter((m) => m.isWorking).length;
   const shownMainTotal = sumUsdt4(members.map((m) => m.mainUsdtBalance));
   const shownPrincipalTotal = sumUsdt4(members.map((m) => m.activePackageUsdt));
+  const shownInvestedTotal = sumUsdt4(members.map((m) => m.combinedInvestmentUsdt));
+  const shownEarningTotal = sumUsdt4(members.map((m) => m.earningTotalUsdt ?? '0'));
+  const shownIncomeTotal = sumUsdt4(members.map((m) => m.totalIncomeUsdt ?? '0'));
+  const shownDepositedTotal = sumUsdt4(members.map((m) => m.totalDeposited));
+  const shownWithdrawnTotal = sumUsdt4(members.map((m) => m.totalWithdrawn));
+  const shownRoiBlocked = members.filter((m) => m.isRoiBlocked).length;
+  const shownWdBlocked = members.filter((m) => m.isWithdrawalFrozen).length;
+
+  // Income-by-stream rows for the detail panel: all-time per-type totals
+  // from the detail API, falling back to the monthly summary sums.
+  const detailStreamRows: Array<[string, string]> = (() => {
+    const order = [
+      'PERSONAL_ROI',
+      'DIRECT_REFERRAL',
+      'GENERATION_LEVEL',
+      'EXCELLENCE_AWARD',
+      'TEAM_BUSINESS_REWARD',
+      'DIFFERENTIAL_INCOME',
+      'SAME_RANK_EXTRA_20',
+      'CHAMPION_POOL_PAYOUT',
+    ];
+    const byType = new Map((detailData?.incomeByType ?? []).map((r) => [r.incomeType, r.totalUsdt]));
+    const fallback: Record<string, string> = {
+      PERSONAL_ROI: detailTotals?.personal ?? '0',
+      DIRECT_REFERRAL: detailTotals?.direct ?? '0',
+      GENERATION_LEVEL: detailTotals?.generation ?? '0',
+      EXCELLENCE_AWARD: detailTotals?.excellence ?? '0',
+      TEAM_BUSINESS_REWARD: detailTotals?.team ?? '0',
+      DIFFERENTIAL_INCOME: detailTotals?.differential ?? '0',
+      SAME_RANK_EXTRA_20: detailTotals?.sameRank ?? '0',
+      CHAMPION_POOL_PAYOUT: detailTotals?.champion ?? '0',
+    };
+    return order.map((k) => [INCOME_TYPE_LABELS[k] ?? k, byType.get(k) ?? fallback[k] ?? '0'] as [string, string]);
+  })();
+  const detailAllIncome = detailData?.totalIncomeUsdt ?? detailTotals?.total ?? '0';
 
   return (
     <PortalShell requireAdmin>
@@ -435,7 +500,7 @@ export default function AdminMembersPage() {
               <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#C084FC]">Admin · Member Control</div>
               <h1 className="mt-0.5 text-xl font-black tracking-tight text-white sm:text-2xl">Member Control Center</h1>
               <p className="mt-0.5 text-xs text-slate-400">
-                Full member control: login as member (View-As), view team, freeze/activate, adjust wallet, reset password.
+                All member info in one place — sponsor (kisne refer kiya), packages, wallets, har income ka breakdown aur directs. Member ko login karne ki zaroorat nahi, Full Member Detail dabao.
               </p>
             </div>
             <div className="flex shrink-0 gap-2">
@@ -495,12 +560,20 @@ export default function AdminMembersPage() {
           </form>
 
           {!loading && members.length > 0 && (
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
               {[
-                { label: 'Showing', value: String(members.length) },
-                { label: 'Active', value: String(shownActive) },
-                { label: 'Main Balance (shown)', value: `$${formatUsdtDisplay(shownMainTotal)}` },
-                { label: 'Active Principal (shown)', value: `$${formatUsdtDisplay(shownPrincipalTotal)}` },
+                { label: 'Total Members (shown)', value: String(members.length) },
+                { label: 'Active Login', value: String(shownActive) },
+                { label: 'Frozen Login', value: String(shownFrozen) },
+                { label: 'Working (Package Active)', value: String(shownWorking) },
+                { label: 'Total Income (all shown)', value: `$${formatUsdtDisplay(shownIncomeTotal)}` },
+                { label: 'Total Invested', value: `$${formatUsdtDisplay(shownInvestedTotal)}` },
+                { label: 'Active Principal', value: `$${formatUsdtDisplay(shownPrincipalTotal)}` },
+                { label: 'Main Balance Total', value: `$${formatUsdtDisplay(shownMainTotal)}` },
+                { label: 'Earning Wallets Total', value: `$${formatUsdtDisplay(shownEarningTotal)}` },
+                { label: 'Deposited · Withdrawn', value: `$${formatUsdtDisplay(shownDepositedTotal)} · $${formatUsdtDisplay(shownWithdrawnTotal)}` },
+                { label: 'ROI Blocked', value: String(shownRoiBlocked) },
+                { label: 'Withdrawal Blocked', value: String(shownWdBlocked) },
               ].map((c) => (
                 <div key={c.label} className="rounded-2xl bg-black/40 px-3 py-2.5 text-center">
                   <div className="truncate text-base font-black text-white">{c.value}</div>
@@ -556,7 +629,14 @@ export default function AdminMembersPage() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-sm font-black text-white">{m.username}</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenIncomeDetail(m)}
+                        title="Open full member detail (sponsor, wallets, income breakdown, directs)"
+                        className="min-w-0 truncate text-left text-sm font-black text-white underline decoration-violet-400/50 underline-offset-2 transition hover:text-violet-200"
+                      >
+                        {m.username}
+                      </button>
                       <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${m.isActive ? 'border border-emerald-400/50 bg-emerald-500/15 text-emerald-200' : 'border border-rose-400/50 bg-rose-500/15 text-rose-200'}`}>
                         {m.isActive ? 'Active' : 'Frozen'}
                       </span>
@@ -584,8 +664,22 @@ export default function AdminMembersPage() {
                         <span className="text-slate-500">None</span>
                       )}
                     </div>
-                    <div className="mt-0.5 truncate text-[11px] text-slate-300">
-                      <span>Pkg ${formatUsdtDisplay(m.activePackageUsdt)} · Main ${formatUsdtDisplay(m.mainUsdtBalance)} · Earning ${formatUsdtDisplay(m.earningTotalUsdt ?? '0')} · Directs {m.activeDirectCount} · Rank {m.differentialRankId ?? 0}</span>
+                    <div className="mt-1 grid grid-cols-3 gap-1.5 text-center">
+                      <div className="rounded-lg bg-black/40 px-1 py-1.5">
+                        <div className="truncate text-[11px] font-black text-white">${formatUsdtDisplay(m.activePackageUsdt)}</div>
+                        <div className="text-[8px] font-bold uppercase tracking-wider text-slate-500">Package</div>
+                      </div>
+                      <div className="rounded-lg bg-black/40 px-1 py-1.5">
+                        <div className="truncate text-[11px] font-black text-white">${formatUsdtDisplay(m.mainUsdtBalance)}</div>
+                        <div className="text-[8px] font-bold uppercase tracking-wider text-slate-500">Main Wallet</div>
+                      </div>
+                      <div className="rounded-lg bg-black/40 px-1 py-1.5">
+                        <div className="truncate text-[11px] font-black text-amber-200">${formatUsdtDisplay(m.totalIncomeUsdt ?? '0')}</div>
+                        <div className="text-[8px] font-bold uppercase tracking-wider text-slate-500">Total Income</div>
+                      </div>
+                    </div>
+                    <div className="mt-1 truncate text-[11px] text-slate-300">
+                      <span>Earning ${formatUsdtDisplay(m.earningTotalUsdt ?? '0')} · Directs {m.activeDirectCount} · Rank {m.differentialRankId ?? 0} · Invested ${formatUsdtDisplay(m.combinedInvestmentUsdt)}</span>
                     </div>
                     <div className="mt-0.5 truncate text-[10px] text-slate-500">
                       {m.email}
@@ -660,7 +754,7 @@ export default function AdminMembersPage() {
                     onClick={() => void handleOpenIncomeDetail(m)}
                     className="min-h-11 rounded-xl border border-amber-400/40 bg-amber-500/12 px-3 text-xs font-black uppercase tracking-wider text-amber-100 transition hover:bg-amber-500/20 active:scale-[0.98] disabled:opacity-40"
                   >
-                    Income & Directs
+                    Full Member Detail
                   </button>
                   <button
                     type="button"
@@ -930,11 +1024,20 @@ export default function AdminMembersPage() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="truncate text-base font-extrabold text-white">
-                  {detailMember.username} ka Income & Directs Detail
+                  {detailMember.username} — Full Member Detail
                 </h2>
                 <p className="mt-0.5 text-[11px] text-slate-400">
                   Member ID: <span className="font-mono font-bold text-[#C084FC]">{detailMember.referralCode}</span>
                   {' '}· Joined {new Date(detailMember.createdAt).toLocaleDateString()}
+                  {' '}· Sponsor:{' '}
+                  {detailMember.sponsor ? (
+                    <>
+                      <span className="font-bold text-slate-200">{detailMember.sponsor.username}</span>{' '}
+                      <span className="font-mono text-slate-400">({detailMember.sponsor.referralCode})</span>
+                    </>
+                  ) : (
+                    'None (top level)'
+                  )}
                 </p>
               </div>
               <button type="button" aria-label="Close" onClick={() => setDetailMember(null)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/5 text-base font-black text-white transition hover:bg-white/15 active:scale-95">
@@ -955,37 +1058,66 @@ export default function AdminMembersPage() {
                     <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">Directs</div>
                   </div>
                   <div className="rounded-xl bg-black/40 px-2 py-2.5">
-                    <div className="truncate text-sm font-black text-amber-200">${formatUsdtDisplay(detailTotals?.personal ?? '0')}</div>
+                    <div className="truncate text-sm font-black text-amber-200">${formatUsdtDisplay(detailStreamRows[0]?.[1] ?? '0')}</div>
                     <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">Total ROI (Personal)</div>
                   </div>
                   <div className="rounded-xl bg-black/40 px-2 py-2.5">
-                    <div className="truncate text-sm font-black text-emerald-300">${formatUsdtDisplay(detailTotals?.total ?? '0')}</div>
+                    <div className="truncate text-sm font-black text-emerald-300">${formatUsdtDisplay(detailAllIncome)}</div>
                     <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">All Income (Lifetime)</div>
                   </div>
                 </div>
 
-                {detailTotals && (
-                  <div>
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Income by Stream (Lifetime)</h3>
-                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      {([
-                        ['Personal ROI', detailTotals.personal],
-                        ['Direct Referral', detailTotals.direct],
-                        ['Generation Level', detailTotals.generation],
-                        ['Excellence Award', detailTotals.excellence],
-                        ['Team Business Reward', detailTotals.team],
-                        ['Differential Income', detailTotals.differential],
-                        ['Same Rank Extra', detailTotals.sameRank],
-                        ['Champion Pool Payout', detailTotals.champion],
-                      ] as Array<[string, string]>).map(([label, amount]) => (
-                        <div key={label} className="rounded-xl bg-black/40 px-3 py-2.5">
-                          <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">{label}</div>
-                          <div className="mt-0.5 text-xs font-black text-white">${formatUsdtDisplay(amount)} USDT</div>
-                        </div>
-                      ))}
-                    </div>
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Profile & Referral — Kisne Refer Kiya</h3>
+                  <div className="mt-2 grid grid-cols-1 gap-1.5 rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-[11px] text-slate-300 sm:grid-cols-2">
+                    <span><span className="text-slate-500">Name / ID:</span> <b className="text-white">{detailMember.username}</b> <span className="font-mono text-[#C084FC]">({detailMember.referralCode})</span></span>
+                    <span><span className="text-slate-500">Email:</span> {detailData.profile?.email ?? detailMember.email}</span>
+                    <span><span className="text-slate-500">Phone:</span> {detailData.profile?.phone ?? detailMember.phone ?? '—'}</span>
+                    <span><span className="text-slate-500">Rank:</span> <b className="text-white">Rank {detailData.profile?.differentialRankId ?? detailMember.differentialRankId ?? 0}</b></span>
+                    <span className="break-all sm:col-span-2"><span className="text-slate-500">Wallet:</span> <span className="font-mono text-slate-200">{detailData.profile?.bep20WalletAddress ?? detailMember.bep20WalletAddress ?? '—'}</span></span>
+                    <span><span className="text-slate-500">Sponsor (referrer):</span> {detailData.profile?.sponsor ? <><b className="text-white">{detailData.profile.sponsor.username}</b> <span className="font-mono text-slate-400">({detailData.profile.sponsor.referralCode})</span></> : detailMember.sponsor ? <><b className="text-white">{detailMember.sponsor.username}</b> <span className="font-mono text-slate-400">({detailMember.sponsor.referralCode})</span></> : 'None'}</span>
+                    <span><span className="text-slate-500">Status:</span> {detailMember.isActive ? 'Active' : 'Frozen'}{detailMember.isWorking ? ' · Working' : ''}{detailData.profile?.isRoiBlocked ?? detailMember.isRoiBlocked ? ' · ROI BLOCKED' : ''}{detailData.profile?.isWithdrawalFrozen ?? detailMember.isWithdrawalFrozen ? ' · WITHDRAWAL BLOCKED' : ''}</span>
                   </div>
-                )}
+                </div>
+
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Money — Wallets, Deposit, Withdrawal</h3>
+                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {([
+                      ['Main Wallet', detailData.wallets?.mainUsdtBalance ?? detailMember.mainUsdtBalance],
+                      ['Earning Wallets Total', detailData.wallets ? sumUsdt4([detailData.wallets.personalRoiWallet, detailData.wallets.directLevelWallet, detailData.wallets.differentialWallet, detailData.wallets.sameRankExtraWallet, detailData.wallets.rewardPoolWallet]) : (detailMember.earningTotalUsdt ?? '0')],
+                      ['Active Package', detailMember.activePackageUsdt],
+                      ['Total Invested', detailData.profile?.combinedInvestmentUsdt ?? detailMember.combinedInvestmentUsdt],
+                      [`Deposited (total)`, detailData.wallets?.totalDeposited ?? detailMember.totalDeposited],
+                      [`Withdrawn (total)`, detailData.wallets?.totalWithdrawn ?? detailMember.totalWithdrawn],
+                    ] as Array<[string, string]>).map(([label, amount]) => (
+                      <div key={label} className="rounded-xl bg-black/40 px-3 py-2.5">
+                        <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">{label}</div>
+                        <div className="mt-0.5 text-xs font-black text-white">${formatUsdtDisplay(amount)} USDT</div>
+                      </div>
+                    ))}
+                  </div>
+                  {detailData.wallets && (
+                    <p className="mt-1.5 text-[10px] text-slate-500">
+                      Earning buckets — ROI: ${formatUsdtDisplay(detailData.wallets.personalRoiWallet)} · Direct/Level: ${formatUsdtDisplay(detailData.wallets.directLevelWallet)} · Differential: ${formatUsdtDisplay(detailData.wallets.differentialWallet)} · Same Rank: ${formatUsdtDisplay(detailData.wallets.sameRankExtraWallet)} · Rewards: ${formatUsdtDisplay(detailData.wallets.rewardPoolWallet)}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Income Breakdown — Har Stream Kitna (Lifetime)</h3>
+                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {detailStreamRows.map(([label, amount]) => (
+                      <div key={label} className="rounded-xl bg-black/40 px-3 py-2.5">
+                        <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">{label}</div>
+                        <div className="mt-0.5 text-xs font-black text-white">${formatUsdtDisplay(amount)} USDT</div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-slate-400">
+                    Total Income (lifetime): <b className="text-emerald-300">${formatUsdtDisplay(detailAllIncome)}</b>
+                  </p>
+                </div>
 
                 <div>
                   <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Iske Direct Members ({detailData.directs.length})</h3>

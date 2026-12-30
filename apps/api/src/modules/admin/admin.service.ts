@@ -389,6 +389,23 @@ export class AdminService {
       take: limit,
     });
 
+    // All-time credited income per member (one groupBy, no N+1) so the
+    // admin Members list shows "kitna kamaya" without opening each member.
+    const incomeByMember = new Map<string, string>();
+    if (users.length > 0 && typeof this.prisma.incomeLedger?.groupBy === 'function') {
+      const groups = await this.prisma.incomeLedger.groupBy({
+        by: ['memberId'],
+        where: {
+          memberId: { in: users.map((u) => u.id) },
+          entryStatus: 'CREDITED',
+        },
+        _sum: { incomeAmount: true },
+      });
+      for (const g of groups) {
+        incomeByMember.set(g.memberId, g._sum.incomeAmount?.toString() ?? '0.0000');
+      }
+    }
+
     return users.map((u) => {
       const activePackageUsdt = u.packages.reduce(
         (acc, p) => acc + parsePositiveUsdt4IfNonZero(p.amountUsdt.toString()),
@@ -420,6 +437,7 @@ export class AdminService {
         activePackageUsdt: formatUsdt4(activePackageUsdt),
         mainUsdtBalance: u.wallet?.mainUsdtBalance.toString() ?? '0.0000',
         earningTotalUsdt: formatUsdt4(earningTotalUsdt),
+        totalIncomeUsdt: incomeByMember.get(u.id) ?? '0.0000',
         totalDeposited: u.wallet?.totalDeposited.toString() ?? '0.0000',
         totalWithdrawn: u.wallet?.totalWithdrawn.toString() ?? '0.0000',
         bep20WalletAddress: u.bep20WalletAddress,
@@ -1250,7 +1268,38 @@ export class AdminService {
   async getMemberIncomeDetail(memberId: string) {
     const member = await this.prisma.user.findUnique({
       where: { id: memberId },
-      select: { id: true, username: true, referralCode: true },
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        phone: true,
+        gender: true,
+        referralCode: true,
+        bep20WalletAddress: true,
+        isActive: true,
+        isWorking: true,
+        isWithdrawalFrozen: true,
+        isRoiBlocked: true,
+        differentialRankId: true,
+        combinedInvestmentUsdt: true,
+        activeDirectCount: true,
+        createdAt: true,
+        sponsor: {
+          select: { id: true, username: true, referralCode: true, bep20WalletAddress: true },
+        },
+        wallet: {
+          select: {
+            mainUsdtBalance: true,
+            personalRoiWallet: true,
+            directLevelWallet: true,
+            differentialWallet: true,
+            sameRankExtraWallet: true,
+            rewardPoolWallet: true,
+            totalDeposited: true,
+            totalWithdrawn: true,
+          },
+        },
+      },
     });
     if (!member) {
       throw new NotFoundException(`Member ${memberId} not found.`);
@@ -1315,10 +1364,55 @@ export class AdminService {
       nextSpinAt: pkg.nextSpinAt,
     }));
 
+    // All-time credited income broken down by stream (guarded for unit mocks).
+    let incomeByType: Array<{ incomeType: string; totalUsdt: string }> = [];
+    if (typeof this.prisma.incomeLedger?.groupBy === 'function') {
+      const groups = await this.prisma.incomeLedger.groupBy({
+        by: ['incomeType'],
+        where: { memberId: member.id, entryStatus: 'CREDITED' },
+        _sum: { incomeAmount: true },
+      });
+      incomeByType = groups.map((g) => ({
+        incomeType: String(g.incomeType),
+        totalUsdt: g._sum.incomeAmount?.toString() ?? '0.0000',
+      }));
+    }
+    const totalIncomeUsdt = formatUsdt4(
+      incomeByType.reduce((acc, r) => acc + parsePositiveUsdt4IfNonZero(r.totalUsdt), 0n),
+    );
+
+    const w = member.wallet;
     return {
       memberId: member.id,
       username: member.username,
       referralCode: member.referralCode,
+      profile: {
+        email: member.email ?? null,
+        phone: member.phone ?? null,
+        gender: member.gender ?? null,
+        bep20WalletAddress: member.bep20WalletAddress ?? null,
+        isActive: member.isActive ?? true,
+        isWorking: member.isWorking ?? false,
+        isWithdrawalFrozen: member.isWithdrawalFrozen ?? false,
+        isRoiBlocked: member.isRoiBlocked ?? false,
+        differentialRankId: member.differentialRankId ?? 0,
+        combinedInvestmentUsdt: member.combinedInvestmentUsdt?.toString() ?? '0.0000',
+        activeDirectCount: member.activeDirectCount ?? directs.length,
+        createdAt: member.createdAt ?? null,
+        sponsor: member.sponsor ?? null,
+      },
+      wallets: {
+        mainUsdtBalance: w?.mainUsdtBalance.toString() ?? '0.0000',
+        personalRoiWallet: w?.personalRoiWallet.toString() ?? '0.0000',
+        directLevelWallet: w?.directLevelWallet.toString() ?? '0.0000',
+        differentialWallet: w?.differentialWallet.toString() ?? '0.0000',
+        sameRankExtraWallet: w?.sameRankExtraWallet.toString() ?? '0.0000',
+        rewardPoolWallet: w?.rewardPoolWallet.toString() ?? '0.0000',
+        totalDeposited: w?.totalDeposited.toString() ?? '0.0000',
+        totalWithdrawn: w?.totalWithdrawn.toString() ?? '0.0000',
+      },
+      incomeByType,
+      totalIncomeUsdt,
       directs,
       packages,
     };

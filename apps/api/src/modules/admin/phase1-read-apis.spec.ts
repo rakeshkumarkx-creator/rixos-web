@@ -222,9 +222,39 @@ describe('Phase 1 Backend Read/List APIs & Authorization', () => {
   });
   it('AdminService.getMemberIncomeDetail returns directs with investment and packages with ROI earned', async () => {
     const prisma = {
+      incomeLedger: {
+        groupBy: async () => [
+          { incomeType: 'PERSONAL_ROI', _sum: { incomeAmount: { toString: () => '12.5000' } } },
+          { incomeType: 'DIFFERENTIAL_INCOME', _sum: { incomeAmount: { toString: () => '2.5000' } } },
+        ],
+      },
       user: {
         findUnique: async ({ where }: { where: { id: string } }) =>
-          where.id === 'm1' ? { id: 'm1', username: 'alice', referralCode: 'ALICE01' } : null,
+          where.id === 'm1'
+            ? {
+                id: 'm1',
+                username: 'alice',
+                referralCode: 'ALICE01',
+                email: 'alice@x.local',
+                bep20WalletAddress: '0x' + 'ef'.repeat(20),
+                isActive: true,
+                isWorking: true,
+                combinedInvestmentUsdt: '100.0000',
+                differentialRankId: 1,
+                createdAt: new Date('2026-01-01T00:00:00Z'),
+                sponsor: { id: 's1', username: 'sponsor1', referralCode: 'SPON01', bep20WalletAddress: null },
+                wallet: {
+                  mainUsdtBalance: '40.0000',
+                  personalRoiWallet: '10.0000',
+                  directLevelWallet: '1.0000',
+                  differentialWallet: '2.5000',
+                  sameRankExtraWallet: '0.0000',
+                  rewardPoolWallet: '0.0000',
+                  totalDeposited: '100.0000',
+                  totalWithdrawn: '5.0000',
+                },
+              }
+            : null,
         findMany: async () => [
           {
             id: 'd1',
@@ -267,6 +297,11 @@ describe('Phase 1 Backend Read/List APIs & Authorization', () => {
     assert.equal(res.packages.length, 1);
     assert.equal(res.packages[0].planName, 'Starter');
     assert.equal(res.packages[0].roiEarnedUsdt, '1.2300');
+    assert.equal(res.profile?.sponsor?.username, 'sponsor1');
+    assert.equal(res.wallets.mainUsdtBalance, '40.0000');
+    assert.equal(res.wallets.totalDeposited, '100.0000');
+    assert.equal(res.incomeByType.length, 2);
+    assert.equal(res.totalIncomeUsdt, '15.0000');
     await assert.rejects(() => svc.getMemberIncomeDetail('missing'), /not found/i);
   });
 
