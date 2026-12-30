@@ -217,7 +217,7 @@ export default function AdminMembersPage() {
   };
 
   const handleViewAs = async (m: AdminMemberRow, dest = '/portal/dashboard') => {
-    if (!window.confirm(`Start full-access View-As session as ${m.username} (${m.referralCode})? Your actions will be audit-logged under your admin account.`)) return;
+    if (!window.confirm(`Member ke account me login karo: ${m.username} (${m.referralCode})? tumhare saare actions record ho jayenge.`)) return;
     setBusyId(m.id);
     setError(null);
     try {
@@ -225,7 +225,7 @@ export default function AdminMembersPage() {
       // Impersonated session cookie is set by the backend — reload as the member.
       window.location.href = dest;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to start View-As session.');
+      setError(err instanceof Error ? err.message : 'Member login start nahi hua.');
       setBusyId(null);
     }
   };
@@ -536,7 +536,7 @@ export default function AdminMembersPage() {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by User ID, username, email or referral code…"
+              placeholder="Naam, Referral ID, email ya wallet se khojo…"
               aria-label="Search members"
               className="min-h-11 w-full flex-1 rounded-xl border border-purple-400/30 bg-[#061733] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-violet-400"
             />
@@ -854,7 +854,7 @@ export default function AdminMembersPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-slate-300">Reason (logged in AuditLog)</label>
+                <label className="mb-1 block text-slate-300">Reason (record ho jayega)</label>
                 <input
                   type="text"
                   required
@@ -979,7 +979,7 @@ export default function AdminMembersPage() {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-slate-300">Reason (logged in AuditLog)</label>
+                <label className="mb-1 block text-slate-300">Reason (record ho jayega)</label>
                 <input
                   type="text"
                   required
@@ -1210,7 +1210,7 @@ export default function AdminMembersPage() {
               Reset Password — {pwModalMember.username}
             </h2>
             <p className="mt-1 text-[11px] text-slate-300">
-              Minimum 8 characters. Action is recorded in AuditLog.
+              Minimum 8 characters. Ye change record ho jayega.
             </p>
             <div className="mt-3 text-xs">
               <label className="mb-1 block text-slate-300">New Password</label>

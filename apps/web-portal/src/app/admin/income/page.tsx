@@ -97,13 +97,22 @@ export default function AdminIncomeMonitoringPage() {
       setLedgerRows((prev) => (offset === 0 ? res.rows : [...prev, ...res.rows]));
       setLedgerOffset(offset);
     } catch (err) {
-      setLedgerError(err instanceof Error ? err.message : 'Failed to load ledger detail.');
+      setLedgerError(err instanceof Error ? err.message : 'Detail load nahi hua.');
     } finally {
       setLedgerLoading(false);
     }
   };
 
   const [ledgerOffset, setLedgerOffset] = useState(0);
+
+  // Deep link from Reports/Control Room: /admin/income?type=PERSONAL_ROI
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const t = new URLSearchParams(window.location.search).get('type');
+      if (t && INCOME_TYPES.some((x) => x.key === t) && t !== activeType) setActiveType(t);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     void loadLedger(0);
@@ -182,15 +191,15 @@ export default function AdminIncomeMonitoringPage() {
         <section className="rixos-glass rounded-2xl p-4">
           <h1 className="text-lg font-extrabold text-white sm:text-xl">Income Monitoring</h1>
           <p className="mt-0.5 text-xs text-slate-400">
-            Platform or per-member income by stream. Leave Member ID empty for platform-wide totals.
+            Sabka total dekho, ya ek member ka naam/ID daalo. Member ka naam tap karne se uski full page khulegi.
           </p>
           <div className="mt-3 flex flex-wrap items-end gap-2">
             <label className="text-[11px] text-slate-400">
-              Member ID (optional)
+              Kisi ek member ka income (optional)
               <input
                 value={userId}
                 onChange={(e) => setUserId(e.target.value)}
-                placeholder="UUID or empty for platform-wide"
+                placeholder="Khaali chhodo = sabka total"
                 className="mt-1 block w-64 max-w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500"
               />
             </label>
@@ -238,7 +247,7 @@ export default function AdminIncomeMonitoringPage() {
                 Total ${formatUsdtDisplay(totals.total)} USDT
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">Har card ek alag income section hai — card par tap karo, usi income ke saare members + ledger neeche khulega.</p>
+            <p className="mt-1 text-[11px] text-slate-500">Har card ek alag income section hai — card par tap karo, usi income ke saare members + har credit ki detail neeche khulegi.</p>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {cards.map(([label, amount]) => {
                 const typeKey =
@@ -335,7 +344,7 @@ export default function AdminIncomeMonitoringPage() {
           )}
 
           <div className="mt-5 border-t border-white/10 pt-4">
-            <h3 className="text-sm font-bold text-white">Ledger Detail</h3>
+            <h3 className="text-sm font-bold text-white">Har Credit ki Detail</h3>
             <p className="mt-0.5 text-xs text-slate-400">
               One row per credit for {INCOME_TYPES.find((t) => t.key === activeType)?.label ?? ''} — date, member, amount and status.
             </p>
@@ -372,7 +381,7 @@ export default function AdminIncomeMonitoringPage() {
               </label>
               <label className="text-[11px] text-slate-400">
                 Member
-                <input value={ledgerSearch} onChange={(e) => setLedgerSearch(e.target.value)} placeholder="Name, Referral ID or Member ID" className="mt-1 block w-52 max-w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500" />
+                <input value={ledgerSearch} onChange={(e) => setLedgerSearch(e.target.value)} placeholder="Naam ya Referral ID" className="mt-1 block w-52 max-w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500" />
               </label>
               <button
                 type="button"
@@ -389,9 +398,9 @@ export default function AdminIncomeMonitoringPage() {
               </div>
             )}
             {ledgerLoading && ledgerRows.length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-300">Loading ledger…</p>
+              <p className="py-6 text-center text-xs text-slate-300">Loading…</p>
             ) : ledgerRows.length === 0 ? (
-              <p className="py-4 text-center text-xs text-slate-400">No ledger rows for this selection yet.</p>
+              <p className="py-4 text-center text-xs text-slate-400">Is selection me koi credit nahi mila.</p>
             ) : (
               <>
                 <div className="mt-2 divide-y divide-white/[0.06]">

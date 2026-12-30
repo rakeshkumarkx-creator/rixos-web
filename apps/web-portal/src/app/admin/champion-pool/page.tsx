@@ -291,7 +291,7 @@ export default function AdminChampionPoolPage() {
               type="text"
               value={releaseReason}
               onChange={(e) => setReleaseReason(e.target.value)}
-              placeholder="Optional approval note for AuditLog"
+              placeholder="Reason likho (optional)"
               className="mt-3 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
             />
             <div className="mt-3 flex gap-3">

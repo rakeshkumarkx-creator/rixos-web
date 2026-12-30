@@ -485,12 +485,12 @@ export default function AdminFinancePage() {
                       disabled={!realMoneyEnabled || busyId !== null}
                       onClick={() => {
                         const txHashInput = window.prompt(
-                          `Approve payout of ${formatUsdtDisplay(w.netUserAmount)} USDT to ${w.toAddress}?\nLeave blank to auto-send from the company hot wallet, or paste a manual payout tx hash (0x + 64 hex chars):`,
+                          `Approve payout of ${formatUsdtDisplay(w.netUserAmount)} USDT to ${w.toAddress}?\nKhaali chhoro to company wallet se auto bhejega, ya manual payment ka transaction hash paste karo:`,
                         );
                         if (txHashInput === null) return;
                         const txHash = txHashInput.trim();
                         if (txHash && !/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
-                          setNotice({ text: 'Invalid transaction hash format (expected 0x + 64 hex chars).', isError: true });
+                          setNotice({ text: 'Transaction hash sahi format me nahi hai. Dobara check karke paste karo.', isError: true });
                           return;
                         }
                         void act(
@@ -503,7 +503,7 @@ export default function AdminFinancePage() {
                           'Withdrawal completed and settled 90/5/5.',
                           txHash
                             ? `Complete withdrawal ${w.id}? Payable $${formatUsdtDisplay(w.netUserAmount)} USDT to ${w.toAddress} (gross $${formatUsdtDisplay(w.grossAmount)}, 90/5/5 split), tx ${txHash.slice(0, 18)}…`
-                            : `Approve & auto-send $${formatUsdtDisplay(w.netUserAmount)} USDT from the company hot wallet to ${w.toAddress}? (gross $${formatUsdtDisplay(w.grossAmount)}, 90/5/5 split)`,
+                            : `Approve karo aur $${formatUsdtDisplay(w.netUserAmount)} USDT company wallet se bhejo to ${w.toAddress}? (Total $${formatUsdtDisplay(w.grossAmount)} — member 90%, company 5%, pool 5%)`,
                         );
                       }}
                       className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"

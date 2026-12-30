@@ -145,13 +145,13 @@ export default function AdminMemberFullPage() {
 
   const handleViewAs = async (dest = '/portal/dashboard') => {
     if (!detail || busy) return;
-    if (!window.confirm(`Start full-access View-As session as ${detail.username} (${detail.referralCode})? Actions are audit-logged.`)) return;
+    if (!window.confirm(`Member ke account me login karo: ${detail.username} (${detail.referralCode})? saare actions record ho jayenge.`)) return;
     setBusy(true);
     try {
       await apiFetch(`/admin/members/${detail.memberId}/view-as`, { method: 'POST' });
       window.location.href = dest;
     } catch {
-      setError('Failed to start View-As session.');
+      setError('Member login start nahi hua.');
       setBusy(false);
     }
   };

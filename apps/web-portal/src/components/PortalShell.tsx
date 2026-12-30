@@ -202,7 +202,7 @@ const ADMIN_GROUPS: NavGroup[] = [
     label: 'Members',
     icon: 'users',
     items: [
-      { href: '/admin/members', label: 'Members & View-As', icon: 'users' },
+      { href: '/admin/members', label: 'Members — Full Detail', icon: 'users' },
       { href: '/admin/account-control', label: 'Block Control (ROI & Withdrawal)', icon: 'lock' },
       { href: '/admin/wallet-address', label: 'Wallet Addresses', icon: 'wallet' },
     ],
@@ -213,7 +213,8 @@ const ADMIN_GROUPS: NavGroup[] = [
     icon: 'wallet',
     items: [
       { href: '/admin/finance', label: 'Deposits & Payouts', icon: 'wallet' },
-      { href: '/admin/income', label: 'Income Monitoring', icon: 'chart' },
+      { href: '/admin/reports', label: 'Reports — Paisa Flow', icon: 'reports' },
+      { href: '/admin/income', label: 'Income — Har Type Alag', icon: 'chart' },
       { href: '/admin/champion-pool', label: 'Champion Pool (100D)', icon: 'trophy' },
     ],
   },
@@ -224,7 +225,7 @@ const ADMIN_GROUPS: NavGroup[] = [
     items: [
       { href: '/admin/settings', label: 'Plan, Rates & Banner', icon: 'sliders' },
       { href: '/admin/support', label: 'Support Tickets', icon: 'headset' },
-      { href: '/admin/audit-logs', label: 'Audit Logs', icon: 'reports' },
+      { href: '/admin/audit-logs', label: 'Admin Activity Record', icon: 'reports' },
     ],
   },
 ];

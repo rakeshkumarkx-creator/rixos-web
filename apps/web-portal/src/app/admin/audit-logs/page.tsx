@@ -55,14 +55,13 @@ export default function AdminAuditLogsPage() {
     <PortalShell requireAdmin>
       <div className="space-y-4">
         <section className="rixos-glass rounded-2xl p-4">
-          <h1 className="text-lg font-extrabold text-white sm:text-xl">Audit Logs</h1>
+          <h1 className="text-lg font-extrabold text-white sm:text-xl">Admin Activity Record</h1>
           <p className="mt-0.5 text-xs text-slate-400">
-            Administrative audit trail (SUPER_ADMIN only). Secret setting values are stored masked
-            as [REDACTED] in these records.
+            Admin ne kab kya change kiya — sab record yahan dikhta hai. Passwords/secrets is record me kabhi nahi dikhte.
           </p>
           <div className="mt-3 flex flex-wrap items-end gap-2">
             <label className="text-[11px] text-slate-400">
-              Actor ID
+              Kisne kiya (Admin ka naam/ID)
               <input
                 value={actorId}
                 onChange={(e) => setActorId(e.target.value)}
@@ -71,11 +70,11 @@ export default function AdminAuditLogsPage() {
               />
             </label>
             <label className="text-[11px] text-slate-400">
-              Target Type
+              Kis cheez par change hua
               <input
                 value={targetType}
                 onChange={(e) => setTargetType(e.target.value)}
-                placeholder="e.g. DepositRequest"
+                placeholder="e.g. User, DepositRequest"
                 className="mt-1 block w-44 max-w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500"
               />
             </label>
@@ -139,15 +138,14 @@ export default function AdminAuditLogsPage() {
                     </span>
                   </div>
                   <div className="mt-1 break-all text-[11px] text-slate-400">
-                    Actor: {r.actorUsername} ({r.actorId.slice(0, 8)}…) · {r.actorRole}
-                    {r.targetId ? ` · Target: ${r.targetId}` : ''}
-                    {r.ipAddress ? ` · IP: ${r.ipAddress}` : ''}
+                    Kisne kiya: {r.actorUsername} ({r.actorRole})
+                    {r.targetId ? ` · Member/Cheez ID: ${r.targetId.slice(0, 12)}…` : ''}
                   </div>
                   {r.reason && <div className="mt-0.5 text-[11px] text-slate-400">Reason: {r.reason}</div>}
                   {(r.beforeState != null || r.afterState != null) && (
                     <details className="mt-1">
                       <summary className="cursor-pointer text-[11px] font-semibold text-violet-300">
-                        State details
+                        Pehle kya tha, ab kya hai
                       </summary>
                       <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950/70 p-2 text-[10px] text-slate-300">
                         {JSON.stringify({ before: r.beforeState, after: r.afterState }, null, 2)}

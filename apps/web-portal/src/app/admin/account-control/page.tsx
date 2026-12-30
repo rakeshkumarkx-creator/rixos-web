@@ -94,7 +94,7 @@ export default function AdminAccountControlPage() {
     const nextBlocked = !row.isRoiBlocked;
     if (
       !window.confirm(
-        `${nextBlocked ? 'Block ROI (spin + auto ROI) for' : 'Allow ROI for'} ${row.username} (${row.referralCode})?`,
+        `${nextBlocked ? 'Block ROI (roz ki income bandh) for' : 'Allow ROI for'} ${row.username} (${row.referralCode})?`,
       )
     ) {
       return;
