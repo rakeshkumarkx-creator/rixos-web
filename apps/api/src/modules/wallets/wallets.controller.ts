@@ -36,12 +36,14 @@ export class WalletsController {
   @Roles(Role.MEMBER, Role.SUPER_ADMIN)
   transferP2P(
     @Req() req: { user: AuthenticatedUser },
-    @Body() body: { receiver?: string; amountUsdt?: string; idempotencyKey?: string },
+    @Body() body: { receiver?: string; amountUsdt?: string; idempotencyKey?: string; senderWalletType?: string; receiverWalletType?: string },
   ) {
     return this.walletsService.transferP2P(req.user.userId, {
       receiver: body?.receiver ?? '',
       amountUsdt: body?.amountUsdt ?? '',
       idempotencyKey: body?.idempotencyKey ?? '',
+      senderWalletType: body?.senderWalletType as 'MAIN' | 'EARNING' | undefined,
+      receiverWalletType: body?.receiverWalletType as 'MAIN' | 'EARNING' | undefined,
     });
   }
 }

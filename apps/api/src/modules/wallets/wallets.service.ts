@@ -114,16 +114,36 @@ export class WalletsService {
   }
 
   /**
-   * Instant internal transfer from the sender's Main wallet to another
-   * member's Main wallet, settled as one balanced double-entry batch.
-   * No transaction PIN and no fee (owner decision). The caller supplies an
-   * idempotency key per transfer intent; a replay returns the original
-   * result without moving money twice.
+   * Instant internal P2P transfer, settled as one balanced double-entry batch.
+   * Sender chooses source wallet (MAIN or EARNING — the five earning buckets
+   * debited in withdrawal waterfall order) and receiver chooses destination
+   * (MAIN, or EARNING credited to the Personal ROI bucket). Defaults MAIN->MAIN
+   * keep the original behaviour exactly. No fee (owner decision). The caller
+   * supplies an idempotency key per transfer intent; a replay returns the
+   * original result without moving money twice.
    */
   async transferP2P(
     senderId: string,
-    params: { receiver: string; amountUsdt: string; idempotencyKey: string },
+    params: {
+      receiver: string;
+      amountUsdt: string;
+      idempotencyKey: string;
+      senderWalletType?: 'MAIN' | 'EARNING';
+      receiverWalletType?: 'MAIN' | 'EARNING';
+    },
   ) {
+    const senderWalletType: 'MAIN' | 'EARNING' =
+      params.senderWalletType === undefined || params.senderWalletType === 'MAIN'
+        ? 'MAIN'
+        : params.senderWalletType === 'EARNING'
+          ? 'EARNING'
+          : (() => { throw new BadRequestException('senderWalletType must be MAIN or EARNING.'); })();
+    const receiverWalletType: 'MAIN' | 'EARNING' =
+      params.receiverWalletType === undefined || params.receiverWalletType === 'MAIN'
+        ? 'MAIN'
+        : params.receiverWalletType === 'EARNING'
+          ? 'EARNING'
+          : (() => { throw new BadRequestException('receiverWalletType must be MAIN or EARNING.'); })();
     assertRealMoneyEnabled();
     if (!(await this.isP2PTransferEnabled())) {
       throw new BadRequestException('P2P transfer is currently disabled.');
@@ -175,17 +195,25 @@ export class WalletsService {
         }
       }
 
-      const senderAccount = `WALLET:${senderId}:MAIN_USDT`;
-      const receiverAccount = `WALLET:${receiver.id}:MAIN_USDT`;
+      const receiverAccount =
+        receiverWalletType === 'EARNING'
+          ? `WALLET:${receiver.id}:PERSONAL_ROI`
+          : `WALLET:${receiver.id}:MAIN_USDT`;
+      const receiverField = receiverWalletType === 'EARNING' ? 'personalRoiWallet' : 'mainUsdtBalance';
 
       const existing = await tx.doubleEntryBatch.findUnique({
         where: { idempotencyKey: fullIdempotencyKey },
         include: { entries: true },
       });
       if (existing) {
-        const matches = existing.entries.some(
-          (e) => e.debitAccount === senderAccount && e.amount.toString() === amountStr,
-        );
+        const senderPrefix = `WALLET:${senderId}:`;
+        const totalDebit = existing.entries.reduce((acc: bigint, e: { debitAccount?: string | null; amount: unknown }) => {
+          if (e.debitAccount && e.debitAccount.startsWith(senderPrefix)) {
+            try { return acc + parseNonNegativeUsdt4(e.amount as never); } catch { return acc; }
+          }
+          return acc;
+        }, 0n);
+        const matches = totalDebit === scaled;
         if (!matches) {
           throw new ConflictException('This transfer key was already used for a different transfer.');
         }
@@ -193,18 +221,49 @@ export class WalletsService {
         return {
           deduplicated: true,
           amountUsdt: amountStr,
+          senderWalletType,
+          receiverWalletType,
           receiver: { username: receiver.username, referralCode: receiver.referralCode },
           senderMainBalanceAfter: senderWallet.mainUsdtBalance.toString(),
         };
       }
 
       const senderWallet = await tx.wallet.findUniqueOrThrow({ where: { userId: senderId } });
-      const currentScaled = parseNonNegativeUsdt4(senderWallet.mainUsdtBalance.toString());
-      if (currentScaled < scaled) {
+      const walletField = (field: string): bigint => {
+        const raw = (senderWallet as unknown as Record<string, unknown>)[field];
+        if (raw === undefined || raw === null) return 0n;
+        try { return parseNonNegativeUsdt4(raw as never); } catch { return 0n; }
+      };
+
+      // Source debits: MAIN = single main bucket; EARNING = waterfall across
+      // the five earning buckets (same order as withdrawal), never touching main.
+      const sourceBuckets =
+        senderWalletType === 'EARNING'
+          ? [
+              { field: 'personalRoiWallet', account: 'PERSONAL_ROI' },
+              { field: 'directLevelWallet', account: 'DIRECT_LEVEL' },
+              { field: 'differentialWallet', account: 'DIFFERENTIAL' },
+              { field: 'sameRankExtraWallet', account: 'SAME_RANK_EXTRA' },
+              { field: 'rewardPoolWallet', account: 'REWARD_POOL' },
+            ]
+          : [{ field: 'mainUsdtBalance', account: 'MAIN_USDT' }];
+      const availableScaled = sourceBuckets.reduce((acc, b) => acc + walletField(b.field), 0n);
+      if (availableScaled < scaled) {
         throw new BadRequestException(
-          `Insufficient Main wallet balance (${formatUsdt4(currentScaled)}) for transfer of ${amountStr}.`,
+          `Insufficient ${senderWalletType === 'EARNING' ? 'Earning' : 'Main'} wallet balance (${formatUsdt4(availableScaled)}) for transfer of ${amountStr}.`,
         );
       }
+      let remainingScaled = scaled;
+      const debits: Array<{ field: string; account: string; amount: string }> = [];
+      for (const bucket of sourceBuckets) {
+        if (remainingScaled <= 0n) break;
+        const bal = walletField(bucket.field);
+        if (bal <= 0n) continue;
+        const take = bal < remainingScaled ? bal : remainingScaled;
+        debits.push({ field: bucket.field, account: bucket.account, amount: formatUsdt4(take) });
+        remainingScaled -= take;
+      }
+      const currentScaled = walletField('mainUsdtBalance');
 
       const ledgerResult = await this.doubleEntryService.recordBatch(
         {
@@ -213,9 +272,9 @@ export class WalletsService {
           referenceId: receiver.id,
           idempotencyKey: fullIdempotencyKey,
           actorId: senderId,
-          reason: `P2P transfer ${amountStr} USDT from ${sender.username} to ${receiver.username}`,
+          reason: `P2P transfer ${amountStr} USDT (${senderWalletType}->${receiverWalletType}) from ${sender.username} to ${receiver.username}`,
           entries: [
-            { debitAccount: senderAccount, amount: amountStr },
+            ...debits.map((d) => ({ debitAccount: `WALLET:${senderId}:${d.account}`, amount: d.amount })),
             { creditAccount: receiverAccount, amount: amountStr },
           ],
         },
@@ -226,18 +285,23 @@ export class WalletsService {
         return {
           deduplicated: true,
           amountUsdt: amountStr,
+          senderWalletType,
+          receiverWalletType,
           receiver: { username: receiver.username, referralCode: receiver.referralCode },
           senderMainBalanceAfter: current.mainUsdtBalance.toString(),
         };
       }
 
-      const updatedSender = await tx.wallet.update({
-        where: { userId: senderId },
-        data: { mainUsdtBalance: { decrement: amountStr } },
-      });
+      for (const d of debits) {
+        await tx.wallet.update({
+          where: { userId: senderId },
+          data: { [d.field]: { decrement: d.amount } } as never,
+        });
+      }
+      const updatedSender = await tx.wallet.findUniqueOrThrow({ where: { userId: senderId } });
       await tx.wallet.update({
         where: { userId: receiver.id },
-        data: { mainUsdtBalance: { increment: amountStr } },
+        data: { [receiverField]: { increment: amountStr } } as never,
       });
 
       await tx.auditLog.create({
@@ -252,6 +316,9 @@ export class WalletsService {
             receiverUsername: receiver.username,
             receiverReferralCode: receiver.referralCode,
             amountUsdt: amountStr,
+            senderWalletType,
+            receiverWalletType,
+            senderDebits: debits,
             senderMainUsdtBalance: updatedSender.mainUsdtBalance.toString(),
             idempotencyKey: fullIdempotencyKey,
           },
@@ -261,6 +328,8 @@ export class WalletsService {
       return {
         deduplicated: false,
         amountUsdt: amountStr,
+        senderWalletType,
+        receiverWalletType,
         receiver: { username: receiver.username, referralCode: receiver.referralCode },
         senderMainBalanceAfter: updatedSender.mainUsdtBalance.toString(),
       };
@@ -268,13 +337,13 @@ export class WalletsService {
   }
 
   async listMyP2PTransfers(userId: string) {
-    const myAccount = `WALLET:${userId}:MAIN_USDT`;
+    const myPrefix = `WALLET:${userId}:`;
     const batches = await this.prisma.doubleEntryBatch.findMany({
       where: {
         batchType: P2P_BATCH_TYPE,
         OR: [
-          { entries: { some: { debitAccount: myAccount } } },
-          { entries: { some: { creditAccount: myAccount } } },
+          { entries: { some: { debitAccount: { startsWith: myPrefix } } } },
+          { entries: { some: { creditAccount: { startsWith: myPrefix } } } },
         ],
       },
       orderBy: { createdAt: 'desc' },
@@ -282,14 +351,25 @@ export class WalletsService {
       include: { entries: { orderBy: { lineNumber: 'asc' } } },
     });
 
+    const ownerOf = (account: string | null | undefined): string | null => {
+      if (!account || !account.startsWith('WALLET:')) return null;
+      const sep = account.lastIndexOf(':');
+      return sep > 'WALLET:'.length ? account.slice('WALLET:'.length, sep) : null;
+    };
+    const suffixOf = (account: string | null | undefined): string | null => {
+      if (!account) return null;
+      const sep = account.lastIndexOf(':');
+      return sep >= 0 ? account.slice(sep + 1) : null;
+    };
+    const walletKind = (suffix: string | null): 'MAIN' | 'EARNING' =>
+      suffix === 'MAIN_USDT' ? 'MAIN' : 'EARNING';
+
     const counterpartyIds = new Set<string>();
     for (const batch of batches) {
       for (const entry of batch.entries) {
         for (const account of [entry.debitAccount, entry.creditAccount]) {
-          if (account && account.startsWith('WALLET:') && account.endsWith(':MAIN_USDT')) {
-            const ownerId = account.slice('WALLET:'.length, -':MAIN_USDT'.length);
-            if (ownerId && ownerId !== userId) counterpartyIds.add(ownerId);
-          }
+          const ownerId = ownerOf(account);
+          if (ownerId && ownerId !== userId) counterpartyIds.add(ownerId);
         }
       }
     }
@@ -302,18 +382,22 @@ export class WalletsService {
     const byId = new Map(counterparties.map((u) => [u.id, u]));
 
     return batches.map((batch) => {
-      const sent = batch.entries.some((e) => e.debitAccount === myAccount);
+      const sent = batch.entries.some((e) => e.debitAccount?.startsWith(myPrefix) ?? false);
+      const myDebitSuffix = batch.entries.find((e) => e.debitAccount?.startsWith(myPrefix))?.debitAccount;
+      const myCreditSuffix = batch.entries.find((e) => e.creditAccount?.startsWith(myPrefix))?.creditAccount;
       const counterpartyAccount = batch.entries
         .map((e) => e.creditAccount ?? e.debitAccount)
-        .find((a) => a && a !== myAccount) ?? null;
-      const counterpartyId = counterpartyAccount?.startsWith('WALLET:')
-        ? counterpartyAccount.slice('WALLET:'.length, -':MAIN_USDT'.length)
-        : null;
+        .find((a) => a && ownerOf(a) !== userId) ?? null;
+      const counterpartyId = ownerOf(counterpartyAccount);
       const cp = counterpartyId ? byId.get(counterpartyId) : undefined;
+      const senderWalletType = walletKind(suffixOf(sent ? myDebitSuffix : counterpartyAccount));
+      const receiverWalletType = walletKind(suffixOf(sent ? counterpartyAccount : myCreditSuffix));
       return {
         id: batch.id,
         direction: sent ? 'SENT' : 'RECEIVED',
         amountUsdt: batch.totalDebit.toString(),
+        senderWalletType,
+        receiverWalletType,
         counterparty: cp
           ? { username: cp.username, referralCode: cp.referralCode }
           : null,

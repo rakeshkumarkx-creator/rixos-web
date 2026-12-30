@@ -243,7 +243,7 @@ export default function AdminSettingsPage() {
         <section className="rixos-glass rounded-2xl p-4" aria-label="P2P transfer setting">
           <h2 className="text-sm font-bold text-white">Member-to-Member (P2P) Transfer</h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            Members send USDT from their Main Wallet to another member by Referral ID or username (instant, no fee).
+            Members send USDT to another member by Referral ID or username (instant, no fee) — sender chooses Main or Earning wallet, receiver wallet (Main/Earning) bhi sender select karta hai.
             Turn this off to stop all P2P transfers immediately.
           </p>
           {(() => {

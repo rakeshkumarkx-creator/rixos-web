@@ -27,6 +27,8 @@ interface P2PTransferRecord {
   id: string;
   direction: 'SENT' | 'RECEIVED';
   amountUsdt: string;
+  senderWalletType?: 'MAIN' | 'EARNING';
+  receiverWalletType?: 'MAIN' | 'EARNING';
   counterparty: { username: string; referralCode: string } | null;
   createdAt: string;
 }
@@ -253,6 +255,8 @@ export function WalletsPageContent({
   const [p2pBusy, setP2pBusy] = useState(false);
   const [p2pError, setP2pError] = useState<string | null>(null);
   const [p2pIdemKey, setP2pIdemKey] = useState<string | null>(null);
+  const [p2pSenderWallet, setP2pSenderWallet] = useState<'MAIN' | 'EARNING'>('MAIN');
+  const [p2pReceiverWallet, setP2pReceiverWallet] = useState<'MAIN' | 'EARNING'>('MAIN');
 
   const loadWalletsData = useCallback(async () => {
     setLoading(true);
@@ -317,10 +321,20 @@ export function WalletsPageContent({
   }, [loadWalletsData]);
 
   const p2pEnabled = wallets?.p2pTransferEnabled !== false;
+  const p2pEarningTotal = wallets
+    ? sumUsdt4([
+        wallets.personalRoiWallet ?? '0',
+        wallets.directLevelWallet ?? '0',
+        wallets.differentialWallet ?? '0',
+        wallets.sameRankExtraWallet ?? '0',
+        wallets.rewardPoolWallet ?? '0',
+      ])
+    : '0';
+  const p2pSourceBalance = p2pSenderWallet === 'EARNING' ? p2pEarningTotal : (wallets?.mainUsdtBalance ?? '0');
   const p2pAmountValid =
     /^\d+(\.\d{1,4})?$/.test(p2pAmount.trim()) &&
     Number(p2pAmount) >= 10 &&
-    Number(p2pAmount) <= Number(wallets?.mainUsdtBalance ?? '0');
+    Number(p2pAmount) <= Number(p2pSourceBalance);
 
   const resetP2PForm = useCallback(() => {
     setP2pReceiverInput('');
@@ -329,6 +343,8 @@ export function WalletsPageContent({
     setP2pStep('details');
     setP2pError(null);
     setP2pIdemKey(null);
+    setP2pSenderWallet('MAIN');
+    setP2pReceiverWallet('MAIN');
   }, []);
 
   const handleP2PLookup = async () => {
@@ -366,7 +382,7 @@ export function WalletsPageContent({
   const handleP2PSend = async () => {
     if (!p2pReceiver || p2pBusy) return;
     if (!p2pAmountValid) {
-      setP2pError('Enter an amount of at least 10 USDT within your Main wallet balance.');
+      setP2pError(`Enter an amount of at least 10 USDT within your ${p2pSenderWallet === 'EARNING' ? 'Earning' : 'Main'} wallet balance.`);
       return;
     }
     // One key per transfer intent: created on first confirm tap, reused if
@@ -386,10 +402,12 @@ export function WalletsPageContent({
           receiver: p2pReceiverInput.trim(),
           amountUsdt: p2pAmount.trim(),
           idempotencyKey: key,
+          senderWalletType: p2pSenderWallet,
+          receiverWalletType: p2pReceiverWallet,
         }),
       });
       setNotice({
-        text: `Sent $${formatUsdtDisplay(p2pAmount.trim())} USDT to ${p2pReceiver.username}.`,
+        text: `Sent $${formatUsdtDisplay(p2pAmount.trim())} USDT to ${p2pReceiver.username} (${p2pSenderWallet === 'EARNING' ? 'Earning' : 'Main'} → ${p2pReceiverWallet === 'EARNING' ? 'Earning' : 'Main'}).`,
       });
       resetP2PForm();
       await loadWalletsData();
@@ -616,7 +634,9 @@ export function WalletsPageContent({
         t.direction === 'SENT'
           ? `Sent to ${t.counterparty?.username ?? 'member'}`
           : `Received from ${t.counterparty?.username ?? 'member'}`,
-      sub: 'P2P Transfer',
+      sub: t.senderWalletType || t.receiverWalletType
+        ? `P2P Transfer · ${t.senderWalletType === 'EARNING' ? 'Earning' : 'Main'} → ${t.receiverWalletType === 'EARNING' ? 'Earning' : 'Main'}`
+        : 'P2P Transfer',
       amount: t.amountUsdt,
       statusLabel: 'Completed',
       date: t.createdAt,
@@ -1778,7 +1798,7 @@ export function WalletsPageContent({
           <section className={`wo-wallet-card rixos-enter scroll-mt-32 rounded-3xl p-4 sm:p-5 ${activeWalletTab === 'send' ? 'wo-tab-panel-in' : 'hidden'}`} id="wallet-send" aria-label="Send USDT to member">
             <h2 className="text-xl font-black text-white">Send to Member</h2>
             <p className="mt-1 text-xs text-slate-400">
-              P2P transfer from your Main Wallet — instant, no fee. Minimum 10 USDT.
+              P2P transfer — instant, no fee. Minimum 10 USDT. Aap chunein: paise aapke kis wallet se jayenge aur receiver ke kis wallet me aayenge.
             </p>
 
             {p2pStep === 'details' ? (
@@ -1819,6 +1839,56 @@ export function WalletsPageContent({
                   </div>
                 )}
 
+                <div>
+                  <div className="text-xs font-bold text-slate-300">Bhejo kis wallet se? (From)</div>
+                  <div className="mt-1.5 grid grid-cols-2 gap-2">
+                    {([
+                      ['MAIN', 'Main Wallet', wallets?.mainUsdtBalance ?? '0'],
+                      ['EARNING', 'Earning Wallet', p2pEarningTotal],
+                    ] as Array<['MAIN' | 'EARNING', string, string]>).map(([value, label, balance]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={p2pSenderWallet === value}
+                        onClick={() => { setP2pSenderWallet(value); setP2pIdemKey(null); setP2pError(null); }}
+                        className={`rounded-xl border px-3 py-2.5 text-left transition active:scale-[0.98] ${
+                          p2pSenderWallet === value
+                            ? 'border-violet-400 bg-violet-500/25 text-white'
+                            : 'border-white/15 bg-slate-950/60 text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        <span className="block text-xs font-black">{label}</span>
+                        <span className="block text-[10px] text-slate-400">{hideBalance ? '••••••' : `$${formatUsdtDisplay(balance)}`} USDT</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-xs font-bold text-slate-300">Receiver ke kis wallet me jaye? (To)</div>
+                  <div className="mt-1.5 grid grid-cols-2 gap-2">
+                    {([
+                      ['MAIN', 'Main Wallet'],
+                      ['EARNING', 'Earning Wallet'],
+                    ] as Array<['MAIN' | 'EARNING', string]>).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={p2pReceiverWallet === value}
+                        onClick={() => { setP2pReceiverWallet(value); setP2pIdemKey(null); setP2pError(null); }}
+                        className={`rounded-xl border px-3 py-2.5 text-left transition active:scale-[0.98] ${
+                          p2pReceiverWallet === value
+                            ? 'border-violet-400 bg-violet-500/25 text-white'
+                            : 'border-white/15 bg-slate-950/60 text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        <span className="block text-xs font-black">{label}</span>
+                        <span className="block text-[10px] text-slate-400">{value === 'MAIN' ? 'Receiver ke Main me credit' : 'Receiver ke Earning me credit'}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <label className="block text-xs font-bold text-slate-300">
                   Amount (USDT)
                   <input
@@ -1833,7 +1903,8 @@ export function WalletsPageContent({
                   />
                 </label>
                 <p className="text-[11px] text-slate-400">
-                  Main Wallet balance: {hideBalance ? '••••••' : `$${formatUsdtDisplay(wallets?.mainUsdtBalance ?? '0')} USDT`} · Minimum 10 USDT
+                  {p2pSenderWallet === 'EARNING' ? 'Earning Wallet balance' : 'Main Wallet balance'}:{' '}
+                  {hideBalance ? '••••••' : `$${formatUsdtDisplay(p2pSourceBalance)} USDT`} · Minimum 10 USDT
                 </p>
 
                 {p2pError && (
@@ -1860,7 +1931,8 @@ export function WalletsPageContent({
                   <p className="flex justify-between"><span className="text-slate-400">To</span><span className="font-bold text-white">{p2pReceiver?.username} ({p2pReceiver?.referralCode})</span></p>
                   <p className="flex justify-between"><span className="text-slate-400">Amount</span><span className="font-bold text-white">${formatUsdtDisplay(p2pAmount.trim())} USDT</span></p>
                   <p className="flex justify-between"><span className="text-slate-400">Fee</span><span className="font-bold text-white">$0.00</span></p>
-                  <p className="flex justify-between"><span className="text-slate-400">From</span><span className="font-bold text-white">Main Wallet</span></p>
+                  <p className="flex justify-between"><span className="text-slate-400">From</span><span className="font-bold text-white">{p2pSenderWallet === 'EARNING' ? 'Earning Wallet' : 'Main Wallet'}</span></p>
+                  <p className="flex justify-between"><span className="text-slate-400">To Wallet</span><span className="font-bold text-white">Receiver {p2pReceiverWallet === 'EARNING' ? 'Earning Wallet' : 'Main Wallet'}</span></p>
                 </div>
                 <p className="text-[11px] text-amber-200">
                   Transfer is instant and cannot be reversed. Please make sure the receiver is correct.

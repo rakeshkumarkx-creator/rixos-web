@@ -32,10 +32,19 @@ const USERS = [SENDER, RECEIVER, FROZEN];
 function makeService(opts?: {
   senderBalance?: string;
   receiverBalance?: string;
+  senderEarning?: Record<string, string>;
   settings?: Record<string, string>;
 }) {
   const wallets = new Map<string, Record<string, string>>();
-  wallets.set(SENDER.id, { userId: SENDER.id, mainUsdtBalance: opts?.senderBalance ?? '100.0000' });
+  wallets.set(SENDER.id, {
+    userId: SENDER.id,
+    mainUsdtBalance: opts?.senderBalance ?? '100.0000',
+    personalRoiWallet: opts?.senderEarning?.personalRoiWallet ?? '0.0000',
+    directLevelWallet: opts?.senderEarning?.directLevelWallet ?? '0.0000',
+    differentialWallet: opts?.senderEarning?.differentialWallet ?? '0.0000',
+    sameRankExtraWallet: opts?.senderEarning?.sameRankExtraWallet ?? '0.0000',
+    rewardPoolWallet: opts?.senderEarning?.rewardPoolWallet ?? '0.0000',
+  });
   wallets.set(RECEIVER.id, {
     userId: RECEIVER.id,
     mainUsdtBalance: opts?.receiverBalance ?? '5.0000',
@@ -78,16 +87,17 @@ function makeService(opts?: {
       data,
     }: {
       where: { userId: string };
-      data: { mainUsdtBalance: { increment?: string; decrement?: string } };
+      data: Record<string, { increment?: string; decrement?: string }>;
     }) => {
       const row = wallets.get(where.userId);
       if (!row) throw new Error('wallet not found');
-      const delta = data.mainUsdtBalance;
-      const next =
-        Number(row.mainUsdtBalance) -
-        (delta.decrement ? Number(delta.decrement) : 0) +
-        (delta.increment ? Number(delta.increment) : 0);
-      row.mainUsdtBalance = next.toFixed(4);
+      for (const [field, delta] of Object.entries(data)) {
+        const next =
+          Number(row[field] ?? '0') -
+          (delta.decrement ? Number(delta.decrement) : 0) +
+          (delta.increment ? Number(delta.increment) : 0);
+        row[field] = next.toFixed(4);
+      }
       return row;
     },
   };
@@ -263,6 +273,73 @@ describe('WalletsService P2P transfer', () => {
     const lookup = await service.lookupP2PReceiver(SENDER.id, 'recv1');
     assert.equal(lookup.enabled, false);
     assert.equal(lookup.receiver, null);
+  });
+
+  it('EARNING -> MAIN debits earning buckets in waterfall order, main untouched', async () => {
+    const { service, wallets, batches } = makeService({
+      senderEarning: { personalRoiWallet: '12.0000', directLevelWallet: '20.0000' },
+    });
+    const res = await service.transferP2P(SENDER.id, {
+      receiver: 'recv1',
+      amountUsdt: '25',
+      idempotencyKey: 'idem-earn-main',
+      senderWalletType: 'EARNING',
+      receiverWalletType: 'MAIN',
+    });
+    assert.equal(res.senderWalletType, 'EARNING');
+    assert.equal(res.receiverWalletType, 'MAIN');
+    assert.equal(wallets.get(SENDER.id)?.personalRoiWallet, '0.0000');
+    assert.equal(wallets.get(SENDER.id)?.directLevelWallet, '7.0000');
+    assert.equal(wallets.get(SENDER.id)?.mainUsdtBalance, '100.0000');
+    assert.equal(wallets.get(RECEIVER.id)?.mainUsdtBalance, '30.0000');
+    const batch = [...batches.values()][0] as { entries: Array<{ debitAccount: string | null; creditAccount: string | null; amount: string }> };
+    const debitTotal = batch.entries.filter((e) => e.debitAccount).reduce((a, e) => a + Number(e.amount), 0);
+    const creditTotal = batch.entries.filter((e) => e.creditAccount).reduce((a, e) => a + Number(e.amount), 0);
+    assert.equal(debitTotal, 25);
+    assert.equal(creditTotal, 25);
+    // replay same key dedupes for earning route too
+    const replay = await service.transferP2P(SENDER.id, {
+      receiver: 'recv1',
+      amountUsdt: '25',
+      idempotencyKey: 'idem-earn-main',
+      senderWalletType: 'EARNING',
+      receiverWalletType: 'MAIN',
+    });
+    assert.equal(replay.deduplicated, true);
+    assert.equal(wallets.get(SENDER.id)?.directLevelWallet, '7.0000');
+  });
+
+  it('MAIN -> EARNING credits receiver Personal ROI (earning) bucket', async () => {
+    const { service, wallets } = makeService();
+    const res = await service.transferP2P(SENDER.id, {
+      receiver: 'recv1',
+      amountUsdt: '40',
+      idempotencyKey: 'idem-main-earn',
+      senderWalletType: 'MAIN',
+      receiverWalletType: 'EARNING',
+    });
+    assert.equal(res.receiverWalletType, 'EARNING');
+    assert.equal(wallets.get(SENDER.id)?.mainUsdtBalance, '60.0000');
+    assert.equal(wallets.get(RECEIVER.id)?.personalRoiWallet, '40.0000');
+    assert.equal(wallets.get(RECEIVER.id)?.mainUsdtBalance, '5.0000');
+  });
+
+  it('rejects EARNING source when earning balance insufficient even if main has funds', async () => {
+    const { service, wallets } = makeService({
+      senderEarning: { personalRoiWallet: '5.0000' },
+    });
+    await assert.rejects(
+      () =>
+        service.transferP2P(SENDER.id, {
+          receiver: 'recv1',
+          amountUsdt: '10',
+          idempotencyKey: 'idem-earn-low',
+          senderWalletType: 'EARNING',
+        }),
+      (err: unknown) => err instanceof BadRequestException && /Insufficient Earning/.test(err.message),
+    );
+    assert.equal(wallets.get(SENDER.id)?.mainUsdtBalance, '100.0000');
+    assert.equal(wallets.get(SENDER.id)?.personalRoiWallet, '5.0000');
   });
 
   it('lookup resolves by username and referral code, flags self', async () => {
