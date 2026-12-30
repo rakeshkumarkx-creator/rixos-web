@@ -93,13 +93,13 @@ function StatCard({ label, value, sub, tone }: { label: string; value: string; s
 }
 
 const ADMIN_SECTIONS = [
-  { href: '/admin/members', title: 'Members — Full Detail', desc: 'Har member ka saara data ek page par: sponsor, team, packages, wallets, income. Bina login kiye.', icon: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></> },
+  { href: '/admin/members', title: 'Members — Full Detail', desc: 'Everything about a member on one page: sponsor, team, packages, wallets, income — without signing in as them.', icon: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></> },
   { href: '/admin/account-control', title: 'Block Control (ROI & Withdrawal)', desc: 'Per-member ROI block and withdrawal block — search, then Block or Allow.', icon: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></> },
   { href: '/admin/wallet-address', title: 'Wallet Addresses', desc: 'Every member bound wallet address in one list, with update.', icon: <><path d="M3 7a2 2 0 0 1 2-2h13v3M3 7v10a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z" /><path d="M16.5 13.5h.01" /></> },
   { href: '/admin/finance', title: 'Deposits & Withdrawals', desc: 'Verify deposits, approve/reject withdrawals (90/5/5).', icon: <><path d="M3 7a2 2 0 0 1 2-2h13v3M3 7v10a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z" /><path d="M16.5 13.5h.01" /></> },
   { href: '/admin/settings', title: 'Plan, Rates & Banner Control', desc: 'Edit ROI rates, differential/generation rates, caps, fees & banners.', icon: <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></> },
-  { href: '/admin/reports', title: 'Reports — Paisa Flow', desc: 'Deposit se withdrawal tak paisa kahan gaya: infographic report, har income ka hissa, roz ka volume.', icon: <><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></> },
-  { href: '/admin/income', title: 'Income — Har Type Alag', desc: 'Har income type ka alag section: kis member ko kitna mila, kis se aaya.', icon: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></> },
+  { href: '/admin/reports', title: 'Reports — Money Flow', desc: 'Where the money went from deposit to withdrawal: visual report, share of every income, daily volume.', icon: <><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></> },
+  { href: '/admin/income', title: 'Income — Each Type Separate', desc: 'A separate section for every income type: who received how much, and from whom.', icon: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></> },
   { href: '/admin/champion-pool', title: 'Champion Pool (100D)', desc: 'Pool status, Day-100 freeze and admin release.', icon: <><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" /><path d="M7 6H4a2 2 0 0 0 0 4h3M17 6h3a2 2 0 0 1 0 4h-3" /></> },
   { href: '/admin/support', title: 'Support Tickets', desc: 'Member help requests — status and replies.', icon: <><path d="M4 13a8 8 0 0 1 16 0" /><path d="M3.5 16.5a2.5 2.5 0 0 1 2.5-2.5h1v6H6a2.5 2.5 0 0 1-2.5-2.5v-1zM20.5 16.5a2.5 2.5 0 0 0-2.5-2.5h-1v6h1a2.5 2.5 0 0 0 2.5-2.5v-1zM17 19a4 4 0 0 1-4 3h-1" /></> },
   { href: '/admin/audit-logs', title: 'Audit Logs', desc: 'Full administrative audit trail.', icon: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></> },
@@ -147,7 +147,7 @@ export default function SuperAdminPanelPage() {
     ? [
         { label: 'Deposited', value: Number(funds.totalDeposited) || 0 },
         { label: 'Withdrawn', value: Number(funds.totalWithdrawn) || 0 },
-        { label: 'Members ke paas', value: Number(funds.totalUserMainBalances) || 0 },
+        { label: 'With members', value: Number(funds.totalUserMainBalances) || 0 },
         { label: 'Pending Withdrawal', value: Number(funds.pendingWithdrawalsAmount) || 0 },
         { label: 'Pending Deposit', value: Number(funds.pendingDepositsAmount) || 0 },
       ]
@@ -165,7 +165,7 @@ export default function SuperAdminPanelPage() {
             <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#C084FC]">Independent Admin</div>
             <h1 className="mt-0.5 text-xl font-black tracking-tight text-white sm:text-2xl">Control Room</h1>
             <p className="mt-0.5 text-xs text-slate-400">
-              Members, paisa, income aur settings — sab ek jagah, saaf bhasha me.
+              Members, money, income and settings — everything in one place, in simple words.
             </p>
           </div>
           <button
@@ -210,24 +210,24 @@ export default function SuperAdminPanelPage() {
                     Income by Type
                   </Link>
                   <Link href="/admin/reports" className="rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white transition hover:brightness-110 active:scale-[0.98]">
-                    Reports — Paisa Flow
+                    Reports — Money Flow
                   </Link>
                 </div>
 
-                {/* Money Flow — paisa kahan se kahan jaata hai */}
+                {/* Money flow strip */}
                 <section aria-label="Money flow">
                   <div className="mb-2 flex items-center gap-3">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-400">Paisa kahan se kahan — Money Flow</span>
+                    <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-400">Where the money goes — Money Flow</span>
                     <span className="h-px flex-1 bg-white/10" />
                     <Link href="/admin/reports" className="text-[10px] font-bold text-amber-300 hover:underline">Full Report &rsaquo;</Link>
                   </div>
                   <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
                     {[
-                      { step: '1 · Deposit', value: summary.wallets.totalInFundUsdt, note: `Aaj $${formatUsdtDisplay(summary.wallets.todayInFundUsdt)}`, href: '/admin/finance' },
-                      { step: '2 · Package laga', value: summary.wallets.totalPackagesUsdt, note: `${summary.wallets.totalPackagesCount} packages total`, href: '/admin/members' },
-                      { step: '3 · Income bana', value: summary.incomes.totalIncomeUsdt, note: 'Saari income types mila ke', href: '/admin/income' },
-                      { step: '4 · Members ke wallets me', value: summary.wallets.totalInWalletsUsdt, note: 'Abhi members ke paas hai', href: '/admin/members' },
-                      { step: '5 · Withdrawal gaya', value: summary.withdrawals.totalNetUsdt, note: `Company+Pool cut $${formatUsdtDisplay(summary.withdrawals.totalDeductionUsdt)} (5%+5%)`, href: '/admin/finance' },
+                      { step: '1 · Deposit', value: summary.wallets.totalInFundUsdt, note: `Today $${formatUsdtDisplay(summary.wallets.todayInFundUsdt)}`, href: '/admin/finance' },
+                      { step: '2 · Package activated', value: summary.wallets.totalPackagesUsdt, note: `${summary.wallets.totalPackagesCount} packages total`, href: '/admin/members' },
+                      { step: '3 · Income generated', value: summary.incomes.totalIncomeUsdt, note: 'All income types combined', href: '/admin/income' },
+                      { step: '4 · In member wallets', value: summary.wallets.totalInWalletsUsdt, note: 'Currently with members', href: '/admin/members' },
+                      { step: '5 · Withdrawn', value: summary.withdrawals.totalNetUsdt, note: `Company + Pool cut $${formatUsdtDisplay(summary.withdrawals.totalDeductionUsdt)} (5% + 5%)`, href: '/admin/finance' },
                     ].map((s) => (
                       <Link key={s.step} href={s.href} className="rounded-2xl border border-white/10 bg-black/40 px-3 py-3 transition hover:border-amber-400/40">
                         <div className="text-[9px] font-black uppercase tracking-widest text-amber-300">{s.step} &rsaquo;</div>
@@ -259,8 +259,8 @@ export default function SuperAdminPanelPage() {
                     <span className="h-px flex-1 bg-white/10" />
                   </div>
                   <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
-                    <StatCard label="Aaj ka Deposit" value={`$${formatUsdtDisplay(summary.wallets.todayInFundUsdt)}`} sub="Aaj verify hue deposits" />
-                    <StatCard label="Total Deposit (sab time)" value={`$${formatUsdtDisplay(summary.wallets.totalInFundUsdt)}`} sub="Ab tak ke saare deposits" />
+                    <StatCard label="Today Deposit" value={`$${formatUsdtDisplay(summary.wallets.todayInFundUsdt)}`} sub="Deposits verified today" />
+                    <StatCard label="Total Deposit (all time)" value={`$${formatUsdtDisplay(summary.wallets.totalInFundUsdt)}`} sub="All deposits so far" />
                     <StatCard label="Today's Packages" value={`$${formatUsdtDisplay(summary.wallets.todayPackagesUsdt)}`} sub="Activated today" />
                     <StatCard label="Total Packages" value={`$${formatUsdtDisplay(summary.wallets.totalPackagesUsdt)}`} sub={`${summary.wallets.totalPackagesCount} package(s), all members`} />
                     <StatCard label="Total In Wallets" tone="text-violet-200" value={`$${formatUsdtDisplay(summary.wallets.totalInWalletsUsdt)}`} sub="Member wallet balances" />

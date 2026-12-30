@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { isRealMoneyOperationsEnabled } from '@rixos/shared-config';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch, formatUsdtDisplay } from '@/lib/api';
+import { txStatusLabel } from '@/lib/simple-labels';
 
 interface RowUser {
   username?: string;
@@ -121,7 +122,7 @@ export default function AdminFinancePage() {
     if (ids.length === 0) return;
     if (
       !window.confirm(
-        `Approve & pay ${ids.length} selected withdrawal(s) from the hot wallet? Net total $${selectedNetTotal.toFixed(2)} USDT.`,
+        `Approve and pay ${ids.length} selected withdrawal(s) from the company wallet? Total to pay $${selectedNetTotal.toFixed(2)} USDT.`,
       )
     ) {
       return;
@@ -208,7 +209,7 @@ export default function AdminFinancePage() {
             Deposits &amp; Withdrawals
           </h1>
           <p className="mt-0.5 text-xs text-slate-400">
-            Verify deposits (BEP-20 checks + confirmations), settle withdrawals 90/5/5, or reject
+            Check deposits, credit the money, approve withdrawals (member 90%, company 5%, pool 5%). If you reject, the money goes back to the member wallet
             with refund. Verify/approve actions are disabled{' '}
             {!realMoneyEnabled ? 'while live operations are disabled' : 'only when you lack funds/eligibility'}.
           </p>
@@ -221,18 +222,17 @@ export default function AdminFinancePage() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=8&data=${encodeURIComponent(depositConfig.companyDepositWalletAddress)}`}
-                alt="QR code for company BEP-20 deposit address"
+                alt="QR code for company deposit wallet address"
                 className="h-32 w-32 shrink-0 rounded-2xl border border-purple-400/30 bg-white p-1.5"
                 loading="lazy"
               />
               <div className="min-w-0 flex-1">
-                <h2 className="text-sm font-black text-white">Company Deposit Address (BEP-20)</h2>
+                <h2 className="text-sm font-black text-white">Company ka Deposit Wallet Address</h2>
                 <p className="mt-1 break-all font-mono text-xs leading-relaxed text-[#C084FC]">
                   {depositConfig.companyDepositWalletAddress}
                 </p>
                 <p className="mt-1.5 text-[11px] text-slate-400">
-                  Chain ID {depositConfig.chainId} · Min deposit {depositConfig.minDepositUsdt} USDT · {depositConfig.requiredConfirmations} confirmations · USDT contract{' '}
-                  <span className="break-all font-mono">{depositConfig.usdtContractAddress}</span>
+                  Minimum deposit {depositConfig.minDepositUsdt} USDT · Money is credited automatically after network confirmation
                 </p>
                 <button
                   type="button"
@@ -293,7 +293,7 @@ export default function AdminFinancePage() {
                 >
                   <div className="text-[11px] text-slate-300">
                     <span className="font-bold text-white">${formatUsdtDisplay(d.amountUsdt)} USDT</span>{' '}
-                    · {d.status} · <span className="font-semibold text-violet-200">{userLabel(d.userId, d.user)}</span>
+                    · {txStatusLabel(d.status)} · <span className="font-semibold text-violet-200">{userLabel(d.userId, d.user)}</span>
                     <div className="break-all text-slate-500">
                       Tx: {d.txHash}
                       {d.logIndex !== null ? ` · Log #${d.logIndex}` : ''} ·{' '}
@@ -309,7 +309,7 @@ export default function AdminFinancePage() {
                           d.id,
                           () => apiFetch(`/admin/deposits/${d.id}/verify`, { method: 'POST' }),
                           'Deposit verified and credited.',
-                          `Verify deposit ${d.id} ($${formatUsdtDisplay(d.amountUsdt)} USDT, TX ${String(d.txHash).slice(0, 18)}…)? Funds will be credited after BEP-20 checks.`,
+                          `Verify deposit ${d.id} ($${formatUsdtDisplay(d.amountUsdt)} USDT, TX ${String(d.txHash).slice(0, 18)}…)? Money will be credited after checking.`,
                         )
                       }
                       className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
@@ -472,7 +472,7 @@ export default function AdminFinancePage() {
                       />
                     )}
                     <span className="font-bold text-white">${formatUsdtDisplay(w.grossAmount)} USDT</span>{' '}
-                    · {w.status} · <span className="font-semibold text-violet-200">{userLabel(w.userId, w.user)}</span>
+                    · {txStatusLabel(w.status)} · <span className="font-semibold text-violet-200">{userLabel(w.userId, w.user)}</span>
                     <div className="break-all text-slate-500">
                       Net ${formatUsdtDisplay(w.netUserAmount)} · Fee ${formatUsdtDisplay(w.companyFee)} ·
                       Pool ${formatUsdtDisplay(w.poolFee)} · To {w.toAddress} ·{' '}
@@ -485,12 +485,12 @@ export default function AdminFinancePage() {
                       disabled={!realMoneyEnabled || busyId !== null}
                       onClick={() => {
                         const txHashInput = window.prompt(
-                          `Approve payout of ${formatUsdtDisplay(w.netUserAmount)} USDT to ${w.toAddress}?\nKhaali chhoro to company wallet se auto bhejega, ya manual payment ka transaction hash paste karo:`,
+                          `Approve payout of ${formatUsdtDisplay(w.netUserAmount)} USDT to ${w.toAddress}?\nLeave blank to send automatically from the company wallet, or paste the manual payment transaction hash:`,
                         );
                         if (txHashInput === null) return;
                         const txHash = txHashInput.trim();
                         if (txHash && !/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
-                          setNotice({ text: 'Transaction hash sahi format me nahi hai. Dobara check karke paste karo.', isError: true });
+                          setNotice({ text: 'Transaction hash format is not correct. Please check and paste again.', isError: true });
                           return;
                         }
                         void act(
@@ -503,7 +503,7 @@ export default function AdminFinancePage() {
                           'Withdrawal completed and settled 90/5/5.',
                           txHash
                             ? `Complete withdrawal ${w.id}? Payable $${formatUsdtDisplay(w.netUserAmount)} USDT to ${w.toAddress} (gross $${formatUsdtDisplay(w.grossAmount)}, 90/5/5 split), tx ${txHash.slice(0, 18)}…`
-                            : `Approve karo aur $${formatUsdtDisplay(w.netUserAmount)} USDT company wallet se bhejo to ${w.toAddress}? (Total $${formatUsdtDisplay(w.grossAmount)} — member 90%, company 5%, pool 5%)`,
+                            : `Approve and send $${formatUsdtDisplay(w.netUserAmount)} USDT from the company wallet to ${w.toAddress}? (Total $${formatUsdtDisplay(w.grossAmount)} — member 90%, company 5%, pool 5%)`,
                         );
                       }}
                       className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"

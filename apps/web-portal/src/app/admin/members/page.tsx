@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
+import { incomeStatusLabel } from '@/lib/simple-labels';
 
 interface PackagePlanRow {
   id: string;
@@ -217,15 +218,15 @@ export default function AdminMembersPage() {
   };
 
   const handleViewAs = async (m: AdminMemberRow, dest = '/portal/dashboard') => {
-    if (!window.confirm(`Member ke account me login karo: ${m.username} (${m.referralCode})? tumhare saare actions record ho jayenge.`)) return;
+    if (!window.confirm(`Sign in as member: ${m.username} (${m.referralCode})? all your actions will be recorded.`)) return;
     setBusyId(m.id);
     setError(null);
     try {
       await apiFetch(`/admin/members/${m.id}/view-as`, { method: 'POST' });
-      // Impersonated session cookie is set by the backend — reload as the member.
+      // Signed-in session is set by the server — reload as the member.
       window.location.href = dest;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Member login start nahi hua.');
+      setError(err instanceof Error ? err.message : 'Could not start member sign-in.');
       setBusyId(null);
     }
   };
@@ -242,7 +243,7 @@ export default function AdminMembersPage() {
   const handleExportCsv = () => {
     const esc = (v: string) => `"${String(v).replace(/"/g, '""')}"`;
     const lines = [
-      ['Username', 'Email', 'Member ID', 'Sponsor Name', 'Sponsor ID', 'Role', 'Status', 'Working', 'Rank ID', 'Active Directs', 'Combined Investment', 'Active Package', 'Main Balance', 'Earning Total', 'Total Income', 'Total Deposited', 'Total Withdrawn', 'ROI Blocked', 'Withdrawal Blocked', 'BEP20 Wallet', 'Joined'].join(','),
+      ['Username', 'Email', 'Member ID', 'Sponsor Name', 'Sponsor ID', 'Role', 'Status', 'Working', 'Rank ID', 'Active Directs', 'Combined Investment', 'Active Package', 'Main Balance', 'Earning Total', 'Total Income', 'Total Deposited', 'Total Withdrawn', 'ROI Blocked', 'Withdrawal Blocked', 'Wallet Address', 'Joined'].join(','),
       ...members.map((m) => [m.username, m.email, m.referralCode, m.sponsor?.username ?? '', m.sponsor?.referralCode ?? '', m.role, m.isActive ? 'ACTIVE' : 'FROZEN', m.isWorking ? 'YES' : 'NO', String(m.differentialRankId ?? 0), String(m.activeDirectCount), m.combinedInvestmentUsdt, m.activePackageUsdt, m.mainUsdtBalance, m.earningTotalUsdt ?? '0', m.totalIncomeUsdt ?? '0', m.totalDeposited, m.totalWithdrawn, m.isRoiBlocked ? 'YES' : 'NO', m.isWithdrawalFrozen ? 'YES' : 'NO', m.bep20WalletAddress ?? '', m.createdAt].map(esc).join(',')),
     ];
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
@@ -464,7 +465,7 @@ export default function AdminMembersPage() {
   const shownWdBlocked = members.filter((m) => m.isWithdrawalFrozen).length;
 
   // Income-by-stream rows for the detail panel: all-time per-type totals
-  // from the detail API, falling back to the monthly summary sums.
+  // (detail data, monthly summary as backup)
   const detailStreamRows: Array<[string, string]> = (() => {
     const order = [
       'PERSONAL_ROI',
@@ -501,7 +502,7 @@ export default function AdminMembersPage() {
               <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#C084FC]">Admin · Member Control</div>
               <h1 className="mt-0.5 text-xl font-black tracking-tight text-white sm:text-2xl">Member Control Center</h1>
               <p className="mt-0.5 text-xs text-slate-400">
-                All member info in one place — sponsor (kisne refer kiya), packages, wallets, har income ka breakdown aur directs. Member ko login karne ki zaroorat nahi, Full Member Detail dabao.
+                Everything about a member in one place — sponsor (who referred them), packages, wallets, income breakdown and direct members. No need to sign in as the member: just open their full page.
               </p>
             </div>
             <div className="flex shrink-0 gap-2">
@@ -536,7 +537,7 @@ export default function AdminMembersPage() {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Naam, Referral ID, email ya wallet se khojo…"
+              placeholder="Search by name, Referral ID, email or wallet…"
               aria-label="Search members"
               className="min-h-11 w-full flex-1 rounded-xl border border-purple-400/30 bg-[#061733] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-violet-400"
             />
@@ -805,8 +806,8 @@ export default function AdminMembersPage() {
                   }}
                   className="w-full rounded-xl border border-purple-400/30 bg-[#0d0820] px-3 py-2 text-white"
                 >
-                  <option value="CREDIT">CREDIT (+ Add USDT)</option>
-                  <option value="DEBIT">DEBIT (- Deduct USDT)</option>
+                  <option value="CREDIT">+ Add money</option>
+                  <option value="DEBIT">- Remove money</option>
                 </select>
               </div>
               {adjDirection === 'CREDIT' && (
@@ -920,7 +921,7 @@ export default function AdminMembersPage() {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-slate-300">Wallet Address (BEP-20)</label>
+                <label className="mb-1 block text-slate-300">Wallet Address</label>
                 <input type="text" value={profWallet} onChange={(e) => setProfWallet(e.target.value)} placeholder="0x… (empty = unlink wallet)" className="w-full rounded-xl border border-purple-400/30 bg-[#0d0820] px-3 py-2 font-mono text-white" />
               </div>
               <div>
@@ -1057,16 +1058,16 @@ export default function AdminMembersPage() {
                   </div>
                   <div className="rounded-xl bg-black/40 px-2 py-2.5">
                     <div className="truncate text-sm font-black text-amber-200">${formatUsdtDisplay(detailStreamRows[0]?.[1] ?? '0')}</div>
-                    <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">Total ROI (Personal)</div>
+                    <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">Total ROI (Own)</div>
                   </div>
                   <div className="rounded-xl bg-black/40 px-2 py-2.5">
                     <div className="truncate text-sm font-black text-emerald-300">${formatUsdtDisplay(detailAllIncome)}</div>
-                    <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">All Income (Lifetime)</div>
+                    <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">All Income (All Time)</div>
                   </div>
                 </div>
 
                 <div>
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Profile & Referral — Kisne Refer Kiya</h3>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Profile & Referral — Who Referred Them</h3>
                   <div className="mt-2 grid grid-cols-1 gap-1.5 rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-[11px] text-slate-300 sm:grid-cols-2">
                     <span><span className="text-slate-500">Name / ID:</span> <b className="text-white">{detailMember.username}</b> <span className="font-mono text-[#C084FC]">({detailMember.referralCode})</span></span>
                     <span><span className="text-slate-500">Email:</span> {detailData.profile?.email ?? detailMember.email}</span>
@@ -1103,7 +1104,7 @@ export default function AdminMembersPage() {
                 </div>
 
                 <div>
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Income Breakdown — Har Stream Kitna (Lifetime)</h3>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Income Breakdown — How Much From Each Stream (All Time)</h3>
                   <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {detailStreamRows.map(([label, amount]) => (
                       <div key={label} className="rounded-xl bg-black/40 px-3 py-2.5">
@@ -1118,9 +1119,9 @@ export default function AdminMembersPage() {
                 </div>
 
                 <div>
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Iske Direct Members ({detailData.directs.length})</h3>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Direct Members ({detailData.directs.length})</h3>
                   {detailData.directs.length === 0 ? (
-                    <p className="mt-2 text-xs text-slate-400">Koi direct member nahi hai.</p>
+                    <p className="mt-2 text-xs text-slate-400">No direct members yet.</p>
                   ) : (
                     <div className="mt-2 space-y-2">
                       {detailData.directs.map((d) => (
@@ -1143,9 +1144,9 @@ export default function AdminMembersPage() {
                 </div>
 
                 <div>
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Packages aur ROI Earned</h3>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Packages and ROI Earned</h3>
                   {detailData.packages.length === 0 ? (
-                    <p className="mt-2 text-xs text-slate-400">Koi package nahi hai.</p>
+                    <p className="mt-2 text-xs text-slate-400">No packages yet.</p>
                   ) : (
                     <div className="mt-2 space-y-2">
                       {detailData.packages.map((pkg) => (
@@ -1166,9 +1167,9 @@ export default function AdminMembersPage() {
                 </div>
 
                 <div>
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Recent Income — Kis Direct Se Mila</h3>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">Recent Income — Which Member It Came From</h3>
                   {detailTxs.length === 0 ? (
-                    <p className="mt-2 text-xs text-slate-400">Koi income transaction nahi mili.</p>
+                    <p className="mt-2 text-xs text-slate-400">No income transactions found.</p>
                   ) : (
                     <div className="mt-2 space-y-2">
                       {detailTxs.map((tx) => (
@@ -1177,7 +1178,7 @@ export default function AdminMembersPage() {
                             <div className="font-bold text-white">{INCOME_TYPE_LABELS[tx.incomeType] ?? tx.incomeType}{tx.levelNumber ? ` · Level ${tx.levelNumber}` : ''}</div>
                             <div className="mt-0.5 text-[10px] text-slate-400">
                               {tx.incomeType === 'PERSONAL_ROI'
-                                ? 'Apne package se ROI'
+                                ? 'ROI from own package'
                                 : tx.downlineUsername
                                   ? `From direct: ${tx.downlineUsername} (${tx.downlineReferralCode ?? ''})`
                                   : '—'}
@@ -1186,7 +1187,7 @@ export default function AdminMembersPage() {
                           </div>
                           <div className="text-right">
                             <div className="font-bold text-emerald-300">+${formatUsdtDisplay(tx.incomeAmount)}</div>
-                            <div className="text-[10px] text-slate-500">{tx.entryStatus}</div>
+                            <div className="text-[10px] text-slate-500">{incomeStatusLabel(tx.entryStatus)}</div>
                           </div>
                         </div>
                       ))}
@@ -1210,7 +1211,7 @@ export default function AdminMembersPage() {
               Reset Password — {pwModalMember.username}
             </h2>
             <p className="mt-1 text-[11px] text-slate-300">
-              Minimum 8 characters. Ye change record ho jayega.
+              Minimum 8 characters. This change will be recorded.
             </p>
             <div className="mt-3 text-xs">
               <label className="mb-1 block text-slate-300">New Password</label>

@@ -95,7 +95,7 @@ export default function AdminWalletAddressPage() {
       <div className="space-y-4">
         <section className="rixos-glass rounded-2xl p-4">
           <h1 className="text-lg font-extrabold text-white sm:text-xl">User Wallet Address</h1>
-          <p className="mt-0.5 text-xs text-slate-400">User Wallet Address Details &amp; Updation — update a member&apos;s bound BEP-20 wallet (admin password required).</p>
+          <p className="mt-0.5 text-xs text-slate-400">Har member ka wallet address ek list me — galat ho to yahan se theek karo (admin password lagega).</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <input
               value={searchInput}
@@ -168,7 +168,7 @@ export default function AdminWalletAddressPage() {
                 {editingId === r.id && (
                   <div className="mt-3 space-y-2 rounded-xl border border-purple-500/25 bg-black/30 p-3">
                     <div>
-                      <label className="mb-1 block text-[11px] text-slate-300">New Wallet Address (BEP-20)</label>
+                      <label className="mb-1 block text-[11px] text-slate-300">Naya Wallet Address</label>
                       <input
                         type="text"
                         value={editWallet}

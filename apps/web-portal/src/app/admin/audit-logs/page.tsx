@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch } from '@/lib/api';
+import { auditActionLabel, fieldLabel, isInternalKey, simpleValue, targetTypeLabel } from '@/lib/simple-labels';
 
 interface AuditLogRow {
   id: string;
@@ -17,6 +18,33 @@ interface AuditLogRow {
   reason: string | null;
   ipAddress: string | null;
   createdAt: string;
+}
+
+function StateLines({ title, state }: { title: string; state: unknown }) {
+  if (state == null) return null;
+  const entries = typeof state === 'object' && !Array.isArray(state)
+    ? Object.entries(state as Record<string, unknown>).filter(([k]) => !isInternalKey(k))
+    : [];
+  if (entries.length === 0) {
+    return (
+      <div className="mt-1.5 rounded-lg bg-slate-950/70 px-3 py-2 text-[11px] text-slate-300">
+        <span className="font-bold text-slate-400">{title}:</span> {simpleValue('', state)}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-1.5 rounded-lg bg-slate-950/70 px-3 py-2 text-[11px] text-slate-300">
+      <div className="font-bold text-slate-400">{title}</div>
+      <div className="mt-1 space-y-0.5">
+        {entries.map(([k, v]) => (
+          <div key={k} className="flex flex-wrap gap-x-1.5">
+            <span className="text-slate-500">{fieldLabel(k)}:</span>
+            <span className="font-semibold text-slate-100">{simpleValue(k, v)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export default function AdminAuditLogsPage() {
@@ -57,11 +85,11 @@ export default function AdminAuditLogsPage() {
         <section className="rixos-glass rounded-2xl p-4">
           <h1 className="text-lg font-extrabold text-white sm:text-xl">Admin Activity Record</h1>
           <p className="mt-0.5 text-xs text-slate-400">
-            Admin ne kab kya change kiya — sab record yahan dikhta hai. Passwords/secrets is record me kabhi nahi dikhte.
+            Everything the admin changed, and when — all records are here. Passwords and secret values never appear in this record.
           </p>
           <div className="mt-3 flex flex-wrap items-end gap-2">
             <label className="text-[11px] text-slate-400">
-              Kisne kiya (Admin ka naam/ID)
+              Who did it (admin name/ID)
               <input
                 value={actorId}
                 onChange={(e) => setActorId(e.target.value)}
@@ -70,7 +98,7 @@ export default function AdminAuditLogsPage() {
               />
             </label>
             <label className="text-[11px] text-slate-400">
-              Kis cheez par change hua
+              What was changed
               <input
                 value={targetType}
                 onChange={(e) => setTargetType(e.target.value)}
@@ -115,7 +143,7 @@ export default function AdminAuditLogsPage() {
 
         <section className="rixos-glass rounded-2xl p-4">
           <h2 className="text-sm font-bold text-white">
-            Records {rows.length > 0 && <span className="text-slate-400">({rows.length})</span>}
+            All Records {rows.length > 0 && <span className="text-slate-400">({rows.length})</span>}
           </h2>
           {loading ? (
             <p className="py-6 text-center text-xs text-slate-300">Loading audit logs…</p>
@@ -129,27 +157,26 @@ export default function AdminAuditLogsPage() {
                   className="rounded-xl border border-purple-500/25 bg-[#110c23]/90 p-3"
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-bold text-white">{r.action}</span>
+                    <span className="text-xs font-bold text-white">{auditActionLabel(r.action)}</span>
                     <span className="rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-purple-200">
-                      {r.targetType}
+                      {targetTypeLabel(r.targetType)}
                     </span>
                     <span className="text-[10px] text-slate-400">
                       {new Date(r.createdAt).toLocaleString()}
                     </span>
                   </div>
-                  <div className="mt-1 break-all text-[11px] text-slate-400">
-                    Kisne kiya: {r.actorUsername} ({r.actorRole})
-                    {r.targetId ? ` · Member/Cheez ID: ${r.targetId.slice(0, 12)}…` : ''}
+                  <div className="mt-1 text-[11px] text-slate-400">
+                    Who did it: <span className="font-semibold text-slate-200">{r.actorUsername}</span>
+                    {r.targetId ? ` · ID: ${r.targetId.slice(0, 10)}…` : ''}
                   </div>
                   {r.reason && <div className="mt-0.5 text-[11px] text-slate-400">Reason: {r.reason}</div>}
                   {(r.beforeState != null || r.afterState != null) && (
                     <details className="mt-1">
                       <summary className="cursor-pointer text-[11px] font-semibold text-violet-300">
-                        Pehle kya tha, ab kya hai
+                        Tap to see: before and after
                       </summary>
-                      <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950/70 p-2 text-[10px] text-slate-300">
-                        {JSON.stringify({ before: r.beforeState, after: r.afterState }, null, 2)}
-                      </pre>
+                      <StateLines title="Before" state={r.beforeState} />
+                      <StateLines title="After" state={r.afterState} />
                     </details>
                   )}
                 </div>

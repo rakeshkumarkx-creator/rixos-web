@@ -64,14 +64,14 @@ interface MemberMini {
 }
 
 const STREAMS: Array<{ key: string; label: string; field: keyof IncomeSummaryRow; simple: string }> = [
-  { key: 'PERSONAL_ROI', label: 'Personal ROI', field: 'personalRoiUsdt', simple: 'Apne package se roz ki income' },
-  { key: 'DIRECT_REFERRAL', label: 'Direct Referral', field: 'directReferralUsdt', simple: 'Jisne direct refer kiya usko mila' },
-  { key: 'GENERATION_LEVEL', label: 'Generation Level', field: 'generationLevelUsdt', simple: 'Team ke neeche levels se mila' },
-  { key: 'EXCELLENCE_AWARD', label: 'Excellence Award', field: 'excellenceAwardUsdt', simple: 'Rank achievement par bonus' },
-  { key: 'TEAM_BUSINESS_REWARD', label: 'Team Business Reward', field: 'teamBusinessRewardUsdt', simple: 'Poori team ke business par reward' },
-  { key: 'DIFFERENTIAL_INCOME', label: 'Differential Income', field: 'differentialIncomeUsdt', simple: 'Upar wale ranked member ko farak mila' },
-  { key: 'SAME_RANK_EXTRA_20', label: 'Same Rank Extra', field: 'sameRankExtraUsdt', simple: 'Direct sponsor same rank par extra' },
-  { key: 'CHAMPION_POOL_PAYOUT', label: 'Champion Pool', field: 'championPoolPayoutUsdt', simple: 'Pool se payout (Day-100)' },
+  { key: 'PERSONAL_ROI', label: 'Personal ROI', field: 'personalRoiUsdt', simple: 'Daily income from own package' },
+  { key: 'DIRECT_REFERRAL', label: 'Direct Referral', field: 'directReferralUsdt', simple: 'Paid to the person who referred directly' },
+  { key: 'GENERATION_LEVEL', label: 'Generation Level', field: 'generationLevelUsdt', simple: 'Received from downline levels' },
+  { key: 'EXCELLENCE_AWARD', label: 'Excellence Award', field: 'excellenceAwardUsdt', simple: 'Bonus for reaching a rank' },
+  { key: 'TEAM_BUSINESS_REWARD', label: 'Team Business Reward', field: 'teamBusinessRewardUsdt', simple: 'Reward on total team business' },
+  { key: 'DIFFERENTIAL_INCOME', label: 'Differential Income', field: 'differentialIncomeUsdt', simple: 'Difference paid to the nearest ranked upline' },
+  { key: 'SAME_RANK_EXTRA_20', label: 'Same Rank Extra', field: 'sameRankExtraUsdt', simple: 'Extra when direct sponsor is on the same rank' },
+  { key: 'CHAMPION_POOL_PAYOUT', label: 'Champion Pool', field: 'championPoolPayoutUsdt', simple: 'Payout from the pool (Day 100)' },
 ];
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
@@ -105,9 +105,9 @@ export default function AdminReportsPage() {
       setSummary(sm);
       setIncomeRows(Array.isArray(inc) ? inc : []);
       setMembers(Array.isArray(mem) ? mem : []);
-      if (!sm) setError('Report data load nahi hua. Refresh karo.');
+      if (!sm) setError('Could not load report data. Please refresh.');
     } catch {
-      setError('Report data load nahi hua. Refresh karo.');
+      setError('Could not load report data. Please refresh.');
     } finally {
       setLoading(false);
     }
@@ -150,43 +150,43 @@ export default function AdminReportsPage() {
     ? [
         {
           step: 'Step 1 · Deposit',
-          title: 'Member ne paisa jama kiya',
+          title: 'Member deposited money',
           value: summary.wallets.totalInFundUsdt,
-          note: `Aaj $${formatUsdtDisplay(summary.wallets.todayInFundUsdt)} jama hua`,
+          note: `Deposited today $${formatUsdtDisplay(summary.wallets.todayInFundUsdt)}`,
           href: '/admin/finance',
-          cta: 'Deposits dekho',
+          cta: 'See deposits',
         },
         {
           step: 'Step 2 · Package',
-          title: 'Package laga, kaam shuru',
+          title: 'Package activated, work started',
           value: summary.wallets.totalPackagesUsdt,
-          note: `${summary.wallets.totalPackagesCount} packages · aaj $${formatUsdtDisplay(summary.wallets.todayPackagesUsdt)}`,
+          note: `${summary.wallets.totalPackagesCount} packages · today $${formatUsdtDisplay(summary.wallets.todayPackagesUsdt)}`,
           href: '/admin/members',
-          cta: 'Members dekho',
+          cta: 'See members',
         },
         {
           step: 'Step 3 · Income',
-          title: 'Income bani (saari types)',
+          title: 'Income generated (all types)',
           value: summary.incomes.totalIncomeUsdt,
-          note: 'ROI + Direct + Level + Differential + sab',
+          note: 'ROI + Direct + Level + Differential + all',
           href: '/admin/income',
-          cta: 'Har income alag dekho',
+          cta: 'See every income separately',
         },
         {
           step: 'Step 4 · Wallets',
-          title: 'Income members ke wallets me',
+          title: 'Income in member wallets',
           value: summary.wallets.totalInWalletsUsdt,
-          note: 'Main + Earning wallets me abhi pada hai',
+          note: 'Now lying in Main + Earning wallets',
           href: '/admin/members',
-          cta: 'Kis ke paas kitna hai',
+          cta: 'Who has how much',
         },
         {
           step: 'Step 5 · Withdrawal',
-          title: 'Member ko paisa gaya',
+          title: 'Money paid out to members',
           value: summary.withdrawals.totalNetUsdt,
-          note: `Total maanga $${formatUsdtDisplay(summary.withdrawals.totalGrossUsdt)} · cut $${formatUsdtDisplay(summary.withdrawals.totalDeductionUsdt)} (Company 5% + Pool 5%)`,
+          note: `Total requested $${formatUsdtDisplay(summary.withdrawals.totalGrossUsdt)} · cut $${formatUsdtDisplay(summary.withdrawals.totalDeductionUsdt)} (Company 5% + Pool 5%)`,
           href: '/admin/finance',
-          cta: 'Withdrawals dekho',
+          cta: 'See withdrawals',
         },
       ]
     : [];
@@ -198,12 +198,12 @@ export default function AdminReportsPage() {
     <PortalShell requireAdmin>
       <div className="space-y-5">
         <section className="rixos-glass rounded-2xl p-4">
-          <h1 className="text-lg font-extrabold text-white sm:text-xl">Reports — Paisa Flow</h1>
+          <h1 className="text-lg font-extrabold text-white sm:text-xl">Reports — Money Flow</h1>
           <p className="mt-0.5 text-xs text-slate-400">
-            Deposit se withdrawal tak paisa kahan gaya, kis income me kitna bana, aur members ka flow — sab ek nazar me, bina member login kiye.
+            Where the money went from deposit to withdrawal, how much each income generated, and member flow — everything at a glance, without signing in as any member.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {([['all', 'All Time'], ['monthly', 'Is Month'], ['daily', 'Aaj']] as Array<[Period, string]>).map(([p, label]) => (
+            {([['all', 'All Time'], ['monthly', 'This Month'], ['daily', 'Today']] as Array<[Period, string]>).map(([p, label]) => (
               <button
                 key={p}
                 type="button"
@@ -234,11 +234,11 @@ export default function AdminReportsPage() {
         )}
 
         {loading && !summary ? (
-          <p className="py-10 text-center text-xs text-slate-300">Report ban rahi hai…</p>
+          <p className="py-10 text-center text-xs text-slate-300">Preparing your report…</p>
         ) : summary ? (
           <>
             <section aria-label="Money flow infographic">
-              <SectionTitle>Paisa kahan se kahan jaata hai</SectionTitle>
+              <SectionTitle>Where the Money Goes</SectionTitle>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
                 {flowSteps.map((s, i) => (
                   <div key={s.step} className="relative">
@@ -259,13 +259,13 @@ export default function AdminReportsPage() {
                 ))}
               </div>
               <p className="mt-2 text-[11px] text-slate-500">
-                Withdrawal par: member ko 90% milta hai, 5% company ko, 5% Champion Pool me jaata hai.
+                On withdrawal: the member receives 90%, company gets 5%, Champion Pool gets 5%.
               </p>
             </section>
 
             <section aria-label="Income by stream">
               <SectionTitle>
-                Har income kitni bani — {period === 'all' ? 'All Time' : period === 'monthly' ? 'Is Month' : 'Aaj'} · Total ${formatUsdtDisplay(periodIncomeTotal)}
+                How much each income generated — {period === 'all' ? 'All Time' : period === 'monthly' ? 'This Month' : 'Today'} · Total ${formatUsdtDisplay(periodIncomeTotal)}
               </SectionTitle>
               <div className="rixos-glass space-y-2.5 rounded-2xl p-4">
                 {streamTotals.map((s) => {
@@ -289,22 +289,22 @@ export default function AdminReportsPage() {
                     </Link>
                   );
                 })}
-                <p className="pt-1 text-[11px] text-slate-500">Kisi bhi income par tap karo — uske saare members aur har credit ki detail khulegi.</p>
+                <p className="pt-1 text-[11px] text-slate-500">Tap any income to see all its members and every credit in detail.</p>
               </div>
             </section>
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <section aria-label="Member flow">
-                <SectionTitle>Member Flow — naye members aur team</SectionTitle>
+                <SectionTitle>Member Flow — New Members and Team</SectionTitle>
                 <div className="rixos-glass grid grid-cols-2 gap-2 rounded-2xl p-4 sm:grid-cols-3">
                   {[
                     ['Total Members', String(summary.members.total)],
                     ['Login Active', String(summary.members.active)],
-                    ['Login Band (Frozen)', String(summary.members.inactive)],
+                    ['Login Stopped', String(summary.members.inactive)],
                     ['Package Active (Working)', String(memberFlow.working || summary.members.active)],
-                    ['Aaj naye jude', String(memberFlow.joinedToday)],
-                    ['Is month naye jude', String(memberFlow.joinedMonth)],
-                    ['Total Directs (sab ke)', String(memberFlow.directs)],
+                    ['Joined today', String(memberFlow.joinedToday)],
+                    ['Joined this month', String(memberFlow.joinedMonth)],
+                    ['Total directs (everyone)', String(memberFlow.directs)],
                     ['Withdrawal Blocked', String(summary.members.blocked)],
                     ['Pending Withdrawals', String(summary.withdrawals.pendingCount)],
                   ].map(([label, value]) => (
@@ -314,19 +314,19 @@ export default function AdminReportsPage() {
                     </div>
                   ))}
                   <p className="col-span-full text-[11px] text-slate-500">
-                    Kisi member ka poora data (kisne refer kiya, kitne directs, har income) chahiye to{' '}
+                    To see everything about a member (who referred them, how many directs, every income),{' '}
                     <Link href="/admin/members" className="font-bold text-amber-300 hover:underline">Members</Link>{' '}
-                    me uske naam par tap karo.
+                    tap their name there.
                   </p>
                 </div>
               </section>
 
               <section aria-label="Daily volume 14 days">
-                <SectionTitle>Pichhle 14 din — roz kitna naya package laga</SectionTitle>
+                <SectionTitle>Last 14 Days — New Packages Each Day</SectionTitle>
                 <div className="rixos-glass space-y-1.5 rounded-2xl p-4">
                   <div className="flex flex-wrap gap-2 pb-1 text-[11px] text-slate-400">
-                    <span>14 din total: <b className="text-white">${formatUsdtDisplay(summary.dailyVolume.period14DaysUsdt)}</b></span>
-                    <span>· Sabse bada din: <b className="text-white">{summary.dailyVolume.bestDay.date || '—'} (${formatUsdtDisplay(summary.dailyVolume.bestDay.totalVolumeUsdt)})</b></span>
+                    <span>14-day total: <b className="text-white">${formatUsdtDisplay(summary.dailyVolume.period14DaysUsdt)}</b></span>
+                    <span>· Biggest day: <b className="text-white">{summary.dailyVolume.bestDay.date || '—'} (${formatUsdtDisplay(summary.dailyVolume.bestDay.totalVolumeUsdt)})</b></span>
                   </div>
                   {daysAsc.map((d) => (
                     <div key={d.date} className="flex items-center gap-2 text-[11px]">
@@ -345,14 +345,14 @@ export default function AdminReportsPage() {
               </section>
             </div>
 
-            <section aria-label="Aaj ka paisa">
-              <SectionTitle>Aaj ka paisa</SectionTitle>
+            <section aria-label="Today money">
+              <SectionTitle>Today's Money</SectionTitle>
               <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                 {[
-                  ['Aaj Deposit aaya', summary.wallets.todayInFundUsdt],
-                  ['Aaj Package laga', summary.wallets.todayPackagesUsdt],
-                  ['Aaj Withdrawal gaya (member ko)', summary.withdrawals.todayNetUsdt],
-                  ['Aaj Withdrawal maanga gaya (total)', summary.withdrawals.todayGrossUsdt],
+                  ['Deposit received today', summary.wallets.todayInFundUsdt],
+                  ['Packages activated today', summary.wallets.todayPackagesUsdt],
+                  ['Paid out today (to members)', summary.withdrawals.todayNetUsdt],
+                  ['Withdrawal requested today (total)', summary.withdrawals.todayGrossUsdt],
                 ].map(([label, value]) => (
                   <div key={label} className="rounded-2xl bg-black/40 px-3 py-3">
                     <div className="truncate text-base font-black text-white">${formatUsdtDisplay(value)}</div>

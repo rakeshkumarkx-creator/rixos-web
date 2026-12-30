@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
+import { incomeStatusLabel, txStatusLabel } from '@/lib/simple-labels';
 
 interface MemberDetail {
   memberId: string;
@@ -145,13 +146,13 @@ export default function AdminMemberFullPage() {
 
   const handleViewAs = async (dest = '/portal/dashboard') => {
     if (!detail || busy) return;
-    if (!window.confirm(`Member ke account me login karo: ${detail.username} (${detail.referralCode})? saare actions record ho jayenge.`)) return;
+    if (!window.confirm(`Sign in as member: ${detail.username} (${detail.referralCode})? all actions will be recorded.`)) return;
     setBusy(true);
     try {
       await apiFetch(`/admin/members/${detail.memberId}/view-as`, { method: 'POST' });
       window.location.href = dest;
     } catch {
-      setError('Member login start nahi hua.');
+      setError('Could not start member sign-in.');
       setBusy(false);
     }
   };
@@ -223,7 +224,7 @@ export default function AdminMemberFullPage() {
               </div>
             </section>
 
-            <Section title="Profile & Referral — Kisne Refer Kiya (Sponsor Chain)">
+            <Section title="Profile & Referral — Who Referred This Member (Sponsor Chain)">
               {!detail.sponsorChain?.length && !p?.sponsor ? (
                 <p className="text-xs text-slate-400">No sponsor — this is a top-level account.</p>
               ) : (
@@ -245,7 +246,7 @@ export default function AdminMemberFullPage() {
                 <span><span className="text-slate-500">Email:</span> {p?.email ?? '—'}</span>
                 <span><span className="text-slate-500">Phone:</span> {p?.phone ?? '—'}</span>
                 <span><span className="text-slate-500">Gender:</span> {p?.gender ?? '—'}</span>
-                <span className="break-all"><span className="text-slate-500">BEP20 Wallet:</span> <span className="font-mono text-slate-200">{p?.bep20WalletAddress ?? '—'}</span></span>
+                <span className="break-all"><span className="text-slate-500">Wallet Address:</span> <span className="font-mono text-slate-200">{p?.bep20WalletAddress ?? '—'}</span></span>
               </div>
             </Section>
 
@@ -262,7 +263,7 @@ export default function AdminMemberFullPage() {
               </div>
             </Section>
 
-            <Section title="Income Breakdown — Har Stream Kitna Aaya (Lifetime)">
+            <Section title="Income Breakdown — How Much From Each Stream (All Time)">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {STREAM_ORDER.map((k) => (
                   <Tile key={k} label={INCOME_TYPE_LABELS[k]} value={`$${formatUsdtDisplay(byType.get(k) ?? '0')}`} />
@@ -273,9 +274,9 @@ export default function AdminMemberFullPage() {
               </p>
             </Section>
 
-            <Section title={`Packages (${detail.packages.length}) — Kitna Lagaya, Kitna ROI Mila`}>
+            <Section title={`Packages (${detail.packages.length}) — How Much Invested, How Much ROI Earned`}>
               {detail.packages.length === 0 ? (
-                <p className="text-xs text-slate-400">Koi package nahi hai.</p>
+                <p className="text-xs text-slate-400">No packages yet.</p>
               ) : (
                 <div className="space-y-2">
                   {detail.packages.map((pkg) => (
@@ -295,9 +296,9 @@ export default function AdminMemberFullPage() {
               )}
             </Section>
 
-            <Section title={`Direct Members (${detail.directCount ?? detail.directs.length}) — Tap Karo Unka Full Page Khulega`}>
+            <Section title={`Direct Members (${detail.directCount ?? detail.directs.length}) — Tap to Open Their Full Page`}>
               {detail.directs.length === 0 ? (
-                <p className="text-xs text-slate-400">Koi direct member nahi hai.</p>
+                <p className="text-xs text-slate-400">No direct members yet.</p>
               ) : (
                 <div className="space-y-2">
                   {detail.directs.map((d) => (
@@ -322,12 +323,12 @@ export default function AdminMemberFullPage() {
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <Section title={`Recent Deposits (${detail.deposits?.length ?? 0})`}>
                 {!detail.deposits?.length ? (
-                  <p className="text-xs text-slate-400">Koi deposit nahi mila.</p>
+                  <p className="text-xs text-slate-400">No deposits found.</p>
                 ) : (
                   <div className="space-y-1.5">
                     {detail.deposits.map((d) => (
                       <div key={d.id} className="flex items-center justify-between gap-2 rounded-lg bg-black/30 px-3 py-2 text-[11px]">
-                        <span className="text-slate-300">{new Date(d.createdAt).toLocaleString()} <span className="text-slate-500">· {d.status}</span></span>
+                        <span className="text-slate-300">{new Date(d.createdAt).toLocaleString()} <span className="text-slate-500">· {txStatusLabel(d.status)}</span></span>
                         <span className="font-black text-emerald-300">+${formatUsdtDisplay(d.amountUsdt)}</span>
                       </div>
                     ))}
@@ -336,12 +337,12 @@ export default function AdminMemberFullPage() {
               </Section>
               <Section title={`Recent Withdrawals (${detail.withdrawals?.length ?? 0})`}>
                 {!detail.withdrawals?.length ? (
-                  <p className="text-xs text-slate-400">Koi withdrawal nahi mila.</p>
+                  <p className="text-xs text-slate-400">No withdrawals found.</p>
                 ) : (
                   <div className="space-y-1.5">
                     {detail.withdrawals.map((wd) => (
                       <div key={wd.id} className="flex items-center justify-between gap-2 rounded-lg bg-black/30 px-3 py-2 text-[11px]">
-                        <span className="text-slate-300">{new Date(wd.createdAt).toLocaleString()} <span className="text-slate-500">· {wd.status}</span></span>
+                        <span className="text-slate-300">{new Date(wd.createdAt).toLocaleString()} <span className="text-slate-500">· {txStatusLabel(wd.status)}</span></span>
                         <span className="font-black text-rose-300">-${formatUsdtDisplay(wd.grossAmount)}</span>
                       </div>
                     ))}
@@ -350,9 +351,9 @@ export default function AdminMemberFullPage() {
               </Section>
             </div>
 
-            <Section title="Recent Income — Kahan Se Aaya (har credit ka source)">
+            <Section title="Recent Income — Where It Came From (source of every credit)">
               {txs.length === 0 ? (
-                <p className="text-xs text-slate-400">Koi income transaction nahi mili.</p>
+                <p className="text-xs text-slate-400">No income transactions found.</p>
               ) : (
                 <div className="space-y-1.5">
                   {txs.map((tx) => (
@@ -360,13 +361,13 @@ export default function AdminMemberFullPage() {
                       <span>
                         <span className="font-bold text-white">{INCOME_TYPE_LABELS[tx.incomeType] ?? tx.incomeType}{tx.levelNumber ? ` · Level ${tx.levelNumber}` : ''}</span>
                         <span className="block text-[10px] text-slate-400">
-                          {tx.incomeType === 'PERSONAL_ROI' ? 'Apne package se ROI' : tx.downlineUsername ? `From: ${tx.downlineUsername} (${tx.downlineReferralCode ?? ''})` : '—'}
+                          {tx.incomeType === 'PERSONAL_ROI' ? 'ROI from own package' : tx.downlineUsername ? `From: ${tx.downlineUsername} (${tx.downlineReferralCode ?? ''})` : '—'}
                           {' '}· {new Date(tx.transactionDate).toLocaleString()}
                         </span>
                       </span>
                       <span className="text-right">
                         <span className={`font-black ${tx.entryStatus === 'BLOCKED' ? 'text-rose-300' : 'text-emerald-300'}`}>+${formatUsdtDisplay(tx.incomeAmount)}</span>
-                        <span className="block text-[9px] uppercase text-slate-500">{tx.entryStatus}</span>
+                        <span className="block text-[9px] uppercase text-slate-500">{incomeStatusLabel(tx.entryStatus)}</span>
                       </span>
                     </div>
                   ))}

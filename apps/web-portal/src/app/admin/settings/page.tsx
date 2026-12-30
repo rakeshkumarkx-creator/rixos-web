@@ -56,7 +56,7 @@ const PLAN_AND_RATE_PRESETS: Array<{ section: string; fields: PresetField[] }> =
         key: 'AUTO_ROI_BASE_PCT',
         label: 'Auto ROI Base Rate (%)',
         placeholder: '0.50',
-        hint: 'Fallback auto-ROI rate when user misses spin.',
+        hint: 'Auto ROI rate when a member misses the daily spin.',
       },
     ],
   },
@@ -118,9 +118,9 @@ const PLAN_AND_RATE_PRESETS: Array<{ section: string; fields: PresetField[] }> =
       },
       {
         key: 'COMPANY_DEPOSIT_WALLET_ADDRESS',
-        label: 'Company Deposit Wallet (BEP-20)',
+        label: 'Company Deposit Wallet',
         placeholder: '0x...',
-        hint: 'Receiver address for USDT deposits.',
+        hint: 'Members will send deposits to this wallet.',
       },
     ],
   },
@@ -243,7 +243,7 @@ export default function AdminSettingsPage() {
         <section className="rixos-glass rounded-2xl p-4" aria-label="P2P transfer setting">
           <h2 className="text-sm font-bold text-white">Member-to-Member (P2P) Transfer</h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            Members send USDT to another member by Referral ID or username (instant, no fee) — sender chooses Main or Earning wallet, receiver wallet (Main/Earning) bhi sender select karta hai.
+            Members send USDT to another member by Referral ID or username (instant, no fee). The sender chooses the wallet to send from (Main or Earning) and the wallet it should go to (Main or Earning).
             Turn this off to stop all P2P transfers immediately.
           </p>
           {(() => {
@@ -374,7 +374,7 @@ export default function AdminSettingsPage() {
                   required
                   value={key}
                   onChange={(e) => setKey(e.target.value)}
-                  placeholder="e.g. MIN_DEPOSIT_USDT"
+                  placeholder="Pick a name from the list above"
                   className="mt-1 w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500"
                 />
               </label>

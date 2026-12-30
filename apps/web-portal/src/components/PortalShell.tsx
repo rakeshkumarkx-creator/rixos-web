@@ -213,8 +213,8 @@ const ADMIN_GROUPS: NavGroup[] = [
     icon: 'wallet',
     items: [
       { href: '/admin/finance', label: 'Deposits & Payouts', icon: 'wallet' },
-      { href: '/admin/reports', label: 'Reports — Paisa Flow', icon: 'reports' },
-      { href: '/admin/income', label: 'Income — Har Type Alag', icon: 'chart' },
+      { href: '/admin/reports', label: 'Reports — Money Flow', icon: 'reports' },
+      { href: '/admin/income', label: 'Income — Each Type Separate', icon: 'chart' },
       { href: '/admin/champion-pool', label: 'Champion Pool (100D)', icon: 'trophy' },
     ],
   },

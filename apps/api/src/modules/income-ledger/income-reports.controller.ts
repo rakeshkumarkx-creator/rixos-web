@@ -52,8 +52,17 @@ export class AdminIncomeReportsController {
     @Query('type') type?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('take') take?: string,
+    @Query('skip') skip?: string,
   ) {
-    return this.reportsService.listTransactions({ userId: userId || undefined, incomeType: type, from, to });
+    return this.reportsService.listTransactions({
+      userId: userId || undefined,
+      incomeType: type,
+      from,
+      to,
+      take: take ? Number(take) : undefined,
+      skip: skip ? Number(skip) : undefined,
+    });
   }
 
   @Get('summary')

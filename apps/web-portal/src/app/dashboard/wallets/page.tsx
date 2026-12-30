@@ -1798,7 +1798,7 @@ export function WalletsPageContent({
           <section className={`wo-wallet-card rixos-enter scroll-mt-32 rounded-3xl p-4 sm:p-5 ${activeWalletTab === 'send' ? 'wo-tab-panel-in' : 'hidden'}`} id="wallet-send" aria-label="Send USDT to member">
             <h2 className="text-xl font-black text-white">Send to Member</h2>
             <p className="mt-1 text-xs text-slate-400">
-              P2P transfer — instant, no fee. Minimum 10 USDT. Aap chunein: paise aapke kis wallet se jayenge aur receiver ke kis wallet me aayenge.
+              P2P transfer — instant, no fee. Minimum 10 USDT. Choose which wallet to send from, and which wallet the receiver should get it in.
             </p>
 
             {p2pStep === 'details' ? (
@@ -1840,7 +1840,7 @@ export function WalletsPageContent({
                 )}
 
                 <div>
-                  <div className="text-xs font-bold text-slate-300">Bhejo kis wallet se? (From)</div>
+                  <div className="text-xs font-bold text-slate-300">Send from which wallet?</div>
                   <div className="mt-1.5 grid grid-cols-2 gap-2">
                     {([
                       ['MAIN', 'Main Wallet', wallets?.mainUsdtBalance ?? '0'],
@@ -1865,7 +1865,7 @@ export function WalletsPageContent({
                 </div>
 
                 <div>
-                  <div className="text-xs font-bold text-slate-300">Receiver ke kis wallet me jaye? (To)</div>
+                  <div className="text-xs font-bold text-slate-300">Which wallet should the receiver get it in?</div>
                   <div className="mt-1.5 grid grid-cols-2 gap-2">
                     {([
                       ['MAIN', 'Main Wallet'],
@@ -1883,7 +1883,7 @@ export function WalletsPageContent({
                         }`}
                       >
                         <span className="block text-xs font-black">{label}</span>
-                        <span className="block text-[10px] text-slate-400">{value === 'MAIN' ? 'Receiver ke Main me credit' : 'Receiver ke Earning me credit'}</span>
+                        <span className="block text-[10px] text-slate-400">{value === 'MAIN' ? 'Goes to receiver Main wallet' : 'Goes to receiver Earning wallet'}</span>
                       </button>
                     ))}
                   </div>
@@ -1903,7 +1903,7 @@ export function WalletsPageContent({
                   />
                 </label>
                 <p className="text-[11px] text-slate-400">
-                  {p2pSenderWallet === 'EARNING' ? 'Earning Wallet balance' : 'Main Wallet balance'}:{' '}
+                  {p2pSenderWallet === 'EARNING' ? 'Earning wallet balance' : 'Main wallet balance'}:{' '}
                   {hideBalance ? '••••••' : `$${formatUsdtDisplay(p2pSourceBalance)} USDT`} · Minimum 10 USDT
                 </p>
 

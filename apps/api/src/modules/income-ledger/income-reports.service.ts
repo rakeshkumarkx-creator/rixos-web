@@ -241,8 +241,8 @@ export class IncomeReportsService {
           entryStatus: true,
           incomeType: true,
           roiPercentage: true,
-          member: { select: { username: true, referralCode: true } },
-          downline: { select: { username: true, referralCode: true } },
+          member: { select: { id: true, username: true, referralCode: true } },
+          downline: { select: { id: true, username: true, referralCode: true } },
         },
       }),
       this.prisma.incomeLedger.count({ where: where as never }),
@@ -291,6 +291,7 @@ export class IncomeReportsService {
     from?: string;
     to?: string;
     take?: number;
+    skip?: number;
   }) {
     const from = this.parseDateBound(params.from, 'from');
     const to = this.parseDateBound(params.to, 'to');
@@ -304,6 +305,7 @@ export class IncomeReportsService {
       },
       orderBy: { transactionDate: 'desc' },
       take: Math.min(Math.max(params.take ?? 100, 1), 500),
+      skip: Math.max(params.skip ?? 0, 0),
     });
     const levelFromLockKey = (lockKey: string): number | null => {
       const m = /:L(\d+)$/.exec(lockKey ?? '');

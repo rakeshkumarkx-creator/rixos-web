@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
+import { incomeStatusLabel } from '@/lib/simple-labels';
 
 interface SummaryRow {
   period: string;
@@ -33,8 +34,23 @@ interface LedgerRow {
   incomeAmount: string;
   entryStatus: string;
   roiPercentage: string | null;
-  member: { username: string; referralCode: string } | null;
-  downline: { username: string; referralCode: string } | null;
+  member: { id?: string; username: string; referralCode: string } | null;
+  downline: { id?: string; username: string; referralCode: string } | null;
+}
+
+interface AllTxRow {
+  id: string;
+  incomeType: string;
+  incomeAmount: string;
+  entryStatus: string;
+  transactionDate: string;
+  memberId: string;
+  memberUsername: string | null;
+  memberReferralCode: string | null;
+  downlineId: string | null;
+  downlineUsername: string | null;
+  downlineReferralCode: string | null;
+  levelNumber: number | null;
 }
 
 interface LedgerResponse {
@@ -78,6 +94,47 @@ export default function AdminIncomeMonitoringPage() {
   const [ledgerTo, setLedgerTo] = useState('');
   const [ledgerSearch, setLedgerSearch] = useState('');
 
+  // All income in one list (all types) — who received, where from, how much.
+  const [allRows, setAllRows] = useState<AllTxRow[]>([]);
+  const [allType, setAllType] = useState('ALL');
+  const [allSearch, setAllSearch] = useState('');
+  const [allLoading, setAllLoading] = useState(false);
+  const [allError, setAllError] = useState<string | null>(null);
+  const [allHasMore, setAllHasMore] = useState(false);
+
+  const loadAll = useCallback(async (reset: boolean) => {
+    setAllLoading(true);
+    setAllError(null);
+    try {
+      const qs = new URLSearchParams({ take: '50', skip: String(reset ? 0 : allRows.length) });
+      if (allType !== 'ALL') qs.set('type', allType);
+      const res = await apiFetch<AllTxRow[]>(`/admin/income-reports/transactions?${qs.toString()}`);
+      const list = Array.isArray(res) ? res : [];
+      setAllRows((prev) => (reset ? list : [...prev, ...list]));
+      setAllHasMore(list.length >= 50);
+    } catch (err) {
+      setAllError(err instanceof Error ? err.message : 'Could not load the all-income list.');
+    } finally {
+      setAllLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allType]);
+
+  useEffect(() => {
+    void loadAll(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allType]);
+
+  const allFiltered = useMemo(() => {
+    const q = allSearch.trim().toLowerCase();
+    if (!q) return allRows;
+    return allRows.filter((r) =>
+      [r.memberUsername, r.memberReferralCode, r.downlineUsername, r.downlineReferralCode]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q)),
+    );
+  }, [allRows, allSearch]);
+
   const loadLedger = async (offset: number) => {
     setLedgerLoading(true);
     setLedgerError(null);
@@ -97,7 +154,7 @@ export default function AdminIncomeMonitoringPage() {
       setLedgerRows((prev) => (offset === 0 ? res.rows : [...prev, ...res.rows]));
       setLedgerOffset(offset);
     } catch (err) {
-      setLedgerError(err instanceof Error ? err.message : 'Detail load nahi hua.');
+      setLedgerError(err instanceof Error ? err.message : 'Could not load the detail.');
     } finally {
       setLedgerLoading(false);
     }
@@ -191,15 +248,15 @@ export default function AdminIncomeMonitoringPage() {
         <section className="rixos-glass rounded-2xl p-4">
           <h1 className="text-lg font-extrabold text-white sm:text-xl">Income Monitoring</h1>
           <p className="mt-0.5 text-xs text-slate-400">
-            Sabka total dekho, ya ek member ka naam/ID daalo. Member ka naam tap karne se uski full page khulegi.
+            See totals for everyone, or enter one member to see only their income. Tap a member name to open their full page.
           </p>
           <div className="mt-3 flex flex-wrap items-end gap-2">
             <label className="text-[11px] text-slate-400">
-              Kisi ek member ka income (optional)
+              One member's income (optional)
               <input
                 value={userId}
                 onChange={(e) => setUserId(e.target.value)}
-                placeholder="Khaali chhodo = sabka total"
+                placeholder="Leave empty = total of all members"
                 className="mt-1 block w-64 max-w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500"
               />
             </label>
@@ -247,7 +304,7 @@ export default function AdminIncomeMonitoringPage() {
                 Total ${formatUsdtDisplay(totals.total)} USDT
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">Har card ek alag income section hai — card par tap karo, usi income ke saare members + har credit ki detail neeche khulegi.</p>
+            <p className="mt-1 text-[11px] text-slate-500">Each card is a separate income section — tap a card to open all members and every credit of that income below.</p>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {cards.map(([label, amount]) => {
                 const typeKey =
@@ -288,13 +345,135 @@ export default function AdminIncomeMonitoringPage() {
           </section>
         )}
 
+        <section className="rixos-glass rounded-2xl p-4" aria-label="Sab income ek list me">
+          <h2 className="text-sm font-bold text-white">All Income in One List — Who Received, Where From, How Much</h2>
+          <p className="mt-0.5 text-xs text-slate-400">
+            One line for every income credit: first see <b className="text-slate-200">who received it</b>, then <b className="text-slate-200">where it came from</b> (which member's work), and <b className="text-slate-200">how much</b>.
+            On mobile, scroll the table sideways to see everything. Tap a name to open that member's full page.
+          </p>
+          <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => setAllType('ALL')}
+              aria-pressed={allType === 'ALL'}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold transition active:scale-[0.97] ${
+                allType === 'ALL'
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white'
+                  : 'border border-purple-500/30 bg-[#120d24] text-slate-300 hover:text-white'
+              }`}
+            >
+              Sab Income
+            </button>
+            {INCOME_TYPES.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setAllType(t.key)}
+                aria-pressed={allType === t.key}
+                className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold transition active:scale-[0.97] ${
+                  allType === t.key
+                    ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white'
+                    : 'border border-purple-500/30 bg-[#120d24] text-slate-300 hover:text-white'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <input
+            value={allSearch}
+            onChange={(e) => setAllSearch(e.target.value)}
+            placeholder="Search by name or Referral ID (in the list below)…"
+            className="mt-2 w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500 sm:max-w-sm"
+          />
+          {allError && (
+            <div className="mt-3 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">{allError}</div>
+          )}
+          <div className="mt-3 overflow-x-auto rounded-xl border border-white/10">
+            <table className="w-full min-w-[820px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="bg-[#120d24] text-[10px] uppercase tracking-wider text-slate-400">
+                  <th className="px-3 py-2.5 font-bold">When</th>
+                  <th className="px-3 py-2.5 font-bold">Income kis cheez ki</th>
+                  <th className="px-3 py-2.5 font-bold">Who received</th>
+                  <th className="px-3 py-2.5 font-bold">Where it came from</th>
+                  <th className="px-3 py-2.5 text-right font-bold">How much</th>
+                  <th className="px-3 py-2.5 font-bold">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.06]">
+                {allLoading && allRows.length === 0 ? (
+                  <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-400">List load ho rahi hai…</td></tr>
+                ) : allFiltered.length === 0 ? (
+                  <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-400">No income found here. Try another name, or press Show more.</td></tr>
+                ) : (
+                  allFiltered.map((r) => (
+                    <tr key={r.id} className="align-top transition hover:bg-white/[0.03]">
+                      <td className="whitespace-nowrap px-3 py-2.5 text-slate-300">{new Date(r.transactionDate).toLocaleString()}</td>
+                      <td className="px-3 py-2.5 font-bold text-white">
+                        {INCOME_TYPES.find((t) => t.key === r.incomeType)?.label ?? r.incomeType}
+                        {r.levelNumber ? <span className="block text-[10px] font-semibold text-slate-500">Level {r.levelNumber} se</span> : null}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {r.memberId ? (
+                          <Link href={`/admin/members/${r.memberId}`} className="font-bold text-white underline decoration-violet-400/40 underline-offset-2 hover:text-violet-200">
+                            {r.memberUsername ?? 'Member'}
+                          </Link>
+                        ) : (
+                          <span className="font-bold text-white">{r.memberUsername ?? 'Member'}</span>
+                        )}
+                        {r.memberReferralCode && <span className="block font-mono text-[10px] font-bold text-[#C084FC]">{r.memberReferralCode}</span>}
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-300">
+                        {r.incomeType === 'PERSONAL_ROI' ? (
+                          'From own package'
+                        ) : r.downlineUsername ? (
+                          <>
+                            {r.downlineId ? (
+                              <Link href={`/admin/members/${r.downlineId}`} className="font-semibold text-slate-100 underline decoration-white/20 underline-offset-2 hover:text-violet-200">{r.downlineUsername}</Link>
+                            ) : (
+                              <span className="font-semibold text-slate-100">{r.downlineUsername}</span>
+                            )}
+                            {r.downlineReferralCode && <span className="block font-mono text-[10px] text-slate-500">{r.downlineReferralCode}</span>}
+                            <span className="block text-[10px] text-slate-500">referred by them / from their downline</span>
+                          </>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className={`whitespace-nowrap px-3 py-2.5 text-right font-black ${r.entryStatus === 'BLOCKED' ? 'text-rose-300' : r.entryStatus === 'REVERSED' ? 'text-slate-400 line-through' : 'text-emerald-300'}`}>
+                        +${formatUsdtDisplay(r.incomeAmount)}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${r.entryStatus === 'CREDITED' ? 'border border-emerald-400/50 bg-emerald-500/15 text-emerald-200' : r.entryStatus === 'BLOCKED' ? 'border border-rose-400/50 bg-rose-500/15 text-rose-200' : 'border border-slate-400/40 bg-slate-500/15 text-slate-300'}`}>
+                          {incomeStatusLabel(r.entryStatus)}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+          {allHasMore && !allSearch.trim() && (
+            <button
+              type="button"
+              disabled={allLoading}
+              onClick={() => void loadAll(false)}
+              className="mt-3 w-full rounded-xl border border-purple-400/40 bg-purple-500/15 px-4 py-2.5 text-xs font-bold text-purple-100 transition hover:bg-purple-500/25 disabled:opacity-40"
+            >
+              {allLoading ? 'Loading…' : 'Show more'}
+            </button>
+          )}
+        </section>
+
         <section className="rixos-glass scroll-mt-24 rounded-2xl p-4" id="income-type-detail">
           <h2 className="text-sm font-bold text-white">
             {INCOME_TYPES.find((t) => t.key === activeType)?.label ?? ''} — Member List
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
             Every member who received {INCOME_TYPES.find((t) => t.key === activeType)?.label ?? ''} income ({period === 'daily' ? 'today' : period === 'all' ? 'all time' : 'this month'}).
-            Member name tap karo — uski full page khulegi bina login kiye.
+            Tap a member name to open their full page — no need to sign in as them.
           </p>
           <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
             {INCOME_TYPES.map((t) => (
@@ -322,7 +501,7 @@ export default function AdminIncomeMonitoringPage() {
             <p className="py-6 text-center text-xs text-slate-300">Loading members…</p>
           ) : typeRows.length === 0 ? (
             <p className="py-4 text-center text-xs text-slate-400">
-              No credited income of this type in this period yet.
+              No income received under this type in this period yet.
             </p>
           ) : (
             <div className="mt-2 divide-y divide-white/[0.06]">
@@ -334,7 +513,7 @@ export default function AdminIncomeMonitoringPage() {
                       <span className="ml-1.5 font-mono text-[10px] font-bold text-[#C084FC]">{r.referralCode}</span>
                     )}
                     <span className="block text-[10px] text-slate-500">
-                      {r.entries} credit{r.entries === 1 ? '' : 's'} · full page &rsaquo;
+                      {r.entries} time{r.entries === 1 ? '' : 's'} received · full page &rsaquo;
                     </span>
                   </span>
                   <span className="shrink-0 font-black text-emerald-300">${formatUsdtDisplay(r.totalUsdt)} USDT</span>
@@ -346,24 +525,24 @@ export default function AdminIncomeMonitoringPage() {
           <div className="mt-5 border-t border-white/10 pt-4">
             <h3 className="text-sm font-bold text-white">Har Credit ki Detail</h3>
             <p className="mt-0.5 text-xs text-slate-400">
-              One row per credit for {INCOME_TYPES.find((t) => t.key === activeType)?.label ?? ''} — date, member, amount and status.
+              {INCOME_TYPES.find((t) => t.key === activeType)?.label ?? ''} income — every credit: who received, where from, how much. On mobile, scroll sideways.
             </p>
             {ledgerTotals && (
               <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
                 <div className="rounded-xl bg-[#120d24]/90 p-3">
-                  <div className="text-[10px] text-slate-400">Rows</div>
+                  <div className="text-[10px] text-slate-400">Total Credits</div>
                   <div className="text-sm font-extrabold text-white">{ledgerTotals.rows}</div>
                 </div>
                 <div className="rounded-xl bg-[#120d24]/90 p-3">
-                  <div className="text-[10px] text-slate-400">Earned</div>
+                  <div className="text-[10px] text-slate-400">Total Generated (received + held)</div>
                   <div className="text-sm font-extrabold text-white">${formatUsdtDisplay(ledgerTotals.earnedUsdt)} USDT</div>
                 </div>
                 <div className="rounded-xl bg-[#120d24]/90 p-3">
-                  <div className="text-[10px] text-slate-400">Credited</div>
+                  <div className="text-[10px] text-slate-400">Total Received</div>
                   <div className="text-sm font-extrabold text-emerald-300">${formatUsdtDisplay(ledgerTotals.creditedUsdt)} USDT</div>
                 </div>
                 <div className="rounded-xl bg-[#120d24]/90 p-3">
-                  <div className="text-[10px] text-slate-400">Blocked</div>
+                  <div className="text-[10px] text-slate-400">Total Held Back</div>
                   <div className="text-sm font-extrabold text-rose-300">
                     {ledgerTotals.blockedCount} · ${formatUsdtDisplay(ledgerTotals.blockedUsdt)}
                   </div>
@@ -372,16 +551,16 @@ export default function AdminIncomeMonitoringPage() {
             )}
             <div className="mt-3 flex flex-wrap items-end gap-2">
               <label className="text-[11px] text-slate-400">
-                From Date
+                From
                 <input type="date" value={ledgerFrom} onChange={(e) => setLedgerFrom(e.target.value)} className="mt-1 block rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white" />
               </label>
               <label className="text-[11px] text-slate-400">
-                To Date
+                To
                 <input type="date" value={ledgerTo} onChange={(e) => setLedgerTo(e.target.value)} className="mt-1 block rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white" />
               </label>
               <label className="text-[11px] text-slate-400">
                 Member
-                <input value={ledgerSearch} onChange={(e) => setLedgerSearch(e.target.value)} placeholder="Naam ya Referral ID" className="mt-1 block w-52 max-w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500" />
+                <input value={ledgerSearch} onChange={(e) => setLedgerSearch(e.target.value)} placeholder="Name or Referral ID" className="mt-1 block w-52 max-w-full rounded-xl border border-purple-500/30 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500" />
               </label>
               <button
                 type="button"
@@ -389,7 +568,7 @@ export default function AdminIncomeMonitoringPage() {
                 onClick={() => void loadLedger(0)}
                 className="rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 px-4 py-2 text-xs font-bold text-white transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40"
               >
-                {ledgerLoading ? 'Loading…' : 'Filter'}
+                {ledgerLoading ? 'Searching…' : 'Search'}
               </button>
             </div>
             {ledgerError && (
@@ -400,33 +579,63 @@ export default function AdminIncomeMonitoringPage() {
             {ledgerLoading && ledgerRows.length === 0 ? (
               <p className="py-6 text-center text-xs text-slate-300">Loading…</p>
             ) : ledgerRows.length === 0 ? (
-              <p className="py-4 text-center text-xs text-slate-400">Is selection me koi credit nahi mila.</p>
+              <p className="py-4 text-center text-xs text-slate-400">No income found for this selection.</p>
             ) : (
               <>
-                <div className="mt-2 divide-y divide-white/[0.06]">
-                  {ledgerRows.map((r) => (
-                    <div key={r.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
-                      <div className="min-w-0">
-                        <span className="truncate font-bold text-white">{r.member?.username ?? r.id.slice(0, 8)}</span>
-                        {r.member?.referralCode && (
-                          <span className="ml-1.5 font-mono text-[10px] font-bold text-[#C084FC]">{r.member.referralCode}</span>
-                        )}
-                        <span className="block text-[10px] text-slate-500">
-                          {new Date(r.transactionDate).toLocaleString()}
-                          {r.downline ? ` · from ${r.downline.username}` : ''}
-                          {r.roiPercentage ? ` · ${r.roiPercentage}%` : ''}
-                        </span>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${r.entryStatus === 'CREDITED' ? 'border border-emerald-400/50 bg-emerald-500/15 text-emerald-200' : r.entryStatus === 'BLOCKED' ? 'border border-rose-400/50 bg-rose-500/15 text-rose-200' : 'border border-slate-400/40 bg-slate-500/15 text-slate-300'}`}>
-                          {r.entryStatus}
-                        </span>
-                        <span className={`font-black ${r.entryStatus === 'BLOCKED' ? 'text-rose-300' : r.entryStatus === 'REVERSED' ? 'text-slate-400 line-through' : 'text-emerald-300'}`}>
-                          ${formatUsdtDisplay(r.incomeAmount)} USDT
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+                <div className="mt-3 overflow-x-auto rounded-xl border border-white/10">
+                  <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="bg-[#120d24] text-[10px] uppercase tracking-wider text-slate-400">
+                        <th className="px-3 py-2.5 font-bold">When</th>
+                        <th className="px-3 py-2.5 font-bold">Who Received</th>
+                        <th className="px-3 py-2.5 font-bold">Where It Came From</th>
+                        <th className="px-3 py-2.5 text-right font-bold">Total Received</th>
+                        <th className="px-3 py-2.5 font-bold">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.06]">
+                      {ledgerRows.map((r) => (
+                        <tr key={r.id} className="align-top transition hover:bg-white/[0.03]">
+                          <td className="whitespace-nowrap px-3 py-2.5 text-slate-300">{new Date(r.transactionDate).toLocaleString()}</td>
+                          <td className="px-3 py-2.5">
+                            {r.member?.id ? (
+                              <Link href={`/admin/members/${r.member.id}`} className="font-bold text-white underline decoration-violet-400/40 underline-offset-2 hover:text-violet-200">
+                                {r.member.username}
+                              </Link>
+                            ) : (
+                              <span className="font-bold text-white">{r.member?.username ?? 'Member'}</span>
+                            )}
+                            {r.member?.referralCode && <span className="block font-mono text-[10px] font-bold text-[#C084FC]">{r.member.referralCode}</span>}
+                          </td>
+                          <td className="px-3 py-2.5 text-slate-300">
+                            {r.incomeType === 'PERSONAL_ROI' ? (
+                              'From own package'
+                            ) : r.downline?.username ? (
+                              <>
+                                {r.downline.id ? (
+                                  <Link href={`/admin/members/${r.downline.id}`} className="font-semibold text-slate-100 underline decoration-white/20 underline-offset-2 hover:text-violet-200">{r.downline.username}</Link>
+                                ) : (
+                                  <span className="font-semibold text-slate-100">{r.downline.username}</span>
+                                )}
+                                {r.downline.referralCode && <span className="block font-mono text-[10px] text-slate-500">{r.downline.referralCode}</span>}
+                                <span className="block text-[10px] text-slate-500">referred by them / from their downline{r.roiPercentage ? ` · ${r.roiPercentage}%` : ''}</span>
+                              </>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className={`whitespace-nowrap px-3 py-2.5 text-right font-black ${r.entryStatus === 'BLOCKED' ? 'text-rose-300' : r.entryStatus === 'REVERSED' ? 'text-slate-400 line-through' : 'text-emerald-300'}`}>
+                            +${formatUsdtDisplay(r.incomeAmount)}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${r.entryStatus === 'CREDITED' ? 'border border-emerald-400/50 bg-emerald-500/15 text-emerald-200' : r.entryStatus === 'BLOCKED' ? 'border border-rose-400/50 bg-rose-500/15 text-rose-200' : 'border border-slate-400/40 bg-slate-500/15 text-slate-300'}`}>
+                              {incomeStatusLabel(r.entryStatus)}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
                 {ledgerHasMore && (
                   <button
@@ -435,7 +644,7 @@ export default function AdminIncomeMonitoringPage() {
                     onClick={() => void loadLedger(ledgerOffset + 25)}
                     className="mt-3 w-full rounded-xl border border-purple-400/40 bg-purple-500/15 px-4 py-2.5 text-xs font-bold text-purple-100 transition hover:bg-purple-500/25 disabled:opacity-40"
                   >
-                    {ledgerLoading ? 'Loading…' : 'Load More'}
+                    {ledgerLoading ? 'Loading…' : 'Show more'}
                   </button>
                 )}
               </>
@@ -445,7 +654,7 @@ export default function AdminIncomeMonitoringPage() {
 
         {searched && !loading && rows.length === 0 && !error && (
           <p className="py-4 text-center text-xs text-slate-400">
-            No credited income records for this selection.
+            No income records found for this selection.
           </p>
         )}
       </div>
