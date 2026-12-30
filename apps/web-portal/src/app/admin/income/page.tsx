@@ -345,7 +345,7 @@ export default function AdminIncomeMonitoringPage() {
           </section>
         )}
 
-        <section className="rixos-glass rounded-2xl p-4" aria-label="Sab income ek list me">
+        <section className="rixos-glass rounded-2xl p-4" aria-label="All income in one list">
           <h2 className="text-sm font-bold text-white">All Income in One List — Who Received, Where From, How Much</h2>
           <p className="mt-0.5 text-xs text-slate-400">
             One line for every income credit: first see <b className="text-slate-200">who received it</b>, then <b className="text-slate-200">where it came from</b> (which member's work), and <b className="text-slate-200">how much</b>.
@@ -362,7 +362,7 @@ export default function AdminIncomeMonitoringPage() {
                   : 'border border-purple-500/30 bg-[#120d24] text-slate-300 hover:text-white'
               }`}
             >
-              Sab Income
+              All Income
             </button>
             {INCOME_TYPES.map((t) => (
               <button
@@ -394,7 +394,7 @@ export default function AdminIncomeMonitoringPage() {
               <thead>
                 <tr className="bg-[#120d24] text-[10px] uppercase tracking-wider text-slate-400">
                   <th className="px-3 py-2.5 font-bold">When</th>
-                  <th className="px-3 py-2.5 font-bold">Income kis cheez ki</th>
+                  <th className="px-3 py-2.5 font-bold">Income Type</th>
                   <th className="px-3 py-2.5 font-bold">Who received</th>
                   <th className="px-3 py-2.5 font-bold">Where it came from</th>
                   <th className="px-3 py-2.5 text-right font-bold">How much</th>
@@ -403,7 +403,7 @@ export default function AdminIncomeMonitoringPage() {
               </thead>
               <tbody className="divide-y divide-white/[0.06]">
                 {allLoading && allRows.length === 0 ? (
-                  <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-400">List load ho rahi hai…</td></tr>
+                  <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-400">Loading income list…</td></tr>
                 ) : allFiltered.length === 0 ? (
                   <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-400">No income found here. Try another name, or press Show more.</td></tr>
                 ) : (
@@ -412,7 +412,7 @@ export default function AdminIncomeMonitoringPage() {
                       <td className="whitespace-nowrap px-3 py-2.5 text-slate-300">{new Date(r.transactionDate).toLocaleString()}</td>
                       <td className="px-3 py-2.5 font-bold text-white">
                         {INCOME_TYPES.find((t) => t.key === r.incomeType)?.label ?? r.incomeType}
-                        {r.levelNumber ? <span className="block text-[10px] font-semibold text-slate-500">Level {r.levelNumber} se</span> : null}
+                        {r.levelNumber ? <span className="block text-[10px] font-semibold text-slate-500">From Level {r.levelNumber}</span> : null}
                       </td>
                       <td className="px-3 py-2.5">
                         {r.memberId ? (

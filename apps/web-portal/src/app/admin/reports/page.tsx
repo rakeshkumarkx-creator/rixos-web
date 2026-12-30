@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
-import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
+import { apiFetch, formatUsdtDisplay } from '@/lib/api';
+import { incomeStatusLabel } from '@/lib/simple-labels';
 
 interface DashboardSummary {
   members: { total: number; active: number; inactive: number; blocked: number };
@@ -43,7 +44,18 @@ interface DashboardSummary {
   };
 }
 
-interface IncomeSummaryRow {
+interface FundsSummary {
+  totalDeposited: string;
+  totalWithdrawn: string;
+  totalUserMainBalances: string;
+  pendingDepositsCount: number;
+  pendingDepositsAmount: string;
+  pendingWithdrawalsCount: number;
+  pendingWithdrawalsAmount: string;
+  treasuryBalance: string;
+}
+
+interface IncomeSummary {
   period: string;
   personalRoiUsdt: string;
   directReferralUsdt: string;
@@ -56,313 +68,456 @@ interface IncomeSummaryRow {
   totalIncomeUsdt: string;
 }
 
-interface MemberMini {
-  isActive: boolean;
-  isWorking: boolean;
-  createdAt: string;
-  activeDirectCount: number;
+interface RecentIncomeRow {
+  id: string;
+  incomeType: string;
+  incomeAmount: string;
+  entryStatus: string;
+  transactionDate: string;
+  memberId: string;
+  memberUsername: string | null;
+  memberReferralCode: string | null;
+  downlineId: string | null;
+  downlineUsername: string | null;
+  downlineReferralCode: string | null;
+  levelNumber: number | null;
 }
 
-const STREAMS: Array<{ key: string; label: string; field: keyof IncomeSummaryRow; simple: string }> = [
-  { key: 'PERSONAL_ROI', label: 'Personal ROI', field: 'personalRoiUsdt', simple: 'Daily income from own package' },
-  { key: 'DIRECT_REFERRAL', label: 'Direct Referral', field: 'directReferralUsdt', simple: 'Paid to the person who referred directly' },
-  { key: 'GENERATION_LEVEL', label: 'Generation Level', field: 'generationLevelUsdt', simple: 'Received from downline levels' },
-  { key: 'EXCELLENCE_AWARD', label: 'Excellence Award', field: 'excellenceAwardUsdt', simple: 'Bonus for reaching a rank' },
-  { key: 'TEAM_BUSINESS_REWARD', label: 'Team Business Reward', field: 'teamBusinessRewardUsdt', simple: 'Reward on total team business' },
-  { key: 'DIFFERENTIAL_INCOME', label: 'Differential Income', field: 'differentialIncomeUsdt', simple: 'Difference paid to the nearest ranked upline' },
-  { key: 'SAME_RANK_EXTRA_20', label: 'Same Rank Extra', field: 'sameRankExtraUsdt', simple: 'Extra when direct sponsor is on the same rank' },
-  { key: 'CHAMPION_POOL_PAYOUT', label: 'Champion Pool', field: 'championPoolPayoutUsdt', simple: 'Payout from the pool (Day 100)' },
-];
+const STREAM_LABELS: Record<string, string> = {
+  PERSONAL_ROI: 'Personal ROI',
+  DIRECT_REFERRAL: 'Direct Referral',
+  GENERATION_LEVEL: 'Generation Level',
+  EXCELLENCE_AWARD: 'Excellence Award',
+  TEAM_BUSINESS_REWARD: 'Team Business Reward',
+  DIFFERENTIAL_INCOME: 'Differential Income',
+  SAME_RANK_EXTRA_20: 'Same-Rank Extra',
+  CHAMPION_POOL_PAYOUT: 'Champion Pool',
+};
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="mb-2 flex items-center gap-3">
-      <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-400">{children}</span>
-      <span className="h-px flex-1 bg-white/10" />
-    </div>
-  );
+function downloadCsv(filename: string, rows: Array<Array<string | number | null | undefined>>) {
+  const csv = rows
+    .map((r) => r.map((c) => `"${String(c ?? '').replaceAll('"', '""')}"`).join(','))
+    .join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
 }
-
-type Period = 'all' | 'monthly' | 'daily';
 
 export default function AdminReportsPage() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
-  const [period, setPeriod] = useState<Period>('all');
-  const [incomeRows, setIncomeRows] = useState<IncomeSummaryRow[]>([]);
-  const [members, setMembers] = useState<MemberMini[]>([]);
+  const [funds, setFunds] = useState<FundsSummary | null>(null);
+  const [period, setPeriod] = useState<'all' | 'monthly' | 'daily'>('all');
+  const [incomeSummary, setIncomeSummary] = useState<IncomeSummary | null>(null);
+  const [recentIncome, setRecentIncome] = useState<RecentIncomeRow[]>([]);
+  const [search, setSearch] = useState('');
+  const [streamFilter, setStreamFilter] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const loadReports = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [sm, inc, mem] = await Promise.all([
-        apiFetch<DashboardSummary>('/admin/dashboard-summary').catch(() => null),
-        apiFetch<IncomeSummaryRow[]>(`/admin/income-reports/summary?period=${period}`).catch(() => [] as IncomeSummaryRow[]),
-        apiFetch<MemberMini[]>('/admin/members?limit=250').catch(() => [] as MemberMini[]),
+      const [dashRes, fundsRes, incRes, txRes] = await Promise.all([
+        apiFetch<DashboardSummary>('/admin/dashboard-summary'),
+        apiFetch<FundsSummary>('/admin/funds/summary'),
+        apiFetch<IncomeSummary>(`/admin/income-reports/summary?period=${period}`),
+        apiFetch<{ items?: RecentIncomeRow[] } | RecentIncomeRow[]>('/admin/income-reports/transactions?take=100'),
       ]);
-      setSummary(sm);
-      setIncomeRows(Array.isArray(inc) ? inc : []);
-      setMembers(Array.isArray(mem) ? mem : []);
-      if (!sm) setError('Could not load report data. Please refresh.');
-    } catch {
-      setError('Could not load report data. Please refresh.');
+      setSummary(dashRes);
+      setFunds(fundsRes);
+      setIncomeSummary(incRes);
+      const list = Array.isArray(txRes) ? txRes : txRes?.items ?? [];
+      setRecentIncome(list);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to load reports right now.');
     } finally {
       setLoading(false);
     }
   }, [period]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void loadReports();
+  }, [loadReports]);
 
-  const streamTotals = useMemo(() => {
-    return STREAMS.map((s) => ({
-      ...s,
-      amount: sumUsdt4(incomeRows.map((r) => String(r[s.field] ?? '0'))),
-    }));
-  }, [incomeRows]);
-  const periodIncomeTotal = sumUsdt4(incomeRows.map((r) => r.totalIncomeUsdt));
-  const streamMax = Math.max(1, ...streamTotals.map((s) => Number(s.amount) || 0));
+  const streams = useMemo(() => {
+    if (!incomeSummary) return [];
+    const total = Number(incomeSummary.totalIncomeUsdt || 0);
+    const items = [
+      { key: 'PERSONAL_ROI', label: 'Personal ROI', amount: incomeSummary.personalRoiUsdt, tone: 'bg-emerald-400' },
+      { key: 'DIRECT_REFERRAL', label: 'Direct Referral', amount: incomeSummary.directReferralUsdt, tone: 'bg-sky-400' },
+      { key: 'GENERATION_LEVEL', label: 'Generation Level', amount: incomeSummary.generationLevelUsdt, tone: 'bg-indigo-400' },
+      { key: 'EXCELLENCE_AWARD', label: 'Excellence Award', amount: incomeSummary.excellenceAwardUsdt, tone: 'bg-amber-400' },
+      { key: 'TEAM_BUSINESS_REWARD', label: 'Team Business Reward', amount: incomeSummary.teamBusinessRewardUsdt, tone: 'bg-violet-400' },
+      { key: 'DIFFERENTIAL_INCOME', label: 'Differential Income', amount: incomeSummary.differentialIncomeUsdt, tone: 'bg-fuchsia-400' },
+      { key: 'SAME_RANK_EXTRA_20', label: 'Same-Rank Extra', amount: incomeSummary.sameRankExtraUsdt, tone: 'bg-rose-400' },
+      { key: 'CHAMPION_POOL_PAYOUT', label: 'Champion Pool', amount: incomeSummary.championPoolPayoutUsdt, tone: 'bg-cyan-400' },
+    ];
+    return items.map((item) => {
+      const val = Number(item.amount || 0);
+      const share = total > 0 ? Math.min(100, (val / total) * 100) : 0;
+      return { ...item, share };
+    });
+  }, [incomeSummary]);
 
-  const memberFlow = useMemo(() => {
-    const now = new Date();
-    const todayKey = now.toISOString().slice(0, 10);
-    const monthKey = now.toISOString().slice(0, 7);
-    let joinedToday = 0;
-    let joinedMonth = 0;
-    let working = 0;
-    let activeLogin = 0;
-    let directs = 0;
-    for (const m of members) {
-      if (m.isWorking) working += 1;
-      if (m.isActive) activeLogin += 1;
-      directs += Number(m.activeDirectCount ?? 0);
-      const d = String(m.createdAt ?? '').slice(0, 10);
-      if (d === todayKey) joinedToday += 1;
-      if (d.slice(0, 7) === monthKey) joinedMonth += 1;
-    }
-    return { joinedToday, joinedMonth, working, activeLogin, directs };
-  }, [members]);
-
-  const flowSteps = summary
-    ? [
-        {
-          step: 'Step 1 · Deposit',
-          title: 'Member deposited money',
-          value: summary.wallets.totalInFundUsdt,
-          note: `Deposited today $${formatUsdtDisplay(summary.wallets.todayInFundUsdt)}`,
-          href: '/admin/finance',
-          cta: 'See deposits',
-        },
-        {
-          step: 'Step 2 · Package',
-          title: 'Package activated, work started',
-          value: summary.wallets.totalPackagesUsdt,
-          note: `${summary.wallets.totalPackagesCount} packages · today $${formatUsdtDisplay(summary.wallets.todayPackagesUsdt)}`,
-          href: '/admin/members',
-          cta: 'See members',
-        },
-        {
-          step: 'Step 3 · Income',
-          title: 'Income generated (all types)',
-          value: summary.incomes.totalIncomeUsdt,
-          note: 'ROI + Direct + Level + Differential + all',
-          href: '/admin/income',
-          cta: 'See every income separately',
-        },
-        {
-          step: 'Step 4 · Wallets',
-          title: 'Income in member wallets',
-          value: summary.wallets.totalInWalletsUsdt,
-          note: 'Now lying in Main + Earning wallets',
-          href: '/admin/members',
-          cta: 'Who has how much',
-        },
-        {
-          step: 'Step 5 · Withdrawal',
-          title: 'Money paid out to members',
-          value: summary.withdrawals.totalNetUsdt,
-          note: `Total requested $${formatUsdtDisplay(summary.withdrawals.totalGrossUsdt)} · cut $${formatUsdtDisplay(summary.withdrawals.totalDeductionUsdt)} (Company 5% + Pool 5%)`,
-          href: '/admin/finance',
-          cta: 'See withdrawals',
-        },
-      ]
-    : [];
-
-  const daysAsc = [...(summary?.dailyVolume.days ?? [])].reverse();
-  const dayMax = Math.max(1, ...daysAsc.map((d) => Number(d.totalVolumeUsdt) || 0));
+  const filteredIncome = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return recentIncome.filter((row) => {
+      if (streamFilter !== 'ALL' && row.incomeType !== streamFilter) return false;
+      if (!q) return true;
+      return (
+        String(row.memberUsername || '').toLowerCase().includes(q) ||
+        String(row.memberReferralCode || '').toLowerCase().includes(q) ||
+        String(row.downlineUsername || '').toLowerCase().includes(q) ||
+        String(row.downlineReferralCode || '').toLowerCase().includes(q)
+      );
+    });
+  }, [recentIncome, search, streamFilter]);
 
   return (
     <PortalShell requireAdmin>
-      <div className="space-y-5">
-        <section className="rixos-glass rounded-2xl p-4">
-          <h1 className="text-lg font-extrabold text-white sm:text-xl">Reports — Money Flow</h1>
-          <p className="mt-0.5 text-xs text-slate-400">
-            Where the money went from deposit to withdrawal, how much each income generated, and member flow — everything at a glance, without signing in as any member.
+      <div className="space-y-6">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-widest text-amber-300">Admin Reports</p>
+          <h1 className="mt-1 text-2xl font-black text-white">Reports &amp; Money Flow</h1>
+          <p className="mt-1 text-xs text-slate-400">
+            Complete overview of platform members, deposits, payouts, and member-by-member income in plain English.
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {([['all', 'All Time'], ['monthly', 'This Month'], ['daily', 'Today']] as Array<[Period, string]>).map(([p, label]) => (
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { key: 'all', label: 'All Time' },
+                { key: 'monthly', label: 'This Month' },
+                { key: 'daily', label: 'Today' },
+              ] as const
+            ).map((opt) => (
               <button
-                key={p}
+                key={opt.key}
                 type="button"
-                onClick={() => setPeriod(p)}
-                aria-pressed={period === p}
-                className={`rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-[0.98] ${
-                  period === p
-                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white'
-                    : 'border border-purple-500/30 bg-[#120d24] text-slate-300 hover:text-white'
+                onClick={() => setPeriod(opt.key)}
+                className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+                  period === opt.key
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                 }`}
               >
-                {label}
+                {opt.label}
               </button>
             ))}
-            <button
-              type="button"
-              onClick={() => void load()}
-              disabled={loading}
-              className="rounded-xl border border-purple-400/40 bg-purple-500/15 px-3.5 py-2 text-xs font-bold text-purple-100 transition hover:bg-purple-500/25 disabled:opacity-40"
-            >
-              {loading ? 'Loading…' : 'Refresh'}
-            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadReports()}
+            disabled={loading}
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold text-white hover:bg-white/10 disabled:opacity-50"
+          >
+            {loading ? 'Refreshing...' : 'Refresh Reports'}
+          </button>
+        </div>
+
+        {error && (
+          <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+            {error}
+          </div>
+        )}
+
+        {/* Live Platform Summary */}
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-2xl border border-white/10 bg-[#121622]/90 p-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Members</div>
+            <div className="mt-1 text-2xl font-black text-white">{summary?.members.total ?? 0}</div>
+            <div className="mt-1 text-xs text-slate-400">
+              {summary?.members.active ?? 0} active · {summary?.members.blocked ?? 0} blocked
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-[#121622]/90 p-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pending Deposits</div>
+            <div className="mt-1 text-2xl font-black text-amber-300">
+              {funds?.pendingDepositsCount ?? 0}
+            </div>
+            <div className="mt-1 text-xs text-slate-400">
+              {formatUsdtDisplay(funds?.pendingDepositsAmount ?? '0')} USDT waiting
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-[#121622]/90 p-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pending Payouts</div>
+            <div className="mt-1 text-2xl font-black text-sky-300">
+              {funds?.pendingWithdrawalsCount ?? 0}
+            </div>
+            <div className="mt-1 text-xs text-slate-400">
+              {formatUsdtDisplay(funds?.pendingWithdrawalsAmount ?? '0')} USDT waiting
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-[#121622]/90 p-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Active Packages</div>
+            <div className="mt-1 text-2xl font-black text-emerald-300">
+              {formatUsdtDisplay(summary?.wallets.totalPackagesUsdt ?? '0')} USDT
+            </div>
+            <div className="mt-1 text-xs text-slate-400">
+              {summary?.wallets.totalPackagesCount ?? 0} active packages · Treasury {formatUsdtDisplay(funds?.treasuryBalance ?? '0')} USDT
+            </div>
           </div>
         </section>
 
-        {error && (
-          <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">{error}</div>
-        )}
-
-        {loading && !summary ? (
-          <p className="py-10 text-center text-xs text-slate-300">Preparing your report…</p>
-        ) : summary ? (
-          <>
-            <section aria-label="Money flow infographic">
-              <SectionTitle>Where the Money Goes</SectionTitle>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
-                {flowSteps.map((s, i) => (
-                  <div key={s.step} className="relative">
-                    <Link href={s.href} className="block h-full rounded-2xl border border-white/10 bg-black/40 px-3.5 py-3.5 transition hover:border-amber-400/40">
-                      <div className="flex items-center gap-2">
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-500 to-orange-600 text-[11px] font-black text-white">{i + 1}</span>
-                        <span className="text-[9px] font-black uppercase tracking-widest text-amber-300">{s.step}</span>
-                      </div>
-                      <div className="mt-2 text-xs font-bold text-slate-300">{s.title}</div>
-                      <div className="mt-1 truncate text-lg font-black text-white">${formatUsdtDisplay(s.value)}</div>
-                      <div className="mt-0.5 text-[10px] leading-snug text-slate-500">{s.note}</div>
-                      <div className="mt-2 text-[10px] font-bold text-amber-300">{s.cta} &rsaquo;</div>
-                    </Link>
-                    {i < flowSteps.length - 1 && (
-                      <div className="pointer-events-none absolute -right-1 top-1/2 z-10 hidden -translate-y-1/2 text-amber-400 lg:block" aria-hidden="true">&rsaquo;</div>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <p className="mt-2 text-[11px] text-slate-500">
-                On withdrawal: the member receives 90%, company gets 5%, Champion Pool gets 5%.
+        {/* 8-Stream Income Breakdown */}
+        <section className="rounded-3xl border border-white/10 bg-[#121622]/90 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-black text-white">Income Distribution by Type</h2>
+              <p className="text-xs text-slate-400">
+                Total distributed ({period === 'all' ? 'All Time' : period === 'monthly' ? 'This Month' : 'Today'}):{' '}
+                <span className="font-bold text-amber-300">
+                  {formatUsdtDisplay(incomeSummary?.totalIncomeUsdt ?? '0')} USDT
+                </span>
               </p>
-            </section>
-
-            <section aria-label="Income by stream">
-              <SectionTitle>
-                How much each income generated — {period === 'all' ? 'All Time' : period === 'monthly' ? 'This Month' : 'Today'} · Total ${formatUsdtDisplay(periodIncomeTotal)}
-              </SectionTitle>
-              <div className="rixos-glass space-y-2.5 rounded-2xl p-4">
-                {streamTotals.map((s) => {
-                  const amount = Number(s.amount) || 0;
-                  const share = periodIncomeTotal !== '0.0000' && Number(periodIncomeTotal) > 0 ? ((amount / Number(periodIncomeTotal)) * 100).toFixed(1) : '0.0';
-                  return (
-                    <Link key={s.key} href={`/admin/income?type=${s.key}`} className="block rounded-xl px-2 py-1.5 transition hover:bg-white/[0.04]">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                        <span>
-                          <span className="font-bold text-white">{s.label}</span>
-                          <span className="ml-2 text-[10px] text-slate-500">{s.simple}</span>
-                        </span>
-                        <span className="font-black text-emerald-300">${formatUsdtDisplay(s.amount)} <span className="text-[10px] font-bold text-slate-400">({share}%)</span></span>
-                      </div>
-                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/[0.07]">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500"
-                          style={{ width: `${Math.max(s.amount === '0.0000' ? 0 : 2, (amount / streamMax) * 100)}%` }}
-                        />
-                      </div>
-                    </Link>
-                  );
-                })}
-                <p className="pt-1 text-[11px] text-slate-500">Tap any income to see all its members and every credit in detail.</p>
-              </div>
-            </section>
-
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <section aria-label="Member flow">
-                <SectionTitle>Member Flow — New Members and Team</SectionTitle>
-                <div className="rixos-glass grid grid-cols-2 gap-2 rounded-2xl p-4 sm:grid-cols-3">
-                  {[
-                    ['Total Members', String(summary.members.total)],
-                    ['Login Active', String(summary.members.active)],
-                    ['Login Stopped', String(summary.members.inactive)],
-                    ['Package Active (Working)', String(memberFlow.working || summary.members.active)],
-                    ['Joined today', String(memberFlow.joinedToday)],
-                    ['Joined this month', String(memberFlow.joinedMonth)],
-                    ['Total directs (everyone)', String(memberFlow.directs)],
-                    ['Withdrawal Blocked', String(summary.members.blocked)],
-                    ['Pending Withdrawals', String(summary.withdrawals.pendingCount)],
-                  ].map(([label, value]) => (
-                    <div key={label} className="rounded-xl bg-[#120d24]/90 p-3">
-                      <div className="truncate text-base font-extrabold text-white">{value}</div>
-                      <div className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">{label}</div>
-                    </div>
-                  ))}
-                  <p className="col-span-full text-[11px] text-slate-500">
-                    To see everything about a member (who referred them, how many directs, every income),{' '}
-                    <Link href="/admin/members" className="font-bold text-amber-300 hover:underline">Members</Link>{' '}
-                    tap their name there.
-                  </p>
-                </div>
-              </section>
-
-              <section aria-label="Daily volume 14 days">
-                <SectionTitle>Last 14 Days — New Packages Each Day</SectionTitle>
-                <div className="rixos-glass space-y-1.5 rounded-2xl p-4">
-                  <div className="flex flex-wrap gap-2 pb-1 text-[11px] text-slate-400">
-                    <span>14-day total: <b className="text-white">${formatUsdtDisplay(summary.dailyVolume.period14DaysUsdt)}</b></span>
-                    <span>· Biggest day: <b className="text-white">{summary.dailyVolume.bestDay.date || '—'} (${formatUsdtDisplay(summary.dailyVolume.bestDay.totalVolumeUsdt)})</b></span>
-                  </div>
-                  {daysAsc.map((d) => (
-                    <div key={d.date} className="flex items-center gap-2 text-[11px]">
-                      <span className="w-20 shrink-0 font-mono text-slate-400">{d.date.slice(5)}</span>
-                      <span className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-white/[0.07]">
-                        <span
-                          className="block h-full rounded-full bg-gradient-to-r from-violet-500 to-purple-500"
-                          style={{ width: `${Math.max(Number(d.totalVolumeUsdt) > 0 ? 2 : 0, ((Number(d.totalVolumeUsdt) || 0) / dayMax) * 100)}%` }}
-                        />
-                      </span>
-                      <span className="w-24 shrink-0 text-right font-bold text-white">${formatUsdtDisplay(d.totalVolumeUsdt)}</span>
-                      <span className="hidden w-20 shrink-0 text-right text-slate-500 sm:block">{d.stakes} pkg · {d.clients} member</span>
-                    </div>
-                  ))}
-                </div>
-              </section>
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  downloadCsv(`rixos-income-summary-${period}.csv`, [
+                    ['Income Type', 'Amount (USDT)', 'Share (%)'],
+                    ...streams.map((s) => [s.label, s.amount, s.share.toFixed(2)]),
+                    ['Total', incomeSummary?.totalIncomeUsdt ?? '0', '100.00'],
+                  ]);
+                }}
+                className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-400/20"
+              >
+                Export Income CSV
+              </button>
+              <Link
+                href="/admin/income"
+                className="rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-amber-300"
+              >
+                Full Income Monitoring →
+              </Link>
+            </div>
+          </div>
 
-            <section aria-label="Today money">
-              <SectionTitle>Today's Money</SectionTitle>
-              <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-                {[
-                  ['Deposit received today', summary.wallets.todayInFundUsdt],
-                  ['Packages activated today', summary.wallets.todayPackagesUsdt],
-                  ['Paid out today (to members)', summary.withdrawals.todayNetUsdt],
-                  ['Withdrawal requested today (total)', summary.withdrawals.todayGrossUsdt],
-                ].map(([label, value]) => (
-                  <div key={label} className="rounded-2xl bg-black/40 px-3 py-3">
-                    <div className="truncate text-base font-black text-white">${formatUsdtDisplay(value)}</div>
-                    <div className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">{label}</div>
-                  </div>
-                ))}
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {streams.map((s) => (
+              <div key={s.key} className="rounded-2xl border border-white/5 bg-black/30 p-3.5">
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="font-bold text-white">{s.label}</span>
+                  <span className="font-black text-slate-100">{formatUsdtDisplay(s.amount)} USDT</span>
+                </div>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/10">
+                  <div className={`h-full rounded-full ${s.tone}`} style={{ width: `${Math.max(2, s.share)}%` }} />
+                </div>
+                <div className="mt-1 text-right text-[11px] text-slate-400">{s.share.toFixed(1)}% of total</div>
               </div>
-            </section>
-          </>
-        ) : null}
+            ))}
+          </div>
+        </section>
+
+        {/* Member-by-Member Income Monitoring (ID + Name) */}
+        <section className="rounded-3xl border border-white/10 bg-[#121622]/90 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-black text-white">All Income Monitoring (With Member ID &amp; Name)</h2>
+              <p className="text-xs text-slate-400">
+                Shows who received each income, their Member ID and Name, where it came from, and the exact amount. Click any member to open their full profile.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                downloadCsv('rixos-member-income-report.csv', [
+                  ['Member ID', 'Member Name', 'Income Type', 'From Member ID', 'From Member Name', 'Amount (USDT)', 'Status', 'Date'],
+                  ...filteredIncome.map((r) => [
+                    r.memberReferralCode || r.memberId,
+                    r.memberUsername || 'Member',
+                    STREAM_LABELS[r.incomeType] || r.incomeType,
+                    r.downlineReferralCode || '',
+                    r.downlineUsername || '',
+                    r.incomeAmount,
+                    incomeStatusLabel(r.entryStatus),
+                    r.transactionDate ? new Date(r.transactionDate).toLocaleString() : '',
+                  ]),
+                ]);
+              }}
+              className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-400/20"
+            >
+              Export Member Income CSV
+            </button>
+          </div>
+
+          <div className="mt-4 flex flex-wrap gap-3">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by Member ID or Name..."
+              className="min-w-[220px] flex-1 rounded-xl border border-white/10 bg-black/40 px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+            />
+            <select
+              value={streamFilter}
+              onChange={(e) => setStreamFilter(e.target.value)}
+              className="rounded-xl border border-white/10 bg-black/40 px-3.5 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
+            >
+              <option value="ALL">All Income Types</option>
+              {Object.entries(STREAM_LABELS).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[720px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/10 text-[11px] uppercase tracking-wider text-slate-400">
+                  <th className="py-2.5 pr-3">Member (ID &amp; Name)</th>
+                  <th className="py-2.5 pr-3">Income Type</th>
+                  <th className="py-2.5 pr-3">Source Member</th>
+                  <th className="py-2.5 pr-3 text-right">Amount</th>
+                  <th className="py-2.5 pr-3">Status</th>
+                  <th className="py-2.5">Date</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {filteredIncome.map((row) => (
+                  <tr key={row.id} className="hover:bg-white/5">
+                    <td className="py-2.5 pr-3">
+                      <Link href={`/admin/members/${row.memberId}`} className="group block">
+                        <span className="font-bold text-white group-hover:text-amber-300">
+                          {row.memberUsername || 'Member'}
+                        </span>
+                        <span className="ml-1.5 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">
+                          {row.memberReferralCode || row.memberId}
+                        </span>
+                      </Link>
+                    </td>
+                    <td className="py-2.5 pr-3 font-medium text-slate-200">
+                      {STREAM_LABELS[row.incomeType] || row.incomeType}
+                      {row.levelNumber ? ` (Level ${row.levelNumber})` : ''}
+                    </td>
+                    <td className="py-2.5 pr-3 text-slate-300">
+                      {row.downlineUsername ? (
+                        <span>
+                          {row.downlineUsername}{' '}
+                          {row.downlineReferralCode && (
+                            <span className="font-mono text-[10px] text-slate-400">
+                              ({row.downlineReferralCode})
+                            </span>
+                          )}
+                        </span>
+                      ) : (
+                        <span className="text-slate-500">System</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right font-bold text-emerald-300">
+                      +{formatUsdtDisplay(row.incomeAmount)} USDT
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <span
+                        className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          row.entryStatus === 'CREDITED'
+                            ? 'bg-emerald-500/15 text-emerald-300'
+                            : 'bg-amber-500/15 text-amber-300'
+                        }`}
+                      >
+                        {incomeStatusLabel(row.entryStatus)}
+                      </span>
+                    </td>
+                    <td className="py-2.5 text-slate-400">
+                      {row.transactionDate ? new Date(row.transactionDate).toLocaleString() : '—'}
+                    </td>
+                  </tr>
+                ))}
+                {!filteredIncome.length && (
+                  <tr>
+                    <td colSpan={6} className="py-6 text-center text-slate-400">
+                      {loading ? 'Loading member income records...' : 'No matching income records found.'}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* 14-Day Daily Volume & Payouts */}
+        <section className="rounded-3xl border border-white/10 bg-[#121622]/90 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-black text-white">14-Day Volume &amp; Payout Report</h2>
+              <p className="text-xs text-slate-400">
+                14-day total: <b className="text-white">{formatUsdtDisplay(summary?.dailyVolume.period14DaysUsdt ?? '0')} USDT</b> ·
+                All-time payouts: <b className="text-white">{formatUsdtDisplay(summary?.withdrawals.totalNetUsdt ?? '0')} USDT</b>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                downloadCsv('rixos-14-day-volume.csv', [
+                  ['Date', 'Volume (USDT)', 'Packages Started', 'Active Members'],
+                  ...(summary?.dailyVolume.days || []).map((d) => [d.date, d.totalVolumeUsdt, d.stakes, d.clients]),
+                ]);
+              }}
+              className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-400/20"
+            >
+              Export 14-Day Volume CSV
+            </button>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[480px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/10 text-[11px] uppercase tracking-wider text-slate-400">
+                  <th className="py-2 pr-3">Date</th>
+                  <th className="py-2 pr-3 text-right">Volume (USDT)</th>
+                  <th className="py-2 pr-3 text-right">Packages Started</th>
+                  <th className="py-2 text-right">Members</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {(summary?.dailyVolume.days || []).map((d) => (
+                  <tr key={d.date} className="hover:bg-white/5">
+                    <td className="py-2 pr-3 font-medium text-white">{d.date}</td>
+                    <td className="py-2 pr-3 text-right font-bold text-amber-300">
+                      {formatUsdtDisplay(d.totalVolumeUsdt)} USDT
+                    </td>
+                    <td className="py-2 pr-3 text-right text-slate-300">{d.stakes}</td>
+                    <td className="py-2 text-right text-slate-300">{d.clients}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Quick Links */}
+        <section className="grid gap-3 sm:grid-cols-2">
+          <Link
+            href="/admin/members"
+            className="rounded-2xl border border-white/10 bg-[#121622]/90 p-4 transition hover:border-amber-400/40"
+          >
+            <div className="text-sm font-black text-white">Member Directory &amp; Full Profiles →</div>
+            <div className="mt-1 text-xs text-slate-400">
+              Open any member by ID or name to inspect their sponsor chain, directs, packages, and controls.
+            </div>
+          </Link>
+          <Link
+            href="/admin/champion-pool"
+            className="rounded-2xl border border-white/10 bg-[#121622]/90 p-4 transition hover:border-amber-400/40"
+          >
+            <div className="text-sm font-black text-white">Champion Pool (100-Day) Report →</div>
+            <div className="mt-1 text-xs text-slate-400">
+              Check current pool balance, qualifiers, and payout release controls.
+            </div>
+          </Link>
+        </section>
       </div>
     </PortalShell>
   );

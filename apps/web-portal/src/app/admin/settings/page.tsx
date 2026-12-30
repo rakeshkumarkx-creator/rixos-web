@@ -218,7 +218,7 @@ export default function AdminSettingsPage() {
           </h1>
           <p className="mt-0.5 text-xs text-slate-400">
             Configure banners, ROI rates, generation/differential percentages, caps, minimums, and company wallet.
-            Every save is versioned and audited in PostgreSQL.
+            Every change is saved and recorded in the admin activity history.
           </p>
         </section>
 
