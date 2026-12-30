@@ -202,8 +202,8 @@ const ADMIN_GROUPS: NavGroup[] = [
     label: 'Members',
     icon: 'users',
     items: [
-      { href: '/admin/members', label: 'Members — Full Detail', icon: 'users' },
-      { href: '/admin/account-control', label: 'Block Control (ROI & Withdrawal)', icon: 'lock' },
+      { href: '/admin/members', label: 'Members', icon: 'users' },
+      { href: '/admin/account-control', label: 'Block Control', icon: 'lock' },
       { href: '/admin/wallet-address', label: 'Wallet Addresses', icon: 'wallet' },
     ],
   },
@@ -213,9 +213,9 @@ const ADMIN_GROUPS: NavGroup[] = [
     icon: 'wallet',
     items: [
       { href: '/admin/finance', label: 'Deposits & Payouts', icon: 'wallet' },
-      { href: '/admin/reports', label: 'Reports — Money Flow', icon: 'reports' },
-      { href: '/admin/income', label: 'Income — Each Type Separate', icon: 'chart' },
-      { href: '/admin/champion-pool', label: 'Champion Pool (100D)', icon: 'trophy' },
+      { href: '/admin/reports', label: 'Reports', icon: 'reports' },
+      { href: '/admin/income', label: 'Income', icon: 'chart' },
+      { href: '/admin/champion-pool', label: 'Champion Pool', icon: 'trophy' },
     ],
   },
   {
@@ -223,9 +223,9 @@ const ADMIN_GROUPS: NavGroup[] = [
     label: 'System',
     icon: 'sliders',
     items: [
-      { href: '/admin/settings', label: 'Plan, Rates & Banner', icon: 'sliders' },
+      { href: '/admin/settings', label: 'Plan & Rates', icon: 'sliders' },
       { href: '/admin/support', label: 'Support Tickets', icon: 'headset' },
-      { href: '/admin/audit-logs', label: 'Admin Activity Record', icon: 'reports' },
+      { href: '/admin/audit-logs', label: 'Activity Record', icon: 'reports' },
     ],
   },
 ];
