@@ -40,6 +40,42 @@ interface NotifActivity {
   at: number;
 }
 
+// Speed: every page mounts its own PortalShell, so without this cache each
+// navigation re-verified the session (/auth/me) and blocked rendering on it.
+// One in-flight request is shared and the result reused for the whole
+// signed-in session; logout (or a fresh login page load) clears it.
+let cachedMeUser: AuthUser | null = null;
+let cachedMePromise: Promise<AuthUser> | null = null;
+function loadMeOnce(): Promise<AuthUser> {
+  if (!cachedMePromise) {
+    cachedMePromise = apiFetch<AuthUser>('/auth/me')
+      .then((u) => {
+        cachedMeUser = u;
+        return u;
+      })
+      .catch((err: unknown) => {
+        cachedMePromise = null;
+        cachedMeUser = null;
+        throw err;
+      });
+  }
+  return cachedMePromise;
+}
+function clearMeCache() {
+  cachedMeUser = null;
+  cachedMePromise = null;
+  notifCache = null;
+}
+
+interface NotifCache {
+  at: number;
+  photoUrl: string | null;
+  announcement: string | null;
+  acts: NotifActivity[];
+}
+let notifCache: NotifCache | null = null;
+const NOTIF_CACHE_MS = 60_000;
+
 const NOTIF_INCOME_LABELS: Record<string, string> = {
   PERSONAL_ROI: 'Personal ROI',
   DIRECT_REFERRAL: 'Direct Referral',
@@ -408,8 +444,8 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
   const router = useRouter();
   const realMoneyEnabled = isRealMoneyOperationsEnabled();
 
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [authChecked, setAuthChecked] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(() => cachedMeUser);
+  const [authChecked, setAuthChecked] = useState(() => Boolean(cachedMeUser));
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [menuQuery, setMenuQuery] = useState('');
   const [menuSearchFocus, setMenuSearchFocus] = useState(false);
@@ -468,17 +504,29 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
 
   useEffect(() => {
     if (!authChecked || !user) return;
+    // Speed: reuse a fresh cached result instead of refetching on every page.
+    if (notifCache && Date.now() - notifCache.at < NOTIF_CACHE_MS) {
+      setPhotoUrl(notifCache.photoUrl);
+      setNotifAnnouncement(notifCache.announcement);
+      setNotifActivities(notifCache.acts);
+      return;
+    }
     let cancelled = false;
-    (async () => {
+    let timer: number | undefined;
+    const run = async () => {
       let hasInvestment = false;
+      let photoUrlNow: string | null = null;
+      let announcementNow: string | null = null;
       try {
         const overview = await apiFetch<{
           user?: { profilePhotoUrl?: string | null; combinedInvestmentUsdt?: string | number | null };
           announcementBanner?: string | null;
         }>('/members/overview');
         if (cancelled) return;
-        setPhotoUrl(overview.user?.profilePhotoUrl ?? null);
-        setNotifAnnouncement(overview.announcementBanner ?? null);
+        photoUrlNow = overview.user?.profilePhotoUrl ?? null;
+        announcementNow = overview.announcementBanner ?? null;
+        setPhotoUrl(photoUrlNow);
+        setNotifAnnouncement(announcementNow);
         hasInvestment = Number.parseFloat(String(overview.user?.combinedInvestmentUsdt ?? '0')) > 0;
       } catch {
         // notifications are best-effort; silence keeps shell usable offline
@@ -571,19 +619,28 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
           });
         }
         acts.sort((a, b) => b.at - a.at);
-        setNotifActivities(acts.slice(0, 12));
+        const topActs = acts.slice(0, 12);
+        setNotifActivities(topActs);
+        if (!cancelled) {
+          notifCache = { at: Date.now(), photoUrl: photoUrlNow, announcement: announcementNow, acts: topActs };
+        }
       } catch {
         // best-effort
       }
-    })();
+    };
+    // Speed: let the page itself load first; notifications follow shortly after.
+    timer = window.setTimeout(() => {
+      void run();
+    }, 1800);
     return () => {
       cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [authChecked, user]);
 
   useEffect(() => {
     let cancelled = false;
-    apiFetch<AuthUser>('/auth/me')
+    loadMeOnce()
       .then((me) => {
         if (cancelled) return;
         if (requireAdmin && !isAdminRole(me.role)) {
@@ -595,6 +652,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
       })
       .catch(() => {
         if (cancelled) return;
+        clearMeCache();
         clearAccessToken();
         router.replace('/login');
       });
@@ -609,6 +667,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
     // otherwise the still-valid session could bounce the user straight back
     // to the dashboard from the portal root.
     await logoutSession();
+    clearMeCache();
     clearAccessToken();
     router.replace('/login');
   };
@@ -668,7 +727,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
       <aside className="hidden md:flex md:sticky md:top-0 md:z-20 md:h-screen md:w-60 md:shrink-0 md:flex-col md:border-r md:border-purple-500/20 md:bg-[#050505] md:p-3 lg:w-72">
         <Link href={homeHref} className="mb-2.5 flex shrink-0 items-center gap-3 px-1">
           <img
-            src="/portal/assets/rixos-logo-official.png"
+            src="/portal/assets/rixos-logo-official.webp"
             alt="RIXOS GLOBAL"
             className="h-9 w-9 object-contain drop-shadow-[0_0_14px_rgba(139,92,246,0.4)]"
           />
@@ -750,7 +809,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
 
             <Link href={homeHref} className="flex items-center gap-2.5 md:hidden">
               <img
-                src="/portal/assets/rixos-logo-official.png"
+                src="/portal/assets/rixos-logo-official.webp"
                 alt="RIXOS GLOBAL"
                 className="h-8 w-8 rounded-lg border border-violet-400/50 object-cover shadow-md shadow-purple-500/30"
               />
@@ -941,7 +1000,7 @@ export default function PortalShell({ children, requireAdmin = false }: PortalSh
             <div className="flex items-center justify-between px-4 pt-4">
               <div className="flex items-center gap-2.5">
                 <img
-                  src="/portal/assets/rixos-logo-official.png"
+                  src="/portal/assets/rixos-logo-official.webp"
                   alt="RIXOS GLOBAL"
                   className="h-9 w-9 rounded-xl border border-violet-400/50 object-cover"
                 />

@@ -45,7 +45,7 @@ export default function MemberGameZonePage() {
           <div className="relative">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/portal/assets/casino/rixos-casino-banner.png"
+              src="/portal/assets/casino/rixos-casino-banner.webp"
               alt="RIXOS Casino — Play Casino, Win Big, Anytime"
               className="block h-auto w-full object-cover"
             />

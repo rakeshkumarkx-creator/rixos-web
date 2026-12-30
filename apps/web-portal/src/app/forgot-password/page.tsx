@@ -47,7 +47,7 @@ export default function ForgotPasswordPage() {
       <div className="auth-dark-card relative z-10 w-full max-w-md rounded-3xl border border-white/20 bg-white/[0.07] p-7 shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl sm:p-8">
         <div className="mb-5 text-center">
           <img
-            src="/portal/assets/rixos-logo-official.png"
+            src="/portal/assets/rixos-logo-official.webp"
             alt="RIXOS GLOBAL"
             className="mx-auto h-16 w-36 object-contain"
           />

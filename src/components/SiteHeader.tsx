@@ -60,7 +60,7 @@ export default function SiteHeader() {
       <div className="header-inner">
         <Link href="/" className="brand-mark" aria-label="RIXOS Home">
           <img
-            src="/assets/rixos-logo-official.png"
+            src="/assets/rixos-logo-official.webp"
             alt="RIXOS Crowned Lion Logo"
             className="brand-logo-img"
           />

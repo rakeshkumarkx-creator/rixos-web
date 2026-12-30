@@ -964,7 +964,7 @@ export default function MemberDashboardHomePage() {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/portal/assets/casino/rixos-casino-banner.png"
+            src="/portal/assets/casino/rixos-casino-banner.webp"
             alt="RIXOS Casino — Play Casino, Win Big, Anytime. Enter Game."
             className="block h-auto w-full object-contain"
           />

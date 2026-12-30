@@ -13,7 +13,7 @@ export default function SiteFooter() {
               style={{ marginBottom: "0.85rem", justifyContent: "center" }}
             >
               <img
-                src="/assets/rixos-logo-official.png"
+                src="/assets/rixos-logo-official.webp"
                 alt="RIXOS Logo"
                 className="brand-logo-img"
               />

@@ -32,7 +32,7 @@ export default function HomePage() {
         >
           <div className="hero-content">
             <div className="hero-brand-lockup">
-              <img src="/assets/rixos-logo-official.png" alt="RIXOS Crowned Lion Logo" />
+              <img src="/assets/rixos-logo-official.webp" alt="RIXOS Crowned Lion Logo" />
               <span>RIXOS GLOBAL DIGITAL ECOSYSTEM</span>
             </div>
 
@@ -63,7 +63,7 @@ export default function HomePage() {
 
           <div className="hero-robot-float">
             <img
-              src="/assets/hero-ai-robot.png"
+              src="/assets/hero-ai-robot.webp"
               alt="Futuristic RIXOS Purple AI Robot"
             />
           </div>

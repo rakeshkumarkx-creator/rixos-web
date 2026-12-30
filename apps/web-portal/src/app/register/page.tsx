@@ -128,7 +128,7 @@ export default function PortalRegisterPage() {
       <div className="relative z-10 m-auto w-full max-w-md rounded-3xl border border-white/20 auth-dark-card bg-white/[0.07] p-5 shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl sm:p-8">
         <div className="mb-3.5 flex items-center gap-3 sm:mb-5">
           <img
-            src="/portal/assets/rixos-logo-official.png"
+            src="/portal/assets/rixos-logo-official.webp"
             alt="RIXOS GLOBAL"
             className="h-11 w-28 object-contain sm:h-16 sm:w-36"
           />

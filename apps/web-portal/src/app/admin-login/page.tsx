@@ -61,7 +61,7 @@ export default function AdminLoginPage() {
         <div className="mb-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
-              src="/portal/assets/rixos-logo-official.png"
+              src="/portal/assets/rixos-logo-official.webp"
               alt="RIXOS GLOBAL"
               className="h-16 w-36 object-contain"
             />
