@@ -19,7 +19,7 @@ export class IncomeReportsController {
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
-    const p: ReportPeriod = period === 'monthly' ? 'monthly' : 'daily';
+    const p: ReportPeriod = period === 'monthly' ? 'monthly' : period === 'all' ? 'all' : 'daily';
     return this.reportsService.getSummary({ userId: req.user.userId, period: p, from, to });
   }
 
@@ -63,7 +63,7 @@ export class AdminIncomeReportsController {
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
-    const p: ReportPeriod = period === 'monthly' ? 'monthly' : 'daily';
+    const p: ReportPeriod = period === 'monthly' ? 'monthly' : period === 'all' ? 'all' : 'daily';
     return this.reportsService.getSummary({ userId: userId || undefined, period: p, from, to });
   }
 
@@ -74,7 +74,7 @@ export class AdminIncomeReportsController {
     @Query('search') search?: string,
     @Query('limit') limit?: string,
   ) {
-    const p: ReportPeriod = period === 'monthly' ? 'monthly' : 'daily';
+    const p: ReportPeriod = period === 'monthly' ? 'monthly' : period === 'all' ? 'all' : 'daily';
     return this.reportsService.getByTypeMembers({
       incomeType: incomeType ?? '',
       period: p,
@@ -93,7 +93,7 @@ export class AdminIncomeReportsController {
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
-    const p: ReportPeriod = period === 'monthly' ? 'monthly' : 'daily';
+    const p: ReportPeriod = period === 'monthly' ? 'monthly' : period === 'all' ? 'all' : 'daily';
     return this.reportsService.getByTypeLedger({
       incomeType: incomeType ?? '',
       period: p,

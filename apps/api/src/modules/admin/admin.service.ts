@@ -1283,6 +1283,7 @@ export class AdminService {
         differentialRankId: true,
         combinedInvestmentUsdt: true,
         activeDirectCount: true,
+        sponsorId: true,
         createdAt: true,
         sponsor: {
           select: { id: true, username: true, referralCode: true, bep20WalletAddress: true },
@@ -1381,6 +1382,107 @@ export class AdminService {
       incomeByType.reduce((acc, r) => acc + parsePositiveUsdt4IfNonZero(r.totalUsdt), 0n),
     );
 
+    // Sponsor chain (kisne refer kiya, unke upar kaun) — cycle-guarded walk.
+    const sponsorChain: Array<{ id: string; username: string; referralCode: string }> = [];
+    {
+      const visited = new Set<string>([member.id]);
+      let cursor: string | null = (member as { sponsorId?: string | null }).sponsorId ?? member.sponsor?.id ?? null;
+      let guard = 0;
+      while (cursor && !visited.has(cursor) && guard < 50 && typeof this.prisma.user.findUnique === 'function') {
+        visited.add(cursor);
+        guard += 1;
+        const up: { id: string; username: string; referralCode: string; sponsorId?: string | null } | null =
+          await this.prisma.user.findUnique({
+            where: { id: cursor },
+            select: { id: true, username: true, referralCode: true, sponsorId: true },
+          });
+        if (!up) break;
+        sponsorChain.push({ id: up.id, username: up.username, referralCode: up.referralCode });
+        cursor = up.sponsorId ?? null;
+      }
+    }
+
+    // Team size: descendants via BFS (sponsor-cycle guarded, capped).
+    let directCount = directs.length;
+    let teamCount = directs.length;
+    if (typeof this.prisma.user.count === 'function') {
+      try {
+        directCount = await this.prisma.user.count({ where: { sponsorId: member.id } });
+      } catch {
+        /* keep directs.length */
+      }
+    }
+    if (typeof this.prisma.user.findMany === 'function') {
+      try {
+        const visited = new Set<string>([member.id]);
+        let frontier: string[] = directs.map((d) => d.id);
+        let total = 0;
+        let depth = 0;
+        while (frontier.length > 0 && depth < 60 && total < 10000) {
+          depth += 1;
+          const kids = await this.prisma.user.findMany({
+            where: { sponsorId: { in: frontier } },
+            select: { id: true },
+          });
+          const next: string[] = [];
+          for (const k of kids as Array<{ id: string }>) {
+            if (visited.has(k.id)) continue;
+            visited.add(k.id);
+            total += 1;
+            next.push(k.id);
+          }
+          frontier = next;
+        }
+        // BFS counts descendants below directs; teamCount includes directs.
+        teamCount = directs.length + total;
+      } catch {
+        /* keep directs.length */
+      }
+    }
+
+    // Recent money history of this member (read-only).
+    let deposits: Array<Record<string, unknown>> = [];
+    let withdrawals: Array<Record<string, unknown>> = [];
+    try {
+      if (typeof this.prisma.depositRequest?.findMany === 'function') {
+        const rows = await this.prisma.depositRequest.findMany({
+          where: { userId: member.id },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+          select: { id: true, amountUsdt: true, status: true, txHash: true, createdAt: true },
+        });
+        deposits = rows.map((r: { id: string; amountUsdt: { toString(): string }; status: string; txHash: string; createdAt: Date }) => ({
+          id: r.id,
+          amountUsdt: r.amountUsdt.toString(),
+          status: r.status,
+          txHash: r.txHash,
+          createdAt: r.createdAt,
+        }));
+      }
+    } catch {
+      deposits = [];
+    }
+    try {
+      if (typeof this.prisma.withdrawalRequest?.findMany === 'function') {
+        const rows = await this.prisma.withdrawalRequest.findMany({
+          where: { userId: member.id },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+          select: { id: true, grossAmount: true, netUserAmount: true, status: true, txHash: true, createdAt: true },
+        });
+        withdrawals = rows.map((r: { id: string; grossAmount: { toString(): string }; netUserAmount: { toString(): string }; status: string; txHash: string | null; createdAt: Date }) => ({
+          id: r.id,
+          grossAmount: r.grossAmount.toString(),
+          netUserAmount: r.netUserAmount.toString(),
+          status: r.status,
+          txHash: r.txHash,
+          createdAt: r.createdAt,
+        }));
+      }
+    } catch {
+      withdrawals = [];
+    }
+
     const w = member.wallet;
     return {
       memberId: member.id,
@@ -1413,6 +1515,11 @@ export class AdminService {
       },
       incomeByType,
       totalIncomeUsdt,
+      sponsorChain,
+      directCount,
+      teamCount,
+      deposits,
+      withdrawals,
       directs,
       packages,
     };

@@ -4,7 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { formatUsdt4 } from '../double-entry/double-entry.types';
 import { parseNonNegativeUsdt4 } from '../packages/capping.service';
 
-export type ReportPeriod = 'daily' | 'monthly';
+export type ReportPeriod = 'daily' | 'monthly' | 'all';
 
 const REPORT_TYPES: Array<{ key: string; incomeTypes: IncomeType[] }> = [
   { key: 'personalRoi', incomeTypes: ['PERSONAL_ROI'] },
@@ -66,7 +66,12 @@ export class IncomeReportsService {
     >();
     for (const row of rows) {
       const d = row.transactionDate;
-      const key = params.period === 'daily' ? d.toISOString().slice(0, 10) : d.toISOString().slice(0, 7);
+      const key =
+        params.period === 'daily'
+          ? d.toISOString().slice(0, 10)
+          : params.period === 'all'
+            ? 'all'
+            : d.toISOString().slice(0, 7);
       const group = groups.get(key) ?? {
         personalRoi: 0n,
         directReferral: 0n,
@@ -126,7 +131,9 @@ export class IncomeReportsService {
     const periodStart =
       params.period === 'daily'
         ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
-        : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+        : params.period === 'all'
+          ? new Date(0)
+          : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const search = params.search?.trim();
     const take = Math.min(Math.max(Number(params.limit) || 250, 1), 500);
 
@@ -192,7 +199,9 @@ export class IncomeReportsService {
     const periodStart =
       params.period === 'daily'
         ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
-        : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+        : params.period === 'all'
+          ? new Date(0)
+          : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const from = this.parseDateBound(params.from, 'from') ?? periodStart;
     const to = this.parseDateBound(params.to, 'to');
     const search = params.search?.trim();
