@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch, formatUsdtDisplay } from '@/lib/api';
+import { AnimatedBar, AnimatedMoney, AnimatedNumber, ProgressRing } from '@/components/viz';
 
 interface AdminOverview {
   stats: {
@@ -48,14 +49,10 @@ interface DashboardSummary {
   };
 }
 
-function StatCard({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
-  return (
-    <div className="rounded-2xl bg-black/40 px-3 py-3">
-      <div className={`truncate text-base font-black sm:text-lg ${tone ?? 'text-white'}`}>{value}</div>
-      <div className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">{label}</div>
-      {sub && <div className="mt-0.5 text-[10px] text-slate-500">{sub}</div>}
-    </div>
-  );
+function sharePct(part: string | number, whole: string | number): number {
+  const w = Number(whole) || 0;
+  if (w <= 0) return 0;
+  return Math.min(100, Math.max(0, ((Number(part) || 0) / w) * 100));
 }
 
 const ADMIN_SECTIONS = [
@@ -104,6 +101,30 @@ export default function SuperAdminPanelPage() {
   const stats = data?.stats;
   const pendingDeposits = stats?.pendingDepositsCount ?? funds?.pendingDepositsCount ?? 0;
   const pendingWithdrawals = summary?.withdrawals.pendingCount ?? stats?.pendingWithdrawalsCount ?? 0;
+
+  // Infographic data (animated bars use a square-root scale so small amounts still show).
+  const moneyBars = summary
+    ? [
+        { label: 'Total deposit (all time)', value: summary.wallets.totalInFundUsdt, note: `Today $${formatUsdtDisplay(summary.wallets.todayInFundUsdt)}`, barClass: 'bg-gradient-to-r from-violet-500 to-purple-500' },
+        { label: 'Packages — total', value: summary.wallets.totalPackagesUsdt, note: `${summary.wallets.totalPackagesCount} packages · today $${formatUsdtDisplay(summary.wallets.todayPackagesUsdt)}`, barClass: 'bg-gradient-to-r from-indigo-500 to-blue-500' },
+        { label: 'In member wallets now', value: summary.wallets.totalInWalletsUsdt, note: 'Main + Earning wallets', barClass: 'bg-gradient-to-r from-sky-500 to-cyan-400' },
+        { label: 'Total income generated', value: summary.incomes.totalIncomeUsdt, note: 'All income types combined', barClass: 'bg-gradient-to-r from-emerald-500 to-green-400' },
+        { label: 'Paid out to members', value: summary.withdrawals.totalNetUsdt, note: `Requested $${formatUsdtDisplay(summary.withdrawals.totalGrossUsdt)} · Cut $${formatUsdtDisplay(summary.withdrawals.totalDeductionUsdt)} (5% + 5%)`, barClass: 'bg-gradient-to-r from-amber-500 to-orange-500' },
+      ]
+    : [];
+  const barMax = Math.max(1, ...moneyBars.map((b) => Number(b.value) || 0));
+  const ringActivePct = summary ? sharePct(summary.members.active, summary.members.total) : 0;
+  const ringPaidPct = summary ? sharePct(summary.withdrawals.totalNetUsdt, summary.withdrawals.totalGrossUsdt) : 0;
+  const ringDepositPct = summary ? sharePct(summary.withdrawals.totalNetUsdt, summary.wallets.totalInFundUsdt) : 0;
+  const flowSteps = summary
+    ? [
+        { n: 1, label: 'Deposit', value: summary.wallets.totalInFundUsdt, href: '/admin/finance' },
+        { n: 2, label: 'Package', value: summary.wallets.totalPackagesUsdt, href: '/admin/members' },
+        { n: 3, label: 'Income', value: summary.incomes.totalIncomeUsdt, href: '/admin/income' },
+        { n: 4, label: 'Member wallets', value: summary.wallets.totalInWalletsUsdt, href: '/admin/members' },
+        { n: 5, label: 'Withdrawn', value: summary.withdrawals.totalNetUsdt, href: '/admin/finance' },
+      ]
+    : [];
 
   return (
     <PortalShell requireAdmin>
@@ -183,25 +204,68 @@ export default function SuperAdminPanelPage() {
               </div>
 
               {summary && (
-                <>
-                  <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-5">
-                    <StatCard label="Total deposit (all time)" value={`$${formatUsdtDisplay(summary.wallets.totalInFundUsdt)}`} sub={`Today $${formatUsdtDisplay(summary.wallets.todayInFundUsdt)}`} />
-                    <StatCard label="Packages — total" value={`$${formatUsdtDisplay(summary.wallets.totalPackagesUsdt)}`} sub={`${summary.wallets.totalPackagesCount} packages · today $${formatUsdtDisplay(summary.wallets.todayPackagesUsdt)}`} />
-                    <StatCard label="In member wallets now" value={`$${formatUsdtDisplay(summary.wallets.totalInWalletsUsdt)}`} tone="text-violet-200" sub="Main + Earning wallets" />
-                    <StatCard label="Total income generated" tone="text-emerald-300" value={`$${formatUsdtDisplay(summary.incomes.totalIncomeUsdt)}`} sub="All income types combined" />
-                    <StatCard label="Paid out to members" value={`$${formatUsdtDisplay(summary.withdrawals.totalNetUsdt)}`} sub={`Requested $${formatUsdtDisplay(summary.withdrawals.totalGrossUsdt)} · Cut $${formatUsdtDisplay(summary.withdrawals.totalDeductionUsdt)} (5% + 5%)`} />
+                <div className="wo-admin-card mt-3 rounded-3xl p-4">
+                  {/* Round infographic rings */}
+                  <div className="grid grid-cols-3 items-start justify-items-center gap-2 text-center">
+                    <div>
+                      <ProgressRing pct={ringActivePct} size={104} stroke={10} gradientId="ring-active" from="#8b5cf6" to="#6d28d9">
+                        <span className="text-base font-black text-white"><AnimatedNumber value={ringActivePct} suffix="%" /></span>
+                      </ProgressRing>
+                      <div className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">Members<br />login active</div>
+                    </div>
+                    <div>
+                      <ProgressRing pct={ringPaidPct} size={104} stroke={10} gradientId="ring-paid" from="#10b981" to="#059669">
+                        <span className="text-base font-black text-white"><AnimatedNumber value={ringPaidPct} suffix="%" /></span>
+                      </ProgressRing>
+                      <div className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">Paid to members<br />of requested</div>
+                    </div>
+                    <div>
+                      <ProgressRing pct={ringDepositPct} size={104} stroke={10} gradientId="ring-deposit" from="#f59e0b" to="#ea580c">
+                        <span className="text-base font-black text-white"><AnimatedNumber value={ringDepositPct} suffix="%" /></span>
+                      </ProgressRing>
+                      <div className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">Paid out<br />of deposits</div>
+                    </div>
                   </div>
-                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <Link href="/admin/income" className="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 transition hover:bg-emerald-500/20">
-                      <span className="block text-sm font-black text-emerald-200">Every income &rsaquo;</span>
-                      <span className="mt-0.5 block text-[11px] text-slate-400">Who received, where from, how much — one full list</span>
-                    </Link>
-                    <Link href="/admin/reports" className="rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 transition hover:bg-amber-500/20">
-                      <span className="block text-sm font-black text-amber-200">Full money-flow report &rsaquo;</span>
-                      <span className="mt-0.5 block text-[11px] text-slate-400">Deposit to withdrawal — where every rupee went</span>
-                    </Link>
+
+                  {/* Animated money bars */}
+                  <div className="mt-5 space-y-3.5">
+                    {moneyBars.map((b, i) => (
+                      <div key={b.label}>
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-[11px] font-bold text-slate-300">{b.label}</span>
+                          <span className="text-xs font-black text-white"><AnimatedMoney value={b.value} suffix="" decimals={2} durationMs={1100} /></span>
+                        </div>
+                        <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-white/[0.07]">
+                          <AnimatedBar pct={Math.sqrt(Math.max(0, Number(b.value) || 0) / barMax) * 100} className={b.barClass} delayMs={i * 130} />
+                        </div>
+                        <div className="mt-0.5 text-[10px] text-slate-500">{b.note}</div>
+                      </div>
+                    ))}
                   </div>
-                </>
+
+                  {/* Money flow steps — round numbered circles */}
+                  <div className="mt-5 border-t border-white/[0.07] pt-4">
+                    <div className="mb-2 text-[9px] font-bold uppercase tracking-widest text-slate-400">Money flow — where it goes</div>
+                    <div className="flex items-start overflow-x-auto pb-1">
+                      {flowSteps.map((s, i) => (
+                        <React.Fragment key={s.n}>
+                          <Link href={s.href} className="group flex w-[92px] shrink-0 flex-col items-center text-center">
+                            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-purple-700 text-sm font-black text-white shadow-md shadow-purple-900/50 ring-2 ring-purple-400/30 transition group-hover:scale-105">{s.n}</span>
+                            <span className="mt-1.5 text-[10px] font-bold text-slate-200">{s.label}</span>
+                            <span className="text-[10px] font-black text-amber-200"><AnimatedMoney value={s.value} suffix="" decimals={0} durationMs={1100} /></span>
+                          </Link>
+                          {i < flowSteps.length - 1 && (
+                            <span className="mt-4 shrink-0 text-lg font-black text-purple-400/70" aria-hidden="true">&rsaquo;</span>
+                          )}
+                        </React.Fragment>
+                      ))}
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+                      <Link href="/admin/income" className="font-bold text-emerald-300 hover:underline">Every income — who received, where from, how much &rsaquo;</Link>
+                      <Link href="/admin/reports" className="font-bold text-amber-300 hover:underline">Full money-flow report &rsaquo;</Link>
+                    </div>
+                  </div>
+                </div>
               )}
             </section>
 
@@ -213,11 +277,18 @@ export default function SuperAdminPanelPage() {
                   <span className="h-px flex-1 bg-white/10" />
                   <Link href="/admin/members" className="text-[10px] font-bold text-violet-300 hover:underline">Open members &rsaquo;</Link>
                 </div>
-                <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-                  <StatCard label="Total members" value={String(summary.members.total)} />
-                  <StatCard label="Login active" tone="text-emerald-300" value={String(summary.members.active)} />
-                  <StatCard label="Login stopped" tone="text-amber-200" value={String(summary.members.inactive)} />
-                  <StatCard label="Withdrawal blocked" tone="text-rose-300" value={String(summary.members.blocked)} />
+                <div className="wo-admin-card grid grid-cols-4 divide-x divide-white/[0.07] rounded-2xl py-3 text-center">
+                  {[
+                    { label: 'Total', value: summary.members.total, cls: 'text-white' },
+                    { label: 'Login active', value: summary.members.active, cls: 'text-emerald-300' },
+                    { label: 'Login stopped', value: summary.members.inactive, cls: 'text-amber-200' },
+                    { label: 'Withdrawal blocked', value: summary.members.blocked, cls: 'text-rose-300' },
+                  ].map((m) => (
+                    <div key={m.label} className="px-1">
+                      <div className={`text-base font-black sm:text-lg ${m.cls}`}><AnimatedNumber value={m.value} /></div>
+                      <div className="mt-0.5 text-[8px] font-bold uppercase tracking-wider text-slate-400 sm:text-[9px]">{m.label}</div>
+                    </div>
+                  ))}
                 </div>
               </section>
             )}
