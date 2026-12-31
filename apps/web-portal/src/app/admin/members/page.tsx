@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch, clearCachedSessionUser, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
+import { AnimatedMoney, AnimatedNumber } from '@/components/viz';
 import { incomeStatusLabel } from '@/lib/simple-labels';
 
 interface PackagePlanRow {
@@ -175,11 +176,45 @@ export default function AdminMembersPage() {
   const [profSponsor, setProfSponsor] = useState('');
   const [profPassword, setProfPassword] = useState('');
 
+  const [platform, setPlatform] = useState<{
+    total: number;
+    active: number;
+    inactive: number;
+    withdrawalBlocked: number;
+    roiBlocked: number;
+    activeInvestment: string;
+    activePackages: number;
+    totalDeposits: string;
+    paidOut: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      apiFetch<{ members: { total: number; active: number; inactive: number; blocked: number }; wallets: { totalInFundUsdt: string; totalPackagesUsdt: string; totalPackagesCount: number }; withdrawals: { totalNetUsdt: string } }>('/admin/dashboard-summary').catch(() => null),
+      apiFetch<{ roiBlockedCount?: number }>('/admin/account-control?limit=1').catch(() => null),
+    ]).then(([d, a]) => {
+      if (cancelled || !d) return;
+      setPlatform({
+        total: d.members.total,
+        active: d.members.active,
+        inactive: d.members.inactive,
+        withdrawalBlocked: d.members.blocked,
+        roiBlocked: a?.roiBlockedCount ?? 0,
+        activeInvestment: d.wallets.totalPackagesUsdt,
+        activePackages: d.wallets.totalPackagesCount,
+        totalDeposits: d.wallets.totalInFundUsdt,
+        paidOut: d.withdrawals.totalNetUsdt,
+      });
+    });
+    return () => { cancelled = true; };
+  }, []);
+
   const loadMembers = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const qs = new URLSearchParams();
+      const qs = new URLSearchParams({ limit: '250' });
       if (search.trim()) qs.set('search', search.trim());
       if (statusFilter !== 'all') qs.set('status', statusFilter);
       const data = await apiFetch<AdminMemberRow[]>(`/admin/members?${qs.toString()}`);
@@ -452,18 +487,7 @@ export default function AdminMembersPage() {
     }
   };
 
-  const shownActive = members.filter((m) => m.isActive).length;
-  const shownFrozen = members.filter((m) => !m.isActive).length;
-  const shownWorking = members.filter((m) => m.isWorking).length;
-  const shownMainTotal = sumUsdt4(members.map((m) => m.mainUsdtBalance));
-  const shownPrincipalTotal = sumUsdt4(members.map((m) => m.activePackageUsdt));
-  const shownInvestedTotal = sumUsdt4(members.map((m) => m.combinedInvestmentUsdt));
-  const shownEarningTotal = sumUsdt4(members.map((m) => m.earningTotalUsdt ?? '0'));
-  const shownIncomeTotal = sumUsdt4(members.map((m) => m.totalIncomeUsdt ?? '0'));
-  const shownDepositedTotal = sumUsdt4(members.map((m) => m.totalDeposited));
-  const shownWithdrawnTotal = sumUsdt4(members.map((m) => m.totalWithdrawn));
-  const shownRoiBlocked = members.filter((m) => m.isRoiBlocked).length;
-  const shownWdBlocked = members.filter((m) => m.isWithdrawalFrozen).length;
+  const workingCount = members.filter((m) => m.isWorking).length;
 
   // Income-by-stream rows for the detail panel: all-time per-type totals
   // (detail data, monthly summary as backup)
@@ -538,7 +562,7 @@ export default function AdminMembersPage() {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, Referral ID, email or wallet…"
+              placeholder="Search name, Referral ID, email…"
               aria-label="Search members"
               className="min-h-11 w-full flex-1 rounded-xl border border-purple-400/30 bg-[#061733] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-violet-400"
             />
@@ -547,7 +571,7 @@ export default function AdminMembersPage() {
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'frozen')}
                 aria-label="Filter by status"
-                className="min-h-11 flex-1 rounded-xl border border-purple-400/30 bg-[#120d26] px-3 py-2 text-xs text-white sm:flex-none"
+                className="min-h-11 w-36 shrink-0 rounded-xl border border-purple-400/30 bg-[#120d26] px-3 py-2 text-xs text-white sm:w-44"
               >
                 <option value="all">All Status</option>
                 <option value="active">Active Only</option>
@@ -555,34 +579,42 @@ export default function AdminMembersPage() {
               </select>
               <button
                 type="submit"
-                className="min-h-11 rounded-xl bg-gradient-to-r from-[#9333EA] to-[#A855F7] px-5 text-xs font-black uppercase tracking-wider text-white shadow-[0_8px_22px_rgba(147,51,234,0.4)] transition hover:brightness-110 active:scale-[0.98]"
+                className="min-h-11 shrink-0 rounded-xl bg-gradient-to-r from-[#9333EA] to-[#A855F7] px-4 text-[11px] font-black uppercase tracking-wider text-white transition hover:brightness-110 active:scale-[0.98]"
               >
                 Search
               </button>
             </div>
           </form>
 
-          {!loading && members.length > 0 && (
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-              {[
-                { label: 'Total Members (shown)', value: String(members.length) },
-                { label: 'Active Login', value: String(shownActive) },
-                { label: 'Frozen Login', value: String(shownFrozen) },
-                { label: 'Working (Package Active)', value: String(shownWorking) },
-                { label: 'Total Income (all shown)', value: `$${formatUsdtDisplay(shownIncomeTotal)}` },
-                { label: 'Total Invested', value: `$${formatUsdtDisplay(shownInvestedTotal)}` },
-                { label: 'Active Principal', value: `$${formatUsdtDisplay(shownPrincipalTotal)}` },
-                { label: 'Main Balance Total', value: `$${formatUsdtDisplay(shownMainTotal)}` },
-                { label: 'Earning Wallets Total', value: `$${formatUsdtDisplay(shownEarningTotal)}` },
-                { label: 'Deposited · Withdrawn', value: `$${formatUsdtDisplay(shownDepositedTotal)} · $${formatUsdtDisplay(shownWithdrawnTotal)}` },
-                { label: 'ROI Blocked', value: String(shownRoiBlocked) },
-                { label: 'Withdrawal Blocked', value: String(shownWdBlocked) },
-              ].map((c) => (
-                <div key={c.label} className="rounded-2xl bg-black/40 px-3 py-2.5 text-center">
-                  <div className="truncate text-base font-black text-white">{c.value}</div>
-                  <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">{c.label}</div>
+          {platform && (
+            <div className="wo-admin-card mt-4 rounded-2xl p-3.5 sm:p-4" aria-label="Platform totals">
+              <div className="grid grid-cols-2 gap-x-2 gap-y-3 text-center sm:grid-cols-4">
+                <div>
+                  <div className="text-lg font-black text-white sm:text-xl"><AnimatedNumber value={platform.total} /></div>
+                  <div className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">Total Members</div>
+                  <div className="text-[10px] text-slate-500">{platform.active} login active</div>
                 </div>
-              ))}
+                <div>
+                  <div className="text-lg font-black text-emerald-300 sm:text-xl"><AnimatedMoney value={platform.activeInvestment} suffix="" durationMs={1100} /></div>
+                  <div className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">Active Investment</div>
+                  <div className="text-[10px] text-slate-500">{platform.activePackages} active packages</div>
+                </div>
+                <div>
+                  <div className="text-lg font-black text-white sm:text-xl"><AnimatedNumber value={workingCount} /></div>
+                  <div className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">Working Members</div>
+                  <div className="text-[10px] text-slate-500">package active right now</div>
+                </div>
+                <div>
+                  <div className="text-base font-black text-rose-300 sm:text-lg">{platform.roiBlocked} ROI · {platform.withdrawalBlocked} Withdrawal</div>
+                  <div className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">Blocked Accounts</div>
+                  <div className="text-[10px] text-slate-500">login stopped: {platform.inactive}</div>
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-white/[0.07] pt-2.5 text-[11px] text-slate-400">
+                <span>Showing <b className="text-slate-100">{members.length}</b> members below</span>
+                <span>Deposits (since restart): <b className="text-slate-100">${formatUsdtDisplay(platform.totalDeposits)}</b></span>
+                <span>Paid out to members: <b className="text-emerald-300">${formatUsdtDisplay(platform.paidOut)}</b></span>
+              </div>
             </div>
           )}
         </section>
