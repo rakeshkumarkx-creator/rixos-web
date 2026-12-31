@@ -38,8 +38,8 @@ export class AdminService {
       pendingWithdrawalsCount,
       users,
     ] = await Promise.all([
-      this.prisma.user.count(),
-      this.prisma.user.count({ where: { isActive: true } }),
+      this.prisma.user.count({ where: { role: Role.MEMBER } }),
+      this.prisma.user.count({ where: { role: Role.MEMBER, isActive: true } }),
       this.prisma.wallet.aggregate({
         _sum: {
           mainUsdtBalance: true,
@@ -134,10 +134,11 @@ export class AdminService {
       pendingWithdrawalsCount,
       recentPackages,
     ] = await Promise.all([
-      this.prisma.user.count(),
-      this.prisma.user.count({ where: { isActive: true } }),
-      this.prisma.user.count({ where: { isActive: false } }),
-      this.prisma.user.count({ where: { isWithdrawalFrozen: true } }),
+      // Member counts exclude admin accounts (SUPER_ADMIN is not a member).
+      this.prisma.user.count({ where: { role: Role.MEMBER } }),
+      this.prisma.user.count({ where: { role: Role.MEMBER, isActive: true } }),
+      this.prisma.user.count({ where: { role: Role.MEMBER, isActive: false } }),
+      this.prisma.user.count({ where: { role: Role.MEMBER, isWithdrawalFrozen: true } }),
       this.prisma.wallet.aggregate({
         _sum: {
           mainUsdtBalance: true,
