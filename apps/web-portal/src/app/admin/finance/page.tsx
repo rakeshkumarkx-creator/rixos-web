@@ -280,7 +280,7 @@ export default function AdminFinancePage() {
         )}
 
         <section className="rixos-glass rounded-2xl p-4">
-          <h2 className="text-sm font-bold text-white">Deposit Requests</h2>
+          <h2 className="text-sm font-bold text-white">Deposits — Money Coming In</h2>
           {loading ? (
             <p className="py-6 text-center text-xs text-slate-300">Loading deposits…</p>
           ) : deposits.length === 0 ? (
@@ -290,59 +290,69 @@ export default function AdminFinancePage() {
               {deposits.map((d) => (
                 <div
                   key={d.id}
-                  className="flex flex-col justify-between gap-2 rounded-xl border border-purple-500/25 bg-[#110c23]/90 p-3 lg:flex-row lg:items-center"
+                  className="rounded-xl border border-purple-500/25 bg-[#110c23]/90 p-3.5"
                 >
-                  <div className="text-[11px] text-slate-300">
-                    <span className="font-bold text-white">${formatUsdtDisplay(d.amountUsdt)} USDT</span>{' '}
-                    · {txStatusLabel(d.status)} · <Link href={`/admin/members/${d.userId}`} className="font-semibold text-violet-200 underline decoration-violet-400/40 underline-offset-2 hover:text-white">{userLabel(d.userId, d.user)}</Link>
-                    <div className="break-all text-slate-500">
-                      Tx: {d.txHash}
-                      {d.logIndex !== null ? ` · Log #${d.logIndex}` : ''} ·{' '}
-                      {new Date(d.createdAt).toLocaleString()}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-emerald-400/50 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-200">Deposit — Money In</span>
+                    <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-slate-300">{txStatusLabel(d.status)}</span>
+                    <span className="ml-auto text-base font-black text-white">${formatUsdtDisplay(d.amountUsdt)} USDT</span>
+                  </div>
+                  <Link href={`/admin/members/${d.userId}`} className="mt-2 block text-sm font-black text-white underline decoration-violet-400/50 underline-offset-2 hover:text-violet-200">
+                    {d.user?.username ?? userLabel(d.userId, d.user)}
+                    {d.user?.referralCode ? <span className="ml-1.5 font-mono text-[11px] font-bold text-[#C084FC]">({d.user.referralCode})</span> : null}
+                  </Link>
+                  <div className="mt-1 break-all text-[11px] text-slate-400">
+                    Transaction: <span className="font-mono text-slate-300" title={d.txHash}>{d.txHash.length > 22 ? `${d.txHash.slice(0, 12)}…${d.txHash.slice(-8)}` : d.txHash}</span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-500">{new Date(d.createdAt).toLocaleString()}</div>
+                  {d.status === 'PENDING' ? (
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={!realMoneyEnabled || busyId !== null}
+                        onClick={() =>
+                          void act(
+                            d.id,
+                            () => apiFetch(`/admin/deposits/${d.id}/verify`, { method: 'POST' }),
+                            'Deposit verified and credited.',
+                            `Verify deposit of ${userLabel(d.userId, d.user)} ($${formatUsdtDisplay(d.amountUsdt)} USDT)? Money will be credited to their Main wallet after checking.`,
+                          )
+                        }
+                        className="min-h-10 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Verify &amp; Credit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId !== null || !rejectReason.trim()}
+                        onClick={() =>
+                          void act(
+                            d.id,
+                            () =>
+                              apiFetch(`/admin/deposits/${d.id}/reject`, {
+                                method: 'POST',
+                                body: JSON.stringify({ reason: rejectReason.trim() }),
+                              }),
+                            'Deposit rejected.',
+                            `Reject deposit of ${userLabel(d.userId, d.user)} ($${formatUsdtDisplay(d.amountUsdt)} USDT)? Reason: "${rejectReason.trim()}"`,
+                          )
+                        }
+                        className="min-h-10 rounded-lg border border-rose-400/40 px-4 py-2 text-xs font-bold text-rose-300 disabled:opacity-40"
+                      >
+                        Reject
+                      </button>
                     </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      disabled={!realMoneyEnabled || busyId !== null}
-                      onClick={() =>
-                        void act(
-                          d.id,
-                          () => apiFetch(`/admin/deposits/${d.id}/verify`, { method: 'POST' }),
-                          'Deposit verified and credited.',
-                          `Verify deposit ${d.id} ($${formatUsdtDisplay(d.amountUsdt)} USDT, TX ${String(d.txHash).slice(0, 18)}…)? Money will be credited after checking.`,
-                        )
-                      }
-                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      Verify
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId !== null || !rejectReason.trim()}
-                      onClick={() =>
-                        void act(
-                          d.id,
-                          () =>
-                            apiFetch(`/admin/deposits/${d.id}/reject`, {
-                              method: 'POST',
-                              body: JSON.stringify({ reason: rejectReason.trim() }),
-                            }),
-                          'Deposit rejected.',
-                          `Reject deposit ${d.id} ($${formatUsdtDisplay(d.amountUsdt)} USDT) with reason "${rejectReason.trim()}"?`,
-                        )
-                      }
-                      className="rounded-lg border border-rose-400/40 px-3 py-1.5 text-[11px] font-bold text-rose-300 disabled:opacity-40"
-                    >
-                      Reject
-                    </button>
-                  </div>
+                  ) : (
+                    <div className="mt-2 text-[11px] font-semibold text-slate-400">
+                      {d.status === 'VERIFIED' ? 'Verified — money credited to member Main wallet.' : 'Rejected by admin.'}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
           )}
           <label className="mt-3 block text-[11px] text-slate-400">
-            Rejection reason (required, applies to the next Reject click)
+            Reason for Reject (type this first — required for every Reject button below)
             <input
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
@@ -353,7 +363,7 @@ export default function AdminFinancePage() {
         </section>
 
         <section className="rixos-glass rounded-2xl p-4">
-          <h2 className="text-sm font-bold text-white">Withdrawal Requests (90 / 5 / 5)</h2>
+          <h2 className="text-sm font-bold text-white">Withdrawals — Money Going Out (Member 90% · Company 5% · Pool 5%)</h2>
           <div className="mt-3 flex flex-wrap items-end gap-2">
             <label className="text-[11px] text-slate-400">
               State
@@ -455,9 +465,9 @@ export default function AdminFinancePage() {
               {filteredWithdrawals.map((w) => (
                 <div
                   key={w.id}
-                  className="flex flex-col justify-between gap-2 rounded-xl border border-purple-500/25 bg-[#110c23]/90 p-3 lg:flex-row lg:items-center"
+                  className="rounded-xl border border-purple-500/25 bg-[#110c23]/90 p-3.5"
                 >
-                  <div className="text-[11px] text-slate-300">
+                  <div className="flex flex-wrap items-center gap-2">
                     {w.status === 'PENDING' && (
                       <input
                         type="checkbox"
@@ -468,69 +478,86 @@ export default function AdminFinancePage() {
                             e.target.checked ? [...prev, w.id] : prev.filter((x) => x !== w.id),
                           )
                         }
-                        aria-label={`Select withdrawal ${w.id}`}
-                        className="mr-1.5 h-4 w-4 align-middle accent-violet-500"
+                        aria-label={`Select withdrawal of ${userLabel(w.userId, w.user)}`}
+                        className="h-4 w-4 accent-violet-500"
                       />
                     )}
-                    <span className="font-bold text-white">${formatUsdtDisplay(w.grossAmount)} USDT</span>{' '}
-                    · {txStatusLabel(w.status)} · <Link href={`/admin/members/${w.userId}`} className="font-semibold text-violet-200 underline decoration-violet-400/40 underline-offset-2 hover:text-white">{userLabel(w.userId, w.user)}</Link>
-                    <div className="break-all text-slate-500">
-                      Net ${formatUsdtDisplay(w.netUserAmount)} · Fee ${formatUsdtDisplay(w.companyFee)} ·
-                      Pool ${formatUsdtDisplay(w.poolFee)} · To {w.toAddress} ·{' '}
-                      {new Date(w.createdAt).toLocaleString()}
-                    </div>
+                    <span className="rounded-full border border-rose-400/50 bg-rose-500/15 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-rose-200">Withdrawal — Money Out</span>
+                    <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-slate-300">{txStatusLabel(w.status)}</span>
+                    <span className="ml-auto text-base font-black text-white">${formatUsdtDisplay(w.grossAmount)} USDT</span>
                   </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      disabled={!realMoneyEnabled || busyId !== null}
-                      onClick={() => {
-                        const txHashInput = window.prompt(
-                          `Approve payout of ${formatUsdtDisplay(w.netUserAmount)} USDT to ${w.toAddress}?\nLeave blank to send automatically from the company wallet, or paste the manual payment transaction hash:`,
-                        );
-                        if (txHashInput === null) return;
-                        const txHash = txHashInput.trim();
-                        if (txHash && !/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
-                          setNotice({ text: 'Transaction hash format is not correct. Please check and paste again.', isError: true });
-                          return;
+                  <Link href={`/admin/members/${w.userId}`} className="mt-2 block text-sm font-black text-white underline decoration-violet-400/50 underline-offset-2 hover:text-violet-200">
+                    {w.user?.username ?? userLabel(w.userId, w.user)}
+                    {w.user?.referralCode ? <span className="ml-1.5 font-mono text-[11px] font-bold text-[#C084FC]">({w.user.referralCode})</span> : null}
+                  </Link>
+                  <div className="mt-1 text-[11px] leading-relaxed text-slate-300">
+                    Member receives <span className="font-bold text-emerald-300">${formatUsdtDisplay(w.netUserAmount)}</span>
+                    {' '}· Company fee <span className="font-semibold text-slate-100">${formatUsdtDisplay(w.companyFee)}</span>
+                    {' '}· Pool <span className="font-semibold text-slate-100">${formatUsdtDisplay(w.poolFee)}</span>
+                  </div>
+                  <div className="mt-0.5 break-all text-[11px] text-slate-500">
+                    To wallet: <span className="font-mono text-slate-300" title={w.toAddress}>{w.toAddress.length > 22 ? `${w.toAddress.slice(0, 12)}…${w.toAddress.slice(-8)}` : w.toAddress}</span>
+                    {' '}· {new Date(w.createdAt).toLocaleString()}
+                  </div>
+                  {w.status === 'PENDING' ? (
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={!realMoneyEnabled || busyId !== null}
+                        onClick={() => {
+                          const txHashInput = window.prompt(
+                            `Approve withdrawal of ${userLabel(w.userId, w.user)}? Member will receive ${formatUsdtDisplay(w.netUserAmount)} USDT.\nLeave blank to send automatically from the company wallet, or paste the manual payment transaction hash:`,
+                          );
+                          if (txHashInput === null) return;
+                          const txHash = txHashInput.trim();
+                          if (txHash && !/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
+                            setNotice({ text: 'Transaction hash format is not correct. Please check and paste again.', isError: true });
+                            return;
+                          }
+                          void act(
+                            w.id,
+                            () =>
+                              apiFetch(`/admin/withdrawals/${w.id}/approve`, {
+                                method: 'POST',
+                                body: JSON.stringify(txHash ? { txHash } : { autoPayout: true }),
+                              }),
+                            `Withdrawal paid to ${userLabel(w.userId, w.user)}.`,
+                            txHash
+                              ? `Complete withdrawal of ${userLabel(w.userId, w.user)}? Payable $${formatUsdtDisplay(w.netUserAmount)} USDT (total $${formatUsdtDisplay(w.grossAmount)}), transaction ${txHash.slice(0, 18)}…`
+                              : `Approve and send $${formatUsdtDisplay(w.netUserAmount)} USDT from the company wallet to ${userLabel(w.userId, w.user)}? (Total $${formatUsdtDisplay(w.grossAmount)} — member 90%, company 5%, pool 5%)`,
+                          );
+                        }}
+                        className="min-h-10 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Approve &amp; Pay
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId !== null || !rejectReason.trim()}
+                        onClick={() =>
+                          void act(
+                            w.id,
+                            () =>
+                              apiFetch(`/admin/withdrawals/${w.id}/reject`, {
+                                method: 'POST',
+                                body: JSON.stringify({ reason: rejectReason.trim() }),
+                              }),
+                            'Withdrawal rejected and refunded.',
+                            `Reject withdrawal of ${userLabel(w.userId, w.user)} ($${formatUsdtDisplay(w.grossAmount)} USDT)? Reason: "${rejectReason.trim()}". The money will go back to their wallet.`,
+                          )
                         }
-                        void act(
-                          w.id,
-                          () =>
-                            apiFetch(`/admin/withdrawals/${w.id}/approve`, {
-                              method: 'POST',
-                              body: JSON.stringify(txHash ? { txHash } : { autoPayout: true }),
-                            }),
-                          'Withdrawal completed and settled 90/5/5.',
-                          txHash
-                            ? `Complete withdrawal ${w.id}? Payable $${formatUsdtDisplay(w.netUserAmount)} USDT to ${w.toAddress} (gross $${formatUsdtDisplay(w.grossAmount)}, 90/5/5 split), tx ${txHash.slice(0, 18)}…`
-                            : `Approve and send $${formatUsdtDisplay(w.netUserAmount)} USDT from the company wallet to ${w.toAddress}? (Total $${formatUsdtDisplay(w.grossAmount)} — member 90%, company 5%, pool 5%)`,
-                        );
-                      }}
-                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId !== null || !rejectReason.trim()}
-                      onClick={() =>
-                        void act(
-                          w.id,
-                          () =>
-                            apiFetch(`/admin/withdrawals/${w.id}/reject`, {
-                              method: 'POST',
-                              body: JSON.stringify({ reason: rejectReason.trim() }),
-                            }),
-                          'Withdrawal rejected and refunded.',
-                          `Reject withdrawal ${w.id} ($${formatUsdtDisplay(w.grossAmount)} USDT) with reason "${rejectReason.trim()}"? The amount will be refunded.`,
-                        )
-                      }
-                      className="rounded-lg border border-rose-400/40 px-3 py-1.5 text-[11px] font-bold text-rose-300 disabled:opacity-40"
-                    >
-                      Reject
-                    </button>
-                  </div>
+                        className="min-h-10 rounded-lg border border-rose-400/40 px-4 py-2 text-xs font-bold text-rose-300 disabled:opacity-40"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-2 text-[11px] font-semibold text-slate-400">
+                      {w.status === 'COMPLETED'
+                        ? `Paid out — member received $${formatUsdtDisplay(w.netUserAmount)} USDT.`
+                        : 'Rejected — money refunded to member wallet.'}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
