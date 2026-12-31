@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
-import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
+import { apiFetch, formatUsdtDisplay } from '@/lib/api';
 import { AnimatedBar, AnimatedMoney, AnimatedNumber, ProgressRing } from '@/components/viz';
 
 interface AdminOverview {
@@ -101,17 +101,12 @@ export default function SuperAdminPanelPage() {
   const stats = data?.stats;
   const pendingDeposits = stats?.pendingDepositsCount ?? funds?.pendingDepositsCount ?? 0;
   const pendingWithdrawals = summary?.withdrawals.pendingCount ?? stats?.pendingWithdrawalsCount ?? 0;
-  // Real company cash = deposits received − money actually paid out to members.
-  // (NOT the SYSTEM:TREASURY ledger account, which only mirrors admin wallet
-  // adjustments and legitimately goes negative when admin credits members.)
-  const companyCashUsdt =
-    funds && summary ? sumUsdt4([funds.totalDeposited, `-${summary.withdrawals.totalNetUsdt}`]) : null;
 
   // Infographic data (animated bars use a square-root scale so small amounts still show).
   const moneyBars = summary
     ? [
         { label: 'Total deposit (since restart)', value: summary.wallets.totalInFundUsdt, note: `Deposits credited after the 22 Dec restart · Today $${formatUsdtDisplay(summary.wallets.todayInFundUsdt)}`, barClass: 'bg-gradient-to-r from-violet-500 to-purple-500' },
-        { label: 'Packages — total', value: summary.wallets.totalPackagesUsdt, note: `${summary.wallets.totalPackagesCount} packages · today $${formatUsdtDisplay(summary.wallets.todayPackagesUsdt)}`, barClass: 'bg-gradient-to-r from-indigo-500 to-blue-500' },
+        { label: 'Active Packages (total investment)', value: summary.wallets.totalPackagesUsdt, note: `${summary.wallets.totalPackagesCount} active packages · today $${formatUsdtDisplay(summary.wallets.todayPackagesUsdt)}`, barClass: 'bg-gradient-to-r from-indigo-500 to-blue-500' },
         { label: 'In member wallets now', value: summary.wallets.totalInWalletsUsdt, note: 'Main + Earning wallets', barClass: 'bg-gradient-to-r from-sky-500 to-cyan-400' },
         { label: 'Total income generated', value: summary.incomes.totalIncomeUsdt, note: 'All income types combined', barClass: 'bg-gradient-to-r from-emerald-500 to-green-400' },
         { label: 'Paid out to members', value: summary.withdrawals.totalNetUsdt, note: `Requested $${formatUsdtDisplay(summary.withdrawals.totalGrossUsdt)} · Cut $${formatUsdtDisplay(summary.withdrawals.totalDeductionUsdt)} (5% + 5%)`, barClass: 'bg-gradient-to-r from-amber-500 to-orange-500' },
@@ -184,11 +179,13 @@ export default function SuperAdminPanelPage() {
               <div className="wo-admin-hero relative overflow-hidden rounded-3xl p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="text-[10px] font-bold uppercase tracking-widest text-purple-200/80">Company Cash In Hand</div>
+                    <div className="text-[10px] font-bold uppercase tracking-widest text-purple-200/80">Total Active Investment</div>
                     <div className="mt-1 text-3xl font-black tracking-tight text-white">
-                      <AnimatedMoney value={companyCashUsdt ?? funds?.totalDeposited ?? '0'} suffix="" durationMs={1100} />
+                      <AnimatedMoney value={summary?.wallets.totalPackagesUsdt ?? '0'} suffix="" durationMs={1100} />
                     </div>
-                    <div className="mt-1 text-[11px] text-purple-200/70">Total deposit − paid out to members (real money with the company)</div>
+                    <div className="mt-1 text-[11px] text-purple-200/70">
+                      {summary ? `${summary.wallets.totalPackagesCount} active packages · Total invested by members` : 'Total invested by members in active packages'}
+                    </div>
                   </div>
                   <span className="rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[9px] font-bold text-white">USDT</span>
                 </div>
