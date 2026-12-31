@@ -358,33 +358,45 @@ function NavAccordion({
       return next;
     });
 
-  // Admin menu: ONE flat long list — every page as its own full-width row,
-  // no group headers, no nesting/indentation, nothing hidden inside.
+  // Admin menu (refined grouped layout, like before): small clean section
+  // labels with every page as its own full-width row underneath — always
+  // expanded, nothing hidden, no indentation nesting or collapse buttons.
   if (defaultOpen) {
+    const renderItem = (item: NavItem) => {
+      const active = item === activeItem;
+      return (
+        <Link
+          key={`${item.href}-${item.label}`}
+          href={item.href}
+          onClick={onNavigate}
+          aria-current={active ? 'page' : undefined}
+          className={`group flex min-h-11 items-center gap-3 rounded-2xl border px-3 py-2.5 text-sm font-semibold transition active:scale-[0.99] ${
+            active
+              ? 'border-violet-400/60 bg-gradient-to-r from-violet-600 via-purple-600 to-violet-600 text-white shadow-lg shadow-purple-500/35'
+              : 'border-white/10 bg-[#0d0d13] text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:border-purple-400/40 hover:text-white'
+          }`}
+        >
+          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${active ? 'bg-white/20 text-white' : 'bg-gradient-to-br from-violet-500 to-violet-600 text-white shadow-md shadow-purple-600/40'}`}>
+            <Icon name={item.icon} size={15} />
+          </span>
+          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+          <span className={active ? 'text-white' : 'text-slate-500'}>&rsaquo;</span>
+        </Link>
+      );
+    };
     return (
-      <nav className="nav-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto pb-1 pr-1" aria-label="Portal navigation">
-        {flat.map((item) => {
-          const active = item === activeItem;
-          return (
-            <Link
-              key={`${item.href}-${item.label}`}
-              href={item.href}
-              onClick={onNavigate}
-              aria-current={active ? 'page' : undefined}
-              className={`group flex min-h-11 items-center gap-3 rounded-2xl border px-3 py-2.5 text-sm font-semibold transition active:scale-[0.99] ${
-                active
-                  ? 'border-violet-400/60 bg-gradient-to-r from-violet-600 via-purple-600 to-violet-600 text-white shadow-lg shadow-purple-500/35'
-                  : 'border-white/10 bg-[#0d0d13] text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:border-purple-400/40 hover:text-white'
-              }`}
-            >
-              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${active ? 'bg-white/20 text-white' : 'bg-gradient-to-br from-violet-500 to-violet-600 text-white shadow-md shadow-purple-600/40'}`}>
-                <Icon name={item.icon} size={15} />
-              </span>
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>
-              <span className={active ? 'text-white' : 'text-slate-500'}>&rsaquo;</span>
-            </Link>
-          );
-        })}
+      <nav className="nav-scroll min-h-0 flex-1 overflow-y-auto pb-1 pr-1" aria-label="Portal navigation">
+        {groups.map((group, gi) => (
+          <div key={group.id} className={gi === 0 ? '' : 'mt-4'}>
+            {group.items.length > 1 && (
+              <div className="mb-1.5 flex items-center gap-2 px-1">
+                <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-500">{group.label}</span>
+                <span className="h-px flex-1 bg-white/[0.07]" />
+              </div>
+            )}
+            <div className="space-y-1.5">{group.items.map(renderItem)}</div>
+          </div>
+        ))}
       </nav>
     );
   }
