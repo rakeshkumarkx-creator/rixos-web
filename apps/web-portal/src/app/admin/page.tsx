@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
-import { apiFetch, formatUsdtDisplay } from '@/lib/api';
+import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
 import { AnimatedBar, AnimatedMoney, AnimatedNumber, ProgressRing } from '@/components/viz';
 
 interface AdminOverview {
@@ -101,6 +101,11 @@ export default function SuperAdminPanelPage() {
   const stats = data?.stats;
   const pendingDeposits = stats?.pendingDepositsCount ?? funds?.pendingDepositsCount ?? 0;
   const pendingWithdrawals = summary?.withdrawals.pendingCount ?? stats?.pendingWithdrawalsCount ?? 0;
+  // Real company cash = deposits received − money actually paid out to members.
+  // (NOT the SYSTEM:TREASURY ledger account, which only mirrors admin wallet
+  // adjustments and legitimately goes negative when admin credits members.)
+  const companyCashUsdt =
+    funds && summary ? sumUsdt4([funds.totalDeposited, `-${summary.withdrawals.totalNetUsdt}`]) : null;
 
   // Infographic data (animated bars use a square-root scale so small amounts still show).
   const moneyBars = summary
@@ -179,11 +184,11 @@ export default function SuperAdminPanelPage() {
               <div className="wo-admin-hero relative overflow-hidden rounded-3xl p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="text-[10px] font-bold uppercase tracking-widest text-purple-200/80">Company Treasury Balance</div>
+                    <div className="text-[10px] font-bold uppercase tracking-widest text-purple-200/80">Company Cash In Hand</div>
                     <div className="mt-1 text-3xl font-black tracking-tight text-white">
-                      ${formatUsdtDisplay(funds?.treasuryBalance ?? stats?.totalUserMainBalances ?? '0')}
+                      <AnimatedMoney value={companyCashUsdt ?? funds?.totalDeposited ?? '0'} suffix="" durationMs={1100} />
                     </div>
-                    <div className="mt-1 text-[11px] text-purple-200/70">Money currently with the company</div>
+                    <div className="mt-1 text-[11px] text-purple-200/70">Total deposit − paid out to members (real money with the company)</div>
                   </div>
                   <span className="rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[9px] font-bold text-white">USDT</span>
                 </div>
