@@ -110,7 +110,7 @@ export default function SuperAdminPanelPage() {
   // Infographic data (animated bars use a square-root scale so small amounts still show).
   const moneyBars = summary
     ? [
-        { label: 'Total deposit (all time)', value: summary.wallets.totalInFundUsdt, note: `Today $${formatUsdtDisplay(summary.wallets.todayInFundUsdt)}`, barClass: 'bg-gradient-to-r from-violet-500 to-purple-500' },
+        { label: 'Total deposit (since restart)', value: summary.wallets.totalInFundUsdt, note: `Deposits credited after the 22 Dec restart · Today $${formatUsdtDisplay(summary.wallets.todayInFundUsdt)}`, barClass: 'bg-gradient-to-r from-violet-500 to-purple-500' },
         { label: 'Packages — total', value: summary.wallets.totalPackagesUsdt, note: `${summary.wallets.totalPackagesCount} packages · today $${formatUsdtDisplay(summary.wallets.todayPackagesUsdt)}`, barClass: 'bg-gradient-to-r from-indigo-500 to-blue-500' },
         { label: 'In member wallets now', value: summary.wallets.totalInWalletsUsdt, note: 'Main + Earning wallets', barClass: 'bg-gradient-to-r from-sky-500 to-cyan-400' },
         { label: 'Total income generated', value: summary.incomes.totalIncomeUsdt, note: 'All income types combined', barClass: 'bg-gradient-to-r from-emerald-500 to-green-400' },
@@ -126,7 +126,7 @@ export default function SuperAdminPanelPage() {
         { n: 1, label: 'Deposit', value: summary.wallets.totalInFundUsdt, href: '/admin/finance' },
         { n: 2, label: 'Package', value: summary.wallets.totalPackagesUsdt, href: '/admin/members' },
         { n: 3, label: 'Income', value: summary.incomes.totalIncomeUsdt, href: '/admin/income' },
-        { n: 4, label: 'Member wallets', value: summary.wallets.totalInWalletsUsdt, href: '/admin/members' },
+        { n: 4, label: 'Wallets', value: summary.wallets.totalInWalletsUsdt, href: '/admin/members' },
         { n: 5, label: 'Withdrawn', value: summary.withdrawals.totalNetUsdt, href: '/admin/finance' },
       ]
     : [];
@@ -213,19 +213,19 @@ export default function SuperAdminPanelPage() {
                   {/* Round infographic rings */}
                   <div className="grid grid-cols-3 items-start justify-items-center gap-2 text-center">
                     <div>
-                      <ProgressRing pct={ringActivePct} size={104} stroke={10} gradientId="ring-active" from="#8b5cf6" to="#6d28d9">
+                      <ProgressRing pct={ringActivePct} size={88} stroke={9} gradientId="ring-active" from="#8b5cf6" to="#6d28d9">
                         <span className="text-base font-black text-white"><AnimatedNumber value={ringActivePct} suffix="%" /></span>
                       </ProgressRing>
                       <div className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">Members<br />login active</div>
                     </div>
                     <div>
-                      <ProgressRing pct={ringPaidPct} size={104} stroke={10} gradientId="ring-paid" from="#10b981" to="#059669">
+                      <ProgressRing pct={ringPaidPct} size={88} stroke={9} gradientId="ring-paid" from="#10b981" to="#059669">
                         <span className="text-base font-black text-white"><AnimatedNumber value={ringPaidPct} suffix="%" /></span>
                       </ProgressRing>
-                      <div className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">Paid to members<br />of requested</div>
+                      <div className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">Members receive<br />(90% rule)</div>
                     </div>
                     <div>
-                      <ProgressRing pct={ringDepositPct} size={104} stroke={10} gradientId="ring-deposit" from="#f59e0b" to="#ea580c">
+                      <ProgressRing pct={ringDepositPct} size={88} stroke={9} gradientId="ring-deposit" from="#f59e0b" to="#ea580c">
                         <span className="text-base font-black text-white"><AnimatedNumber value={ringDepositPct} suffix="%" /></span>
                       </ProgressRing>
                       <div className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">Paid out<br />of deposits</div>
@@ -251,10 +251,10 @@ export default function SuperAdminPanelPage() {
                   {/* Money flow steps — round numbered circles */}
                   <div className="mt-5 border-t border-white/[0.07] pt-4">
                     <div className="mb-2 text-[9px] font-bold uppercase tracking-widest text-slate-400">Money flow — where it goes</div>
-                    <div className="flex items-start overflow-x-auto pb-1">
+                    <div className="flex w-full items-start justify-between">
                       {flowSteps.map((s, i) => (
                         <React.Fragment key={s.n}>
-                          <Link href={s.href} className="group flex w-[92px] shrink-0 flex-col items-center text-center">
+                          <Link href={s.href} className="group flex min-w-0 flex-1 flex-col items-center text-center">
                             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-purple-700 text-sm font-black text-white shadow-md shadow-purple-900/50 ring-2 ring-purple-400/30 transition group-hover:scale-105">{s.n}</span>
                             <span className="mt-1.5 text-[10px] font-bold text-slate-200">{s.label}</span>
                             <span className="text-[10px] font-black text-amber-200"><AnimatedMoney value={s.value} suffix="" decimals={0} durationMs={1100} /></span>

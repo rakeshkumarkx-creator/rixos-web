@@ -238,10 +238,10 @@ export default function AdminReportsPage() {
             <section aria-label="Money flow">
               <SectionTitle>Money Flow — Where It Goes</SectionTitle>
               <div className="wo-admin-card overflow-x-auto rounded-3xl p-4">
-                <div className="flex min-w-[520px] items-start justify-between gap-1">
+                <div className="flex w-full items-start justify-between gap-1">
                   {flowSteps.map((s, i) => (
                     <React.Fragment key={s.n}>
-                      <Link href={s.href} className="group flex w-[100px] shrink-0 flex-col items-center text-center">
+                      <Link href={s.href} className="group flex min-w-0 flex-1 flex-col items-center text-center">
                         <span className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-purple-700 text-lg font-black text-white shadow-md shadow-purple-900/50 ring-2 ring-purple-400/30 transition group-hover:scale-105">{s.n}</span>
                         <span className="mt-2 text-[11px] font-bold text-slate-200">{s.label}</span>
                         <span className="text-sm font-black text-amber-200"><AnimatedMoney value={s.value} suffix="" decimals={0} durationMs={1100} /></span>
@@ -261,19 +261,19 @@ export default function AdminReportsPage() {
               <div className="wo-admin-card rounded-3xl p-4">
                 <div className="grid grid-cols-3 items-start justify-items-center gap-2 text-center">
                   <div>
-                    <ProgressRing pct={sharePct(summary.members.active, summary.members.total)} size={104} stroke={10} gradientId="rep-active" from="#8b5cf6" to="#6d28d9">
+                    <ProgressRing pct={sharePct(summary.members.active, summary.members.total)} size={88} stroke={9} gradientId="rep-active" from="#8b5cf6" to="#6d28d9">
                       <span className="text-base font-black text-white"><AnimatedNumber value={sharePct(summary.members.active, summary.members.total)} suffix="%" /></span>
                     </ProgressRing>
                     <div className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">Members<br />login active</div>
                   </div>
                   <div>
-                    <ProgressRing pct={sharePct(summary.withdrawals.totalNetUsdt, summary.withdrawals.totalGrossUsdt)} size={104} stroke={10} gradientId="rep-paid" from="#10b981" to="#059669">
+                    <ProgressRing pct={sharePct(summary.withdrawals.totalNetUsdt, summary.withdrawals.totalGrossUsdt)} size={88} stroke={9} gradientId="rep-paid" from="#10b981" to="#059669">
                       <span className="text-base font-black text-white"><AnimatedNumber value={sharePct(summary.withdrawals.totalNetUsdt, summary.withdrawals.totalGrossUsdt)} suffix="%" /></span>
                     </ProgressRing>
-                    <div className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">Paid to members<br />of requested</div>
+                    <div className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">Members receive<br />(90% rule)</div>
                   </div>
                   <div>
-                    <ProgressRing pct={sharePct(summary.withdrawals.totalNetUsdt, summary.wallets.totalInFundUsdt)} size={104} stroke={10} gradientId="rep-deposit" from="#f59e0b" to="#ea580c">
+                    <ProgressRing pct={sharePct(summary.withdrawals.totalNetUsdt, summary.wallets.totalInFundUsdt)} size={88} stroke={9} gradientId="rep-deposit" from="#f59e0b" to="#ea580c">
                       <span className="text-base font-black text-white"><AnimatedNumber value={sharePct(summary.withdrawals.totalNetUsdt, summary.wallets.totalInFundUsdt)} suffix="%" /></span>
                     </ProgressRing>
                     <div className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">Paid out<br />of deposits</div>

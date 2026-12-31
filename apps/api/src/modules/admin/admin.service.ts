@@ -158,8 +158,13 @@ export class AdminService {
         where: { activatedAt: { gte: todayStart } },
         _sum: { amountUsdt: true },
       }),
-      this.prisma.memberPackage.aggregate({ _sum: { amountUsdt: true } }),
-      this.prisma.memberPackage.count(),
+      // Current investment = ACTIVE packages only. (Was: all rows ever,
+      // which mixed in EXPIRED pre-reset packages and inflated the total.)
+      this.prisma.memberPackage.aggregate({
+        where: { status: 'ACTIVE' },
+        _sum: { amountUsdt: true },
+      }),
+      this.prisma.memberPackage.count({ where: { status: 'ACTIVE' } }),
       this.prisma.incomeLedger.groupBy({
         by: ['incomeType'],
         where: { entryStatus: 'CREDITED' },
