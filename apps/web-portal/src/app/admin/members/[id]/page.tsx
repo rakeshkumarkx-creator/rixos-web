@@ -63,6 +63,7 @@ interface MemberDetail {
     totalEarnedUsdt: string;
     status: string;
     activatedAt: string;
+    nextSpinAt?: string | null;
   }>;
 }
 
@@ -122,6 +123,7 @@ export default function AdminMemberFullPage() {
   const id = String(params?.id ?? '');
   const [detail, setDetail] = useState<MemberDetail | null>(null);
   const [txs, setTxs] = useState<IncomeTxRow[]>([]);
+  const [monthlyRows, setMonthlyRows] = useState<Array<{ personalRoiUsdt: string; totalIncomeUsdt: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -133,12 +135,14 @@ export default function AdminMemberFullPage() {
     Promise.all([
       apiFetch<MemberDetail>(`/admin/members/${id}/income-detail`).catch(() => null),
       apiFetch<IncomeTxRow[]>(`/admin/income-reports/transactions?userId=${encodeURIComponent(id)}`).catch(() => [] as IncomeTxRow[]),
+      apiFetch<Array<{ personalRoiUsdt: string; totalIncomeUsdt: string }>>(`/admin/income-reports/summary?userId=${encodeURIComponent(id)}&period=monthly`).catch(() => [] as Array<{ personalRoiUsdt: string; totalIncomeUsdt: string }>),
     ])
-      .then(([d, t]) => {
+      .then(([d, t, m]) => {
         if (cancelled) return;
         if (!d) setError('Member detail could not be loaded.');
         setDetail(d);
         setTxs(Array.isArray(t) ? t : []);
+        setMonthlyRows(Array.isArray(m) ? m : []);
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -165,6 +169,9 @@ export default function AdminMemberFullPage() {
   const earningTotal = w
     ? sumUsdt4([w.personalRoiWallet, w.directLevelWallet, w.differentialWallet, w.sameRankExtraWallet, w.rewardPoolWallet])
     : '0';
+  const roiLifetime = byType.get('PERSONAL_ROI') ?? '0';
+  const incomeThisMonth = sumUsdt4(monthlyRows.map((r) => r.totalIncomeUsdt));
+  const roiThisMonth = sumUsdt4(monthlyRows.map((r) => r.personalRoiUsdt));
 
   return (
     <PortalShell requireAdmin>
@@ -211,8 +218,11 @@ export default function AdminMemberFullPage() {
                 </div>
               </div>
 
-              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5">
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-4">
                 <Tile label="Total Income (lifetime)" value={`$${formatUsdtDisplay(detail.totalIncomeUsdt ?? '0')}`} accent />
+                <Tile label="ROI Earned (all time)" value={`$${formatUsdtDisplay(roiLifetime)}`} />
+                <Tile label="Income This Month" value={`$${formatUsdtDisplay(incomeThisMonth)}`} />
+                <Tile label="ROI This Month" value={`$${formatUsdtDisplay(roiThisMonth)}`} />
                 <Tile label="Active Package" value={`$${formatUsdtDisplay(activePackageTotal)}`} />
                 <Tile label="Main Wallet" value={`$${formatUsdtDisplay(w?.mainUsdtBalance ?? '0')}`} />
                 <Tile label="Earning Wallets Total" value={`$${formatUsdtDisplay(earningTotal)}`} />
@@ -289,7 +299,10 @@ export default function AdminMemberFullPage() {
                       </div>
                       <div className="text-right">
                         <div>ROI Earned <span className="font-bold text-amber-200">${formatUsdtDisplay(pkg.roiEarnedUsdt)}</span></div>
-                        <div className="text-[10px] text-slate-400">Total Earned ${formatUsdtDisplay(pkg.totalEarnedUsdt)} · {new Date(pkg.activatedAt).toLocaleDateString()}</div>
+                        <div className="text-[10px] text-slate-400">
+                          Total Earned ${formatUsdtDisplay(pkg.totalEarnedUsdt)} · Invested {new Date(pkg.activatedAt).toLocaleDateString()}
+                          {pkg.status === 'ACTIVE' && pkg.nextSpinAt ? ` · Next ROI ${new Date(pkg.nextSpinAt).toLocaleString()}` : ''}
+                        </div>
                       </div>
                     </div>
                   ))}

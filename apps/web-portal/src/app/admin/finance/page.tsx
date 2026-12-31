@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { isRealMoneyOperationsEnabled } from '@rixos/shared-config';
+import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch, formatUsdtDisplay } from '@/lib/api';
 import { txStatusLabel } from '@/lib/simple-labels';
@@ -293,7 +294,7 @@ export default function AdminFinancePage() {
                 >
                   <div className="text-[11px] text-slate-300">
                     <span className="font-bold text-white">${formatUsdtDisplay(d.amountUsdt)} USDT</span>{' '}
-                    · {txStatusLabel(d.status)} · <span className="font-semibold text-violet-200">{userLabel(d.userId, d.user)}</span>
+                    · {txStatusLabel(d.status)} · <Link href={`/admin/members/${d.userId}`} className="font-semibold text-violet-200 underline decoration-violet-400/40 underline-offset-2 hover:text-white">{userLabel(d.userId, d.user)}</Link>
                     <div className="break-all text-slate-500">
                       Tx: {d.txHash}
                       {d.logIndex !== null ? ` · Log #${d.logIndex}` : ''} ·{' '}
@@ -472,7 +473,7 @@ export default function AdminFinancePage() {
                       />
                     )}
                     <span className="font-bold text-white">${formatUsdtDisplay(w.grossAmount)} USDT</span>{' '}
-                    · {txStatusLabel(w.status)} · <span className="font-semibold text-violet-200">{userLabel(w.userId, w.user)}</span>
+                    · {txStatusLabel(w.status)} · <Link href={`/admin/members/${w.userId}`} className="font-semibold text-violet-200 underline decoration-violet-400/40 underline-offset-2 hover:text-white">{userLabel(w.userId, w.user)}</Link>
                     <div className="break-all text-slate-500">
                       Net ${formatUsdtDisplay(w.netUserAmount)} · Fee ${formatUsdtDisplay(w.companyFee)} ·
                       Pool ${formatUsdtDisplay(w.poolFee)} · To {w.toAddress} ·{' '}

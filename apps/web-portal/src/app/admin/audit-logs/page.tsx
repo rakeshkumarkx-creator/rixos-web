@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import PortalShell from '@/components/PortalShell';
+import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
 import { auditActionLabel, fieldLabel, isInternalKey, simpleValue, targetTypeLabel } from '@/lib/simple-labels';
 
@@ -166,8 +167,17 @@ export default function AdminAuditLogsPage() {
                     </span>
                   </div>
                   <div className="mt-1 text-[11px] text-slate-400">
-                    Who did it: <span className="font-semibold text-slate-200">{r.actorUsername}</span>
-                    {r.targetId ? ` · ID: ${r.targetId.slice(0, 10)}…` : ''}
+                    Who did it:{' '}
+                    {r.actorRole === 'MEMBER' ? (
+                      <Link href={`/admin/members/${r.actorId}`} className="font-semibold text-slate-200 underline decoration-violet-400/40 underline-offset-2 hover:text-white">{r.actorUsername}</Link>
+                    ) : (
+                      <span className="font-semibold text-slate-200">{r.actorUsername}</span>
+                    )}
+                    {r.targetId && r.targetType === 'User' ? (
+                      <> · <Link href={`/admin/members/${r.targetId}`} className="font-semibold text-[#C084FC] underline decoration-violet-400/40 underline-offset-2 hover:text-white">Open member page &rsaquo;</Link></>
+                    ) : r.targetId ? (
+                      ` · ID: ${r.targetId.slice(0, 10)}…`
+                    ) : null}
                   </div>
                   {r.reason && <div className="mt-0.5 text-[11px] text-slate-400">Reason: {r.reason}</div>}
                   {(r.beforeState != null || r.afterState != null) && (

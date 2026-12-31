@@ -248,7 +248,7 @@ export default function AdminAccountControlPage() {
                     {r.username.slice(0, 2).toUpperCase()}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-black text-white">{r.username}</span>
+                    <Link href={`/admin/members/${r.id}`} className="block truncate text-sm font-black text-white underline decoration-violet-400/50 underline-offset-2 hover:text-violet-200">{r.username}</Link>
                     <span className="block font-mono text-[10px] font-bold text-[#C084FC]">{r.referralCode}</span>
                   </span>
                   <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${r.isActive ? 'border border-emerald-400/50 bg-emerald-500/15 text-emerald-200' : 'border border-rose-400/50 bg-rose-500/15 text-rose-200'}`}>
@@ -269,7 +269,7 @@ export default function AdminAccountControlPage() {
                   <span className="truncate">
                     Sponsor: {r.sponsor ? (
                       <>
-                        <span className="font-bold text-slate-200">{r.sponsor.username}</span>{' '}
+                        <Link href={`/admin/members/${r.sponsor.id}`} className="font-bold text-slate-200 underline decoration-white/25 underline-offset-2 hover:text-white">{r.sponsor.username}</Link>{' '}
                         <span className="font-mono text-slate-400">({r.sponsor.referralCode})</span>{' '}
                         <span className="font-mono text-slate-500" title={r.sponsorWalletAddress ?? ''}>{truncateAddress(r.sponsorWalletAddress)}</span>
                       </>

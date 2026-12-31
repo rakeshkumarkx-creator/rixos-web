@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch } from '@/lib/api';
 
@@ -143,7 +144,7 @@ export default function AdminWalletAddressPage() {
                     {r.username.slice(0, 2).toUpperCase()}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-black text-white">{r.username}</span>
+                    <Link href={`/admin/members/${r.id}`} className="block truncate text-sm font-black text-white underline decoration-violet-400/50 underline-offset-2 hover:text-violet-200">{r.username}</Link>
                     <span className="block font-mono text-[10px] font-bold text-[#C084FC]">{r.referralCode}</span>
                   </span>
                   <span className="ml-auto">
@@ -168,7 +169,7 @@ export default function AdminWalletAddressPage() {
                 {editingId === r.id && (
                   <div className="mt-3 space-y-2 rounded-xl border border-purple-500/25 bg-black/30 p-3">
                     <div>
-                      <label className="mb-1 block text-[11px] text-slate-300">Naya Wallet Address</label>
+                      <label className="mb-1 block text-[11px] text-slate-300">New Wallet Address</label>
                       <input
                         type="text"
                         value={editWallet}

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
 import { apiFetch } from '@/lib/api';
 
@@ -169,7 +170,7 @@ export default function AdminSupportPage() {
                 </div>
                 <h2 className="mt-2 text-sm font-black text-white">{ticket.subject}</h2>
                 <p className="mt-1 text-[11px] text-slate-400">
-                  {ticket.user?.username ?? ticket.userId} · {ticket.user?.email ?? ''} · {new Date(ticket.createdAt).toLocaleString()}
+                  <Link href={`/admin/members/${ticket.userId}`} className="font-semibold text-white underline decoration-violet-400/40 underline-offset-2 hover:text-violet-200">{ticket.user?.username ?? ticket.userId}</Link> · {ticket.user?.email ?? ''} · {new Date(ticket.createdAt).toLocaleString()}
                 </p>
                 <p className="mt-2 whitespace-pre-wrap rounded-2xl bg-black/40 px-3 py-2.5 text-xs leading-relaxed text-slate-200">
                   {ticket.message}

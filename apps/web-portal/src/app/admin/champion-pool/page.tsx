@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 
 interface RankLeaderInfo {
   userId: string;
@@ -250,7 +251,7 @@ export default function AdminChampionPoolPage() {
             <div className="text-xs uppercase text-slate-400">Frozen / Leading Winner</div>
             {winner ? (
               <>
-                <div className="mt-2 truncate text-base font-semibold">{winner.email}</div>
+                <Link href={`/admin/members/${winner.userId}`} className="mt-2 block truncate text-base font-semibold text-white underline decoration-violet-400/50 underline-offset-2 hover:text-violet-200">{winner.email}</Link>
                 <div className="mt-1 text-xs text-slate-400">
                   {winner.rankName} (Rank #{winner.differentialRankId}) · ${winner.cumulativeLegBusinessUsdt}
                 </div>
@@ -338,7 +339,7 @@ export default function AdminChampionPoolPage() {
                 {data.distributionHistory.map((item) => (
                   <tr key={item.cycleId} className="border-t border-slate-800">
                     <td className="px-4 py-2.5">#{item.cycleNumber}</td>
-                    <td className="px-4 py-2.5">{item.winner?.email ?? '—'}</td>
+                    <td className="px-4 py-2.5">{item.winner ? <Link href={`/admin/members/${item.winner.userId}`} className="font-semibold text-slate-100 underline decoration-violet-400/40 underline-offset-2 hover:text-violet-200">{item.winner.email}</Link> : '—'}</td>
                     <td className="px-4 py-2.5">{item.winner?.rankName ?? '—'}</td>
                     <td className="px-4 py-2.5 font-semibold text-emerald-400">
                       ${item.winner?.amountUsdt ?? item.totalCollectedUsdt} USDT
