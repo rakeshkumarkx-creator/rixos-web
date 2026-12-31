@@ -8,8 +8,11 @@ import {
   apiFetch,
   AuthUser,
   clearAccessToken,
+  clearCachedSessionUser,
   exitViewAsSession,
+  getCachedSessionUser,
   logoutSession,
+  setCachedSessionUser,
   isAdminRole,
 } from '@/lib/api';
 
@@ -41,16 +44,21 @@ interface NotifActivity {
 }
 
 // Speed: every page mounts its own PortalShell, so without this cache each
-// navigation re-verified the session (/auth/me) and blocked rendering on it.
-// One in-flight request is shared and the result reused for the whole
-// signed-in session; logout (or a fresh login page load) clears it.
-let cachedMeUser: AuthUser | null = null;
+// navigation re-verified the session (/auth/me) and blocked rendering on it
+// with a blank "Verifying session" screen. Now /auth/me is called ONCE per
+// signed-in tab session: the result lives in sessionStorage (see lib/api)
+// and is reused instantly on every later page — no re-check, no blank
+// screen. Logout, a 401, and View-As switches clear it (see lib/api).
+let cachedMeUser: AuthUser | null =
+  typeof window !== 'undefined' ? getCachedSessionUser() : null;
 let cachedMePromise: Promise<AuthUser> | null = null;
 function loadMeOnce(): Promise<AuthUser> {
+  if (cachedMeUser) return Promise.resolve(cachedMeUser);
   if (!cachedMePromise) {
     cachedMePromise = apiFetch<AuthUser>('/auth/me')
       .then((u) => {
         cachedMeUser = u;
+        setCachedSessionUser(u);
         return u;
       })
       .catch((err: unknown) => {
@@ -65,6 +73,7 @@ function clearMeCache() {
   cachedMeUser = null;
   cachedMePromise = null;
   notifCache = null;
+  clearCachedSessionUser();
 }
 
 interface NotifCache {

@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import PortalShell from '@/components/PortalShell';
-import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
+import { apiFetch, clearCachedSessionUser, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
 import { incomeStatusLabel } from '@/lib/simple-labels';
 
 interface PackagePlanRow {
@@ -224,6 +224,7 @@ export default function AdminMembersPage() {
     try {
       await apiFetch(`/admin/members/${m.id}/view-as`, { method: 'POST' });
       // Signed-in session is set by the server — reload as the member.
+      clearCachedSessionUser();
       window.location.href = dest;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not start member sign-in.');

@@ -83,6 +83,48 @@ export function setAccessToken(token: string): void {
 export function clearAccessToken(): void {
   inMemoryToken = null;
   clearLegacyTokenStorage();
+  clearCachedSessionUser();
+}
+
+/**
+ * Cached signed-in user for this tab session. The portal checks /auth/me
+ * ONCE after sign-in; every later page load/navigation in the same tab
+ * reuses this copy instead of re-verifying (which caused a blank
+ * "Verifying session" screen on every page). Cleared on logout, on any
+ * 401 (via clearAccessToken), and when switching into/out of View-As.
+ */
+const SESSION_USER_KEY = 'rixos-session-user';
+
+export function getCachedSessionUser(): AuthUser | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_USER_KEY);
+    if (!raw) return null;
+    const u = JSON.parse(raw) as Partial<AuthUser>;
+    return typeof u.userId === 'string' && typeof u.username === 'string' && typeof u.role === 'string'
+      ? (u as AuthUser)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setCachedSessionUser(user: AuthUser): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(user));
+  } catch {
+    // storage unavailable — in-memory cache in PortalShell still applies
+  }
+}
+
+export function clearCachedSessionUser(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(SESSION_USER_KEY);
+  } catch {
+    // storage unavailable
+  }
 }
 
 /** Best-effort server-side revoke, then local cleanup. */
@@ -110,6 +152,9 @@ export async function logoutSession(): Promise<void> {
 export function enterViewAsSession(viewAsToken?: string): void {
   // Cookie-session backends set the impersonated session cookie directly;
   // JWT backends return a view-as token that must be sent as Bearer.
+  // The signed-in identity is about to change — drop the cached user so the
+  // next page checks /auth/me once for the member identity.
+  clearCachedSessionUser();
   if (viewAsToken) setAccessToken(viewAsToken);
 }
 
@@ -119,6 +164,7 @@ export async function exitViewAsSession(): Promise<boolean> {
       method: 'POST',
       credentials: 'include',
     });
+    if (res.ok) clearCachedSessionUser();
     return res.ok;
   } catch {
     return false;

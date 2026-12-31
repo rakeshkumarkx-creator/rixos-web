@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import PortalShell from '@/components/PortalShell';
-import { apiFetch, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
+import { apiFetch, clearCachedSessionUser, formatUsdtDisplay, sumUsdt4 } from '@/lib/api';
 import { incomeStatusLabel, txStatusLabel } from '@/lib/simple-labels';
 
 interface MemberDetail {
@@ -150,6 +150,7 @@ export default function AdminMemberFullPage() {
     setBusy(true);
     try {
       await apiFetch(`/admin/members/${detail.memberId}/view-as`, { method: 'POST' });
+      clearCachedSessionUser();
       window.location.href = dest;
     } catch {
       setError('Could not start member sign-in.');

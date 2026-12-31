@@ -2,7 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiFetch, AuthUser, getAccessToken, isAdminRole } from '@/lib/api';
+import { apiFetch, AuthUser, getAccessToken, getCachedSessionUser, isAdminRole, setCachedSessionUser } from '@/lib/api';
 
 /**
  * Portal root no longer renders a landing page. It only routes:
@@ -12,11 +12,18 @@ export default function PortalHomePage() {
   const router = useRouter();
 
   useEffect(() => {
-    // Cookie sessions authenticate without a stored token, so always ask
-    // the API who is signed in before deciding where to route.
+    // Already checked this tab session? Route instantly from the cached
+    // user — no repeated /auth/me call. Cookie sessions authenticate
+    // without a stored token, so only a first visit asks the API.
     void getAccessToken();
+    const cached = getCachedSessionUser();
+    if (cached) {
+      router.replace(isAdminRole(cached.role) ? '/admin' : '/dashboard');
+      return;
+    }
     apiFetch<AuthUser>('/auth/me')
       .then((me) => {
+        setCachedSessionUser(me);
         router.replace(isAdminRole(me.role) ? '/admin' : '/dashboard');
       })
       .catch(() => {
